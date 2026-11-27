@@ -39,3 +39,20 @@ Aishwarya Manvikar（Aishwarya M. P.）、A. Padmanabha Reddy 发布的 [Mendele
 Tyr Wiesner-Hanks、Ethan L. Stewart、Nicholas Kaczmar、Chad DeChant、Harvey Wu、Rebecca J. Nelson、Hod Lipson、Michael A. Gore 发布的 [Image set for deep learning: field images of maize annotated with disease symptoms](https://doi.org/10.1186/s13104-018-3548-6)对应 [OSF p67rz 原库](https://osf.io/p67rz/)。原论文的权利说明将数据置于 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，论文正文另为 CC BY 4.0；本项目保留作者与出处便于科研追溯，不将正文许可与数据许可混为一谈。
 
 本轮仅取得 1,787 张手持原图的原始归档及专家标注，下载地址、发布方 MD5、本地 SHA-256、标注与数量差异保存在 `data/maize/sources/cornell-nlb-handheld-osf-p67rz/source.json`。原包不随公开仓库分发；统计、EXIF 方向和适用边界见[数据来源说明](docs/data-sources.md)。Purdue CD&S 目前只核验公开清单，数据许可尚未明确，未下载图像，不借用 Cornell 的许可。
+
+
+## 作物图鉴的真实照片
+
+`apps/client/src/static/crop-photos/` 使用真实摄影：九张来自 Pexels，花生植株叶片来自 Aishwarya Manvikar、A. Padmanabha Reddy 的 Mendeley Data V3（原图 `healthy leaf/IMG_0308.JPG`，CC BY 4.0）。Pexels 图片按 [Pexels License](https://www.pexels.com/license/) 用于本项目网页与 App 内容：允许下载、使用和修改，不代表作者认可本项目；不将这些图片作为图库或壁纸素材单独出售或再分发。该许可不由项目代码许可替代。
+
+图片作者、原始发布页、下载地址、文件 SHA-256 和处理记录见 [逐图来源清单](docs/crop-photo-sources.json)，中文对应说明见 [作物图鉴图片说明](docs/crop-photo-sources.md)。图鉴的“实拍图片与署名”入口也提供逐张作者与来源。2026-11-27 核验。
+
+处理仅包括方向校正、裁剪、缩小、JPEG 压缩和两张照片斜切拼接，没有生成、修补或增强植物形态。花生相关衍生图片保留 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名及来源说明；与 Pexels 图片拼接不改变原来源的各自权利。图鉴照片展示植株与收获部位，不作为识别准确率证据，也不暗示同一品种或同一株。原尺寸下载只留本地忽略目录；前端仅包含页面所需的压缩版本。
+
+
+### Optional local speech recognition
+
+- Runtime: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache-2.0; local tested version 1.12.33. Installed only through the optional `requirements-speech.txt`.
+- Weights: SenseVoiceSmall by FunAudioLLM / Alibaba, converted to int8 ONNX by the sherpa-onnx project / Fangjun Kuang. The weights follow the [FunASR model license](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), **not** the runtime's Apache license or SenseVoice code's MIT license. The official model card explicitly links that model license. The local bundle retains the publisher's LICENSE pointer, full model-license snapshot, model name, source URLs and hashes.
+- Publisher bundle: [SenseVoice int8 2024-07-17](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html). Model SHA256 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`; tokens SHA256 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`.
+- The downloaded bundle and official Mandarin compatibility-test audio remain in ignored local `artifacts/`; they are not distributed in the client. This integration performs audio transcription only and does not identify speakers.

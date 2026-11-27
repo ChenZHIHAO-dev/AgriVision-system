@@ -1,0 +1,3 @@
+# Optional local speech recognition. The base API can start without this package.
+-r requirements.txt
+sherpa-onnx==1.12.33
