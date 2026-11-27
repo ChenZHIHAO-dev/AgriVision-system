@@ -36,15 +36,22 @@ class AuthManager:
         configured_hash = admin_password_hash.strip()
         self.sessions = SessionStore(database, hashlib.sha256(configured_hash.encode()).hexdigest())
         self.signing_key = self.sessions.signing_key
-        match = ADMIN_HASH_FORMAT.fullmatch(configured_hash)
-        self.password_hash = tuple(bytes.fromhex(part) for part in match.groups()) if match else None
+        # Accept an explicitly configured second password for the same account.
+        # A single-hash configuration keeps its original session fingerprint.
+        configured_hashes = configured_hash.split(",")
+        matches = [ADMIN_HASH_FORMAT.fullmatch(value.strip()) for value in configured_hashes]
+        self.password_hashes = (
+            [tuple(bytes.fromhex(part) for part in match.groups()) for match in matches]
+            if 1 <= len(matches) <= 2 and all(matches) else []
+        )
 
     def login(self, username, password, remember=False):
-        if self.password_hash is None:
+        if not self.password_hashes:
             raise RuntimeError("管理员登录尚未配置，请联系维护人员")
-        salt, digest = self.password_hash
-        # 无论用户名是否正确都执行同一次密码校验，避免暴露账号匹配时差。
-        valid_password = hmac.compare_digest(digest, _password_digest(password, salt))
+        valid_password = False
+        # Check every configured hash, without revealing which password matched.
+        for salt, digest in self.password_hashes:
+            valid_password |= hmac.compare_digest(digest, _password_digest(password, salt))
         if username.strip().lower() != ADMIN_USER["username"] or not valid_password:
             raise ValueError("账号或密码不正确，请重新输入")
 
