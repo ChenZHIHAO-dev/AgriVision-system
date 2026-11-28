@@ -1,0 +1,25 @@
+{
+  "batch_size": 2,
+  "train_ids": [
+    349,
+    350,
+    351,
+    352,
+    353,
+    354
+  ],
+  "seconds_per_batch": [
+    1.2810000000172295,
+    0.45400000002700835,
+    0.45300000003771856
+  ],
+  "median_after_warmup_per_image": 0.22675000001618173,
+  "finite_losses": [
+    0.6733110547065735,
+    0.4608365595340729,
+    0.391653835773468
+  ],
+  "cuda_peak_allocated_bytes": 4742560768,
+  "status": "passed",
+  "purpose": "TRAIN-only throughput feasibility, discarded optimizer/model; no checkpoint, val or final predictions"
+}

@@ -1,0 +1,69 @@
+{
+  "task": "disease_detection",
+  "architecture": "fasterrcnn_mobilenet_v3_large_320_fpn",
+  "labels": [
+    "carrot_alternaria_leaf_blight"
+  ],
+  "label_names": {
+    "carrot_alternaria_leaf_blight": "\u80e1\u841d\u535c\u94fe\u683c\u5b62\u53f6\u67af\u75c5"
+  },
+  "crop": "carrot",
+  "crop_id": "carrot",
+  "version": "carrot-optima-mobilenet-date-v1",
+  "input_size": 640,
+  "threshold": 0.99,
+  "detector": {
+    "min_size": 640,
+    "max_size": 960,
+    "nms_iou_threshold": 0.5,
+    "max_detections": 50,
+    "box_format": "normalized_xyxy",
+    "normalization": "frozen_batch_norm"
+  },
+  "development_only": true,
+  "validated": false,
+  "field_verified": false,
+  "source_version": "optima-8339572-date-held-out-v1",
+  "weights_sha256": "6f809b2c7e5e1d1c72ccd5af29edba0d8d1a05436cfff978bf483efe3c83485a",
+  "manifest_sha256": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6",
+  "training_manifest_sha256": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6",
+  "recipe_sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d",
+  "normalization": "frozen_batch_norm",
+  "pretrained": {
+    "url": "https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_320_fpn-907ea3f9.pth",
+    "sha256": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5"
+  },
+  "selection": {
+    "best_epoch": 4,
+    "selection_metric": "validation AP50",
+    "best_value": 0.07559367161040029,
+    "recipe_sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d",
+    "manifest_sha256": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6",
+    "weights_sha256": "6f809b2c7e5e1d1c72ccd5af29edba0d8d1a05436cfff978bf483efe3c83485a",
+    "val_metrics": {
+      "AP50_95": 0.032761871587116125,
+      "AP50": 0.07559367161040029,
+      "AP75": 0.024636574278770848,
+      "AR100": 0.12911611785095317,
+      "coco_max_dets": [
+        1,
+        10,
+        100
+      ],
+      "model_output_cap": 50,
+      "images": 197,
+      "foreground_classes": 1
+    }
+  },
+  "threshold_selection_eligible": false,
+  "limitations": [
+    "Only three acquisition dates from the same French source; individual plants and plots are not identified.",
+    "Consecutive frames are correlated; do not count 639 frames or 2475 boxes as independent plants.",
+    "All original frames contain author-annotated Alternaria symptoms; no confirmed healthy class.",
+    "No carrot Cercospora or root disease capability is trained.",
+    "Industrial-camera colours and field views differ from phone close-up images.",
+    "No thresholded detections means insufficient visual evidence, never a healthy diagnosis.",
+    "Detector scores are not calibrated probabilities of pathology.",
+    "Background false positives on asymptomatic carrot foliage require separate stress testing."
+  ]
+}

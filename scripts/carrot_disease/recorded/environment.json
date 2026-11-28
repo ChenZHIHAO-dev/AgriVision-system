@@ -1,0 +1,17 @@
+{
+  "python": "3.12.12 (main, Jan 14 2026, 19:30:21) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "torch": "2.7.1+cu126",
+    "torchvision": "0.22.1+cu126",
+    "numpy": "2.5.5",
+    "pillow": "12.3.0",
+    "pycocotools": "2.0.10",
+    "requests": "2.32.5",
+    "urllib3": "2.8.0",
+    "certifi": "2026.10.23",
+    "charset-normalizer": "3.5.3",
+    "idna": "3.20"
+  },
+  "note": "Actual training environment; CPU deployment package builds differ by +cpu vs +cu126 suffix. Raw data, pretrained weights and trained weights are not stored in Git."
+}

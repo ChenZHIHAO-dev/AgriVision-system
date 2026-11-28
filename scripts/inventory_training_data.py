@@ -43,7 +43,21 @@ def inventory():
           'images':len(rows),'groups':len({r['group'] for r in rows}), 'counts':dict(Counter(r['label'] for r in rows)),
           'splits':dict(Counter(r['split'] for r in rows)), 'sources_table':relative(prepared/'sources.csv') if (prepared/'sources.csv').is_file() else None,
           'source_provenance':source_summary(prepared/'sources.csv'),
-          'role': 'trained_task_dataset' if rows else {'knowledge':'reference-document-cache-not-model-training','manual-tests':'manual-regression-inputs-not-training'}.get(directory.name,'source-or-pending-dataset')})
+          'task_entry':relative(directory/'README.md')if(directory/'README.md').is_file()else None,
+          'declared_data_root':json.loads((prepared/'manifest.report.json').read_text(encoding='utf8')).get('data_root')if(prepared/'manifest.report.json').is_file()else None,
+          'role': 'frozen_task_dataset' if rows else {'knowledge':'reference-document-cache-not-model-training','manual-tests':'manual-regression-inputs-not-training'}.get(directory.name,'source-or-pending-dataset')})
+        detection_manifest=directory/'optima-detection/prepared/manifest.json'
+        if directory.name=='carrot'and detection_manifest.is_file():
+            detection_rows=json.loads(detection_manifest.read_text(encoding='utf-8'))
+            folders[-1].update(prepared_manifest=relative(detection_manifest),manifest_sha256=fingerprint(detection_manifest),
+              task='disease_detection',images=len(detection_rows),groups=len({r['group_id']for r in detection_rows}),
+              counts=dict(Counter(r['label']for r in detection_rows)),splits=dict(Counter(r['split']for r in detection_rows)),
+              boxes=sum(len(r['boxes_xyxy'])for r in detection_rows),
+              split_boxes={split:sum(len(r['boxes_xyxy'])for r in detection_rows if r['split']==split)for split in ['train','val','test']},
+              declared_data_root='data',role='frozen_detection_dataset',
+              task_entry=relative(ROOT/'scripts/carrot_disease/README.md'),
+              annotation_files={split:{'path':relative(detection_manifest.parent/('coco-'+split+'.json')),
+                'sha256':fingerprint(detection_manifest.parent/('coco-'+split+'.json'))}for split in ['train','val','test']})
     models=[]
     for directory in sorted((ROOT/'artifacts/models').iterdir()):
         if not directory.is_dir() or directory.name.startswith('.'):continue
@@ -90,10 +104,16 @@ def inventory():
               'counts':dict(Counter((r['source']+':'+r['label'])for r in source['images'])),'failures':source['failures'],
               'status':'growing candidate collection; fixed prepared sources.csv and manifest identify the actual trained cohort'})
     candidate_bundles=[]
-    for metadata in sorted((ROOT/'artifacts/experiments/crop-expansion').glob('**/bundle/metadata.json')):
+    metadata_paths=[p for family in ['crop-expansion','radish-disease']for p in(ROOT/'artifacts/experiments'/family).glob('**/bundle/metadata.json')]
+    metadata_paths+=list((ROOT/'artifacts/experiments/carrot-disease').glob('*/metadata.json'))
+    for metadata in sorted(metadata_paths):
         source=json.loads(metadata.read_text(encoding='utf-8'))
         candidate_bundles.append({'metadata':relative(metadata),'weights':relative(metadata.parent/'weights.pt'),'weights_sha256':fingerprint(metadata.parent/'weights.pt'),
-          'labels':source['labels'],'training_config':source['training_config'],'manifest_sha256':source['manifest_sha256'],'development_only':source['development_only'],'field_verified':source['field_verified']})
+          'task':source.get('task','disease_classification'),'architecture':source['architecture'],
+          'labels':source['labels'],'training_config':source.get('training_config',{}),
+          'execution_recipe':relative(metadata.parent/'execution-recipe.json')if(metadata.parent/'execution-recipe.json').is_file()else None,
+          'threshold_selection_eligible':source.get('threshold_selection_eligible'),
+          'manifest_sha256':source['manifest_sha256'],'development_only':source['development_only'],'field_verified':source.get('field_verified',False)})
     evaluation_cohorts=[]
     round2=expansion/'round2'
     for name,manifest_name,role in [
@@ -130,6 +150,10 @@ if __name__=='__main__':
         inputs=model['training_inputs']
         pick=lambda key:inputs.get(key,{}).get('verified_current_path')or inputs.get(key,{}).get('path')or '未记录'
         lines.append('| '+ ' | '.join([model['task'],str(model['architecture'])+' / '+str(len(model['labels']or [])),model['metadata'],pick('manifest'),pick('labels'),(model.get('source_provenance')or{}).get('path','未记录')])+' |')
-    lines.extend(['','小麦 run 当时使用 `data/wheat-leaf-spike-03`，后来原地移动到 `data/wheat/prepared`。索引仅在当前 manifest SHA 与 metadata 声明完全相同后给出映射。作物识别当前包使用的是开发折 fold-1 清单，不能把 prepared 的 train/val 比例直接视为该权重实际训练输入。','','本地现用种类模型仍是14类：'+ '、'.join(next(m['label_names'][label]for m in result['active_local_model_bundles']if m['task']=='crop-identification')for label in next(m['labels']for m in result['active_local_model_bundles']if m['task']=='crop-identification'))+'。新增胡萝卜/萝卜候选只放在实验目录。',''])
+    lines.extend(['','小麦 run 当时使用 `data/wheat-leaf-spike-03`，后来原地移动到 `data/wheat/prepared`。索引仅在当前 manifest SHA 与 metadata 声明完全相同后给出映射。作物识别当前包使用的是开发折 fold-1 清单，不能把 prepared 的 train/val 比例直接视为该权重实际训练输入。','','本地回归基线种类模型保留14类（云端当前16类见docs/crop-expansion-catalog.json）：'+ '、'.join(next(m['label_names'][label]for m in result['active_local_model_bundles']if m['task']=='crop-identification')for label in next(m['labels']for m in result['active_local_model_bundles']if m['task']=='crop-identification'))+'。本索引不以本地包推断当前云端；萝卜叶片病虫害是独立task，见data/radish/README.md。',''])
+    lines.extend(['## 新增根菜病害候选（未启用）','','胡萝卜为目标检测JSON/COCO清单，萝卜为叶片分类CSV清单；不能混成同一类准确率。真实结果与未启用原因见docs/root-crop-diagnosis-status.md。','','| 候选metadata | 架构 | 标签 | 仅开发 | 执行配方 |','| --- | --- | --- | --- | --- |'])
+    for candidate in result['development_candidate_bundles']:
+        if not any(name in candidate['metadata']for name in ['radish-disease','carrot-disease']):continue
+        lines.append('| '+' | '.join([candidate['metadata'],candidate['architecture'],', '.join(candidate['labels']),str(candidate['development_only']),candidate.get('execution_recipe')or'包内training_config/recipe-lock.json'])+' |')
     (ROOT/'data/MODEL-MAP.md').write_text('\n'.join(lines),encoding='utf-8')
     print(json.dumps({'index':relative(target),'data_folders':len(result['folders']),'model_bundles':len(result['active_local_model_bundles'])}))

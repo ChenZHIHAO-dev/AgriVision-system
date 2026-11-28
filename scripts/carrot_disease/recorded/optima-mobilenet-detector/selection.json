@@ -1,0 +1,22 @@
+{
+  "best_epoch": 4,
+  "selection_metric": "validation AP50",
+  "best_value": 0.07559367161040029,
+  "recipe_sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d",
+  "manifest_sha256": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6",
+  "weights_sha256": "6f809b2c7e5e1d1c72ccd5af29edba0d8d1a05436cfff978bf483efe3c83485a",
+  "val_metrics": {
+    "AP50_95": 0.032761871587116125,
+    "AP50": 0.07559367161040029,
+    "AP75": 0.024636574278770848,
+    "AR100": 0.12911611785095317,
+    "coco_max_dets": [
+      1,
+      10,
+      100
+    ],
+    "model_output_cap": 50,
+    "images": 197,
+    "foreground_classes": 1
+  }
+}

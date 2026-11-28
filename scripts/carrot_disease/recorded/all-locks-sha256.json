@@ -1,0 +1,391 @@
+{
+  "scope": "Post-training identity index. Original A/B training receipts remain immutable; no final-date forward or deployment. Raw images/weights are local ignored artifacts, not committed.",
+  "final_date_forwarded": false,
+  "files": [
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/best-validation-predictions.json",
+      "bytes": 800732,
+      "sha256": "c50c063a60346415741ef453e9628fac18d2c7eccf9d144664df2dec455090b3"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/execution-recipe.json",
+      "bytes": 2689,
+      "sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/history.json",
+      "bytes": 3473,
+      "sha256": "da7f378ce1d522c0f9443fd23c29655f74288c701961a943954a9be4006af53a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/metadata.json",
+      "bytes": 2916,
+      "sha256": "eb141bfab3d0fa3aefb937792d8ddb7099ea2933acc6588f50b6b0513ee96374"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/runtime-detector-at-lock.py",
+      "bytes": 14060,
+      "sha256": "57e8fd2f5e4bf8f26813e106d5f4bbe6fbc18e3aa1c09f02bb59bd125562f955"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/runtime-detector-source-identity.json",
+      "bytes": 263,
+      "sha256": "1ffb0d17aa58ad8646b39c38b1da7e5e337aa665d50511ae0b1240b1afd9663c"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/selection.json",
+      "bytes": 680,
+      "sha256": "59d1ab880c4030fb684b450ccdb7cc515a56a1561b56a59c4f7f66f60387c777"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/training-complete.json",
+      "bytes": 555,
+      "sha256": "f610b23dcd1dc674ce5f6ac3f92587905938106eaa37a50c825ebd7c9090402c"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/training.log",
+      "bytes": 2651,
+      "sha256": "94381460e309e9fc2b57f5921ff37a290248926419b19e52ad91c548fde4ec6a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/validation-operating-point.json",
+      "bytes": 27285,
+      "sha256": "3eefb1523b44353942d1b4477f25ac75b1402cd8bf566770ac13a1a5de0f2bdd"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/weights-update-audit.json",
+      "bytes": 451,
+      "sha256": "dbf4a2edb887993bb1edb5666c39b417c67c75e1e18d3e2ffcf9692e4dc4e66e"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-mobilenet-detector/weights.pt",
+      "bytes": 76018503,
+      "sha256": "6f809b2c7e5e1d1c72ccd5af29edba0d8d1a05436cfff978bf483efe3c83485a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/best-validation-predictions.json",
+      "bytes": 1656758,
+      "sha256": "560a79eb08645e359568fddbaed9291f79f3f93966ab24af4a188175c8134df7"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/execution-recipe.json",
+      "bytes": 3340,
+      "sha256": "92120f83997652b9b473d24f4ef8610fa1a5000819ea6b788c2c907cd2783865"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/history.json",
+      "bytes": 3083,
+      "sha256": "e34f08abbde82145880a08fe1484e7fc4a45e7fc1ec8019c4ddefc623b37d1d7"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/metadata.json",
+      "bytes": 2900,
+      "sha256": "de1acf0bb57f61fa92d6b10c8a7e54ee995f1596dae92efd053c325686802a4a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/runtime-detector-at-lock.py",
+      "bytes": 14334,
+      "sha256": "8528d19e15d754379583f0d746e22a7b153c652a3cb97019830829ed01d7c8dc"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/runtime-detector-source-identity.json",
+      "bytes": 263,
+      "sha256": "2c0273a81a4b5c3e9d644842774b53d031e2dca5d84b1cb1ddec0b2930cc363a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/selection.json",
+      "bytes": 678,
+      "sha256": "9366278db757c8c94d8d71ad47869902b8b6ca2fd6344c46957e686d28340d4b"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/training-complete.json",
+      "bytes": 555,
+      "sha256": "0723dab4410e262d32958c01c46c65cb48f1aad5fd2aedfaa6fc661a68ffc1be"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/training.log",
+      "bytes": 2352,
+      "sha256": "ca9da57d47de0e88d5c3f17a0dd57da91483a31b4bb22391e927d3861f23ace9"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/validation-operating-point.json",
+      "bytes": 27162,
+      "sha256": "e9c4082b17bc92216127785cf76a983d52c63508a4b47e4de4b3edf04c8f845a"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/weights-update-audit.json",
+      "bytes": 452,
+      "sha256": "e2975be7a8945f88d4eb27f1c44073ab453b180acc3f5eaeea639f47218bd331"
+    },
+    {
+      "path": "artifacts/experiments/carrot-disease/optima-resnet50-v2-detector/weights.pt",
+      "bytes": 173382745,
+      "sha256": "487203802dda5fd5f208d36d418bb19ad0ac8a68e6968181bcfe8d551fbff39d"
+    },
+    {
+      "path": "data/carrot/optima-detection/prepared/coco-test.json",
+      "bytes": 129883,
+      "sha256": "7c716f9ce9420423bfbbcf9d10c128e0cde7bf4acd5778394a4437f8d5f43b0b"
+    },
+    {
+      "path": "data/carrot/optima-detection/prepared/coco-train.json",
+      "bytes": 453751,
+      "sha256": "f8e4685d60ac2e9c936259e17dbb7174d66e1922891d9ac9bb10d2950ef1e305"
+    },
+    {
+      "path": "data/carrot/optima-detection/prepared/coco-val.json",
+      "bytes": 191667,
+      "sha256": "616c4b77ce6def4ba4fc5b159eed59ea6ebfca42c5de61e79731db23d552844d"
+    },
+    {
+      "path": "data/carrot/optima-detection/prepared/manifest.json",
+      "bytes": 691713,
+      "sha256": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6"
+    },
+    {
+      "path": "data/carrot/optima-detection/prepared/report.json",
+      "bytes": 1359,
+      "sha256": "cb3e62ab18bdac4eb18a7ec89e2e86e8678be230585b587afaba4a3cfc9ef4e1"
+    },
+    {
+      "path": "data/carrot/qc/preprediction-source-qc.json",
+      "bytes": 5492,
+      "sha256": "3b207b4b7e2c5920ac730b413180acf0f810929f886abaafc4c0e40d31184e00"
+    },
+    {
+      "path": "data/carrot/sources/optima/extraction-receipts.json",
+      "bytes": 509504,
+      "sha256": "da78298262e56e6ebc75bfb1b0e49ef4c246c3830451c276e76bbf5e30d6c35a"
+    },
+    {
+      "path": "data/carrot/sources/optima/zip-index.json",
+      "bytes": 1585232,
+      "sha256": "8143583fe32361c71b82229a803ae7cb99ac2abfb52b108eceebd2a03716c413"
+    },
+    {
+      "path": "scripts/carrot_disease/benchmark_architecture_cpu.py",
+      "bytes": 2667,
+      "sha256": "d8928c474e91437ad40a76a1afcc259d43ce38e3a21e995d3fd21b0f7be18446"
+    },
+    {
+      "path": "scripts/carrot_disease/detection_metrics.py",
+      "bytes": 3045,
+      "sha256": "5cd1cc06d125d255186acc114916aa05241d4ea76392228f2df0d15a0b23b4d3"
+    },
+    {
+      "path": "scripts/carrot_disease/prepare_optima.py",
+      "bytes": 4439,
+      "sha256": "75209bb6299dba9865f96917d90b537511176302ac6e23227ea6ba220045cafb"
+    },
+    {
+      "path": "scripts/carrot_disease/README.md",
+      "bytes": 4907,
+      "sha256": "befeb9e9ca119b166d795880036a3dad022dd520d8b4a33dc1fe21a70c83282d"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/comparison-validation-only.json",
+      "bytes": 4654,
+      "sha256": "239947ab3200d635ee5c82578112ea0a07e6a2dab8fc288c957af88489b55aef"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/data-report.json",
+      "bytes": 1359,
+      "sha256": "cb3e62ab18bdac4eb18a7ec89e2e86e8678be230585b587afaba4a3cfc9ef4e1"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/environment.json",
+      "bytes": 611,
+      "sha256": "7f697698a8ebe379f3ea2002a46e02293978fbac5a02e97d548895a3507ef0ff"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/execution-recipe.json",
+      "bytes": 2689,
+      "sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/identities.json",
+      "bytes": 293,
+      "sha256": "f137e37a91b3db11849ef592db3ab2a69880ba55a8b02d8e7bf1148867f016ea"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/mobilenet-result/metadata.json",
+      "bytes": 2916,
+      "sha256": "eb141bfab3d0fa3aefb937792d8ddb7099ea2933acc6588f50b6b0513ee96374"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/mobilenet-result/selection.json",
+      "bytes": 680,
+      "sha256": "59d1ab880c4030fb684b450ccdb7cc515a56a1561b56a59c4f7f66f60387c777"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/mobilenet-result/training-complete.json",
+      "bytes": 555,
+      "sha256": "f610b23dcd1dc674ce5f6ac3f92587905938106eaa37a50c825ebd7c9090402c"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/mobilenet-result/validation-operating-point.json",
+      "bytes": 27285,
+      "sha256": "3eefb1523b44353942d1b4477f25ac75b1402cd8bf566770ac13a1a5de0f2bdd"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/architecture-cpu-local.json",
+      "bytes": 986,
+      "sha256": "4af2b17275d4775450308a44e05e31e2fd4437980ed8af5c7c6558484966b701"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/execution-recipe.json",
+      "bytes": 2689,
+      "sha256": "097434f6797238507e45014f9cab91aa74e06c4213b595de3397fdd33b0d9f3d"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/history.json",
+      "bytes": 3473,
+      "sha256": "da7f378ce1d522c0f9443fd23c29655f74288c701961a943954a9be4006af53a"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/metadata.json",
+      "bytes": 2916,
+      "sha256": "eb141bfab3d0fa3aefb937792d8ddb7099ea2933acc6588f50b6b0513ee96374"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/selection.json",
+      "bytes": 680,
+      "sha256": "59d1ab880c4030fb684b450ccdb7cc515a56a1561b56a59c4f7f66f60387c777"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/training-complete.json",
+      "bytes": 555,
+      "sha256": "f610b23dcd1dc674ce5f6ac3f92587905938106eaa37a50c825ebd7c9090402c"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/validation-operating-point.json",
+      "bytes": 27285,
+      "sha256": "3eefb1523b44353942d1b4477f25ac75b1402cd8bf566770ac13a1a5de0f2bdd"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-mobilenet-detector/weights-update-audit.json",
+      "bytes": 451,
+      "sha256": "dbf4a2edb887993bb1edb5666c39b417c67c75e1e18d3e2ffcf9692e4dc4e66e"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/architecture-cpu-local.json",
+      "bytes": 973,
+      "sha256": "10bf3b1ecc968a76ac97f5b30f53b7968b5b28480f4ddc1566398a3b89c4002a"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/execution-recipe.json",
+      "bytes": 3340,
+      "sha256": "92120f83997652b9b473d24f4ef8610fa1a5000819ea6b788c2c907cd2783865"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/history.json",
+      "bytes": 3083,
+      "sha256": "e34f08abbde82145880a08fe1484e7fc4a45e7fc1ec8019c4ddefc623b37d1d7"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/metadata.json",
+      "bytes": 2900,
+      "sha256": "de1acf0bb57f61fa92d6b10c8a7e54ee995f1596dae92efd053c325686802a4a"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/selection.json",
+      "bytes": 678,
+      "sha256": "9366278db757c8c94d8d71ad47869902b8b6ca2fd6344c46957e686d28340d4b"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/train-batch2-feasibility.json",
+      "bytes": 558,
+      "sha256": "5729eb13e977f42725ad03c12e7e21b288683fce3399df2c2243a1a09d3531fa"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/train-feasibility.json",
+      "bytes": 912,
+      "sha256": "1beb004de139fca77759cafe04f49aac2d580e92324d05c2437dd67a3edb1c21"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/training-complete.json",
+      "bytes": 555,
+      "sha256": "0723dab4410e262d32958c01c46c65cb48f1aad5fd2aedfaa6fc661a68ffc1be"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/validation-operating-point.json",
+      "bytes": 27162,
+      "sha256": "e9c4082b17bc92216127785cf76a983d52c63508a4b47e4de4b3edf04c8f845a"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/optima-resnet50-v2-detector/weights-update-audit.json",
+      "bytes": 452,
+      "sha256": "e2975be7a8945f88d4eb27f1c44073ab453b180acc3f5eaeea639f47218bd331"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/preprediction-source-qc.json",
+      "bytes": 5492,
+      "sha256": "3b207b4b7e2c5920ac730b413180acf0f810929f886abaafc4c0e40d31184e00"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/resnet50-v2/execution-recipe.json",
+      "bytes": 3340,
+      "sha256": "92120f83997652b9b473d24f4ef8610fa1a5000819ea6b788c2c907cd2783865"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/resnet50-v2/train-batch2-feasibility.json",
+      "bytes": 558,
+      "sha256": "5729eb13e977f42725ad03c12e7e21b288683fce3399df2c2243a1a09d3531fa"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/resnet50-v2/train-feasibility.json",
+      "bytes": 912,
+      "sha256": "1beb004de139fca77759cafe04f49aac2d580e92324d05c2437dd67a3edb1c21"
+    },
+    {
+      "path": "scripts/carrot_disease/recorded/RESULTS-validation-only.md",
+      "bytes": 1211,
+      "sha256": "10c1f1394da1773046746fb4c5d042ad8dba92e39f17916d4cf96218b3493540"
+    },
+    {
+      "path": "scripts/carrot_disease/requirements-training.txt",
+      "bytes": 39,
+      "sha256": "756ae79b07dee42c6391c232038c56e9dcbfea832bfd61ae6f1278695888944c"
+    },
+    {
+      "path": "scripts/carrot_disease/source-metadata/optima-6778646.json",
+      "bytes": 5668,
+      "sha256": "cfa34b971603e591d797efb90f3d9c4aae986940aad4d1d8df566536fe214400"
+    },
+    {
+      "path": "scripts/carrot_disease/source-metadata/plantseg-17719108.json",
+      "bytes": 4100,
+      "sha256": "8c6a162026ed43a3dcc6869e1af9517a99c32d444642fb060a555ad033d2f68b"
+    },
+    {
+      "path": "scripts/carrot_disease/SOURCE_AUDIT.md",
+      "bytes": 5636,
+      "sha256": "e4c043a4a81f9614f402b525c778aca43329dfe9d9e766627c549b3db0bddbad"
+    },
+    {
+      "path": "scripts/carrot_disease/summarize_optima_detectors.py",
+      "bytes": 6695,
+      "sha256": "f75075115fbb4db76a35f0334cca93f05b2dce14d0785c1745968a534afd5df1"
+    },
+    {
+      "path": "scripts/carrot_disease/test_detection_metrics.py",
+      "bytes": 2028,
+      "sha256": "13f734ea6d731d092c735edb26b8a146fde27e8e5997962de465074c688c2026"
+    },
+    {
+      "path": "scripts/carrot_disease/train_optima_detector.py",
+      "bytes": 12291,
+      "sha256": "6e84eecceaf5cb8cb25b93dbfbf9c9cfe00f1ba45fec292228396fe88ef3fd21"
+    },
+    {
+      "path": "scripts/carrot_disease/train_optima_resnet_detector.py",
+      "bytes": 14398,
+      "sha256": "8170d7732ebd35365f9d4c40350faa4491876ff337e466ac75c03b685b81a931"
+    },
+    {
+      "path": "scripts/collect_carrot_disease_sources.py",
+      "bytes": 8650,
+      "sha256": "1d19c311504004de9fc716976c74fef0f1376970468c5a1113ca5f61ba4033f8"
+    }
+  ]
+}

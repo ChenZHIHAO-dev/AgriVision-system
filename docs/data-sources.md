@@ -387,3 +387,82 @@ ScienceDB四类文件合计2,282,862,035字节；连同16张水印排除证据�
 冻结身份：一般挑战801 `3dbbac6a…240d8`；根v2 `c5113a77…95929`（sources `17148334…c27e`）；stress400 `b9585ff0…62e2a`。完整SHA在各 `report.json` / `manifest.report.json` 和 `round2/data-code-provenance.json`。后者记录当前精确预处理代码，包括用户先前修改的groups.py/wheat_review.py；本任务没有修改、提交或回退这两文件，也没有重跑原划分。
 
 所有来源下载、范围读取、作者标注恢复、预先QC、冻结与目录索引脚本保留在 `scripts/`；原图、预览、原包、权重和临时下载响应不加入Git。细节与首次候选结果见 [扩类审计](crop-expansion-audit.md) 和 [仅供审计的类别目录](crop-expansion-catalog.json)。
+
+## 萝卜叶片病虫害候选（2026-11-28，独立于16类物种识别）
+
+原始病虫害标签来自 [Rashid 等 Mendeley v1](https://data.mendeley.com/datasets/s973cz2jcd/1)，CC BY 4.0；原始目录为黑斑526、霜霉601、新鲜叶613、跳甲513、花叶548，共2,801帧。为保留作者原字节，使用 [Project-AgML 固定镜像](https://huggingface.co/datasets/Project-AgML/radish_leaf_disease_classification/tree/90bf1211f67d647aedb4a5450054bdaf29b53d67) 传输，472,495,756字节Parquet整包核SHA；**全部2,801作者记录逐一匹配原 Mendeley 文件SHA256**，去掉62个重复字节身份后2,739张。未把已有183张仅标物种的萝卜叶或根图重新标成病害/健康。
+
+[原作者方法](https://pmc.ncbi.nlm.nih.gov/articles/PMC11754492/) 明确只有41片叶（新鲜8、黑斑13、霜霉4、花叶4、跳甲12），同叶多角度连拍、黑绒布实验室背景。图片数量不等于独立叶片数。实际文件主要960×1280/1280×960，保留原尺寸；不照搬论文700×700描述。全2,801帧已按时间查看32张全帧联系图，并用整叶轮廓、孔洞、叶脉、正反面和非连续回拍关系分组；近哈希只是候选提示，六对外形不同的霜霉叶误报已逐对人工复核。
+
+固定 `data/radish/prepared`：四类2,191张、13个**保守可能同叶组**，并非13株经作者确认的独立植株。标签为 `healthy`、`radish_black_leaf_spot`、`radish_downy_mildew`、`radish_flea_beetle`。黑斑保留“来源标签”，不能直接当作国内链格孢或细菌病原确诊；跳甲是虫害取食痕，healthy只保留作者新鲜叶参考。仅靠叶片不承诺识别白皮根品种。
+
+| 类别 | train图/组 | val图/组 | test图/组 |
+| --- | --- | --- | --- |
+| 原作者新鲜叶参考 | 126 / 1 | 307 / 1 | 174 / 1 |
+| 叶片黑斑（来源标签） | 320 / 1 | 86 / 1 | 120 / 1 |
+| 霜霉病参考 | 305 / 2 | 113 / 1 | 173 / 1 |
+| 跳甲取食痕参考 | 161 / 1 | 95 / 1 | 211 / 1 |
+| 合计 | 912 / 5 | 601 / 4 | 678 / 4 |
+
+花叶548张经正反面比较仅能确定2个保守组，无法做三方隔离，**全部留为未支持症状检查，不训练、不选型、不校准，也不改成健康真值**。每个支持类只有1个测试组；即便逐帧指标高，也不能据此声称田间泛化。原图、来源许可、逐图审核、冻结清单与完整SHA见 `data/radish/README.md`；manifest SHA `4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced`，来源表 `420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2`。新脚本复用现有解码和分组接口，未修改用户的groups.py/wheat_review.py、旧作物清单或现用权重。
+
+替代数据与预训练核验：`ykvcrjffzd` 原记录实际为菜豆/豇豆，不是萝卜；VegHealth14是汇编，ARTEN是增强派生，不能另当独立来源。`6243z8r6t6` 的萝卜类别计数与本源去重后完全相同，但尚未逐字节核验其重叠，且导出配置标Private，与上传页许可有冲突，继续hold。[BD-PlantDX论文](https://arxiv.org/html/2609.10469v1) 指向的 [作者仓库](https://github.com/Abdullah2104/agrovisnet) 本次核验仍为空；[国内研究](https://www.mdpi.com/2223-7747/13/21/3001) 数据仅可向作者申请。已找到 [AgroLens作者仓库](https://github.com/SharmaShresth/AgroLens/tree/ce582edba82f8c01a976b4f4624132e3698c81ea) MIT代码及约11MB萝卜Keras权重，但其固定版notebook使用同一原源、按文件随机70/15/15划分，没有同叶隔离和具体已见训练身份，不能拿本轮同源留叶图对它宣称独立验收。
+
+四类实验比较两种已缓存 ImageNet 冻结骨干（ConvNeXt-Tiny320、EfficientNet-B0 224）及各3个正则强度，只用验证组选择；校准沿用验证接受准确率≥98%、至少30张的规则。胜出权重与阈值先锁定，再一次性测试和花叶误接收检查，保留每张raw logits/所有错例，不按结果删图。数值门槛仍为全测试accuracy/Macro-F1均≥90%、逐类召回≥60%、逐类≥20图，且预声明花叶误接收≤5%；单来源少组与缺田间验证单独阻止生产验证状态。原图、权重不进Git。
+
+另查到韩国 [AI Hub 野外作物病害诊断数据147](https://www.aihub.or.kr/aihubdata/data/view.do?aihubDataSe=data&currMenu=120&dataSetSn=147&topMenu=100)，官方类别包含萝卜黑斑与霜霉，并混有增强图。官网明确数据申请仅限韩国国民；本轮没有取得授权原图、标签或可用许可，因此只记录为需合法授权的后续来源，没有下载受限包、借用身份、使用未知镜像或将其计入本轮训练/评估。
+
+### 本轮已完成的萝卜候选与真实测试结果
+
+输出 `artifacts/experiments/radish-disease/frozen-pilot-20261128`，2026-11-28已完成，耗时189秒。两架构/三个C均收敛，仅按601张验证图选择ConvNeXt-Tiny320、C=1。验证accuracy96.17%、Macro-F1 94.84%；验证校准锁定temperature0.55、threshold0.70、margin0.25，然后才一次前向678张留出测试和548张未支持花叶。
+
+| 固定评估 | 实际结果 |
+| --- | --- |
+| 支持类全test | accuracy **74.63%**、Macro-F1 **70.30%**；4个保守测试组 |
+| 新鲜/黑斑/霜霉/跳甲召回 | **27.59% / 75.83% / 97.69% / 93.84%**；支持数174/120/173/211 |
+| 固定阈值接受结果 | 643/678，接受后正确率 **77.14%**，拒识不能掩盖全测试失败 |
+| 未支持花叶 | 541/548被误接受为四个已知标签，**98.72%误收**；只2个同叶组 |
+| 启用结论 | **未过同等数值门槛，不注册、不接入正式诊断**；`validated=false, development_only=true, field_verified=false` |
+
+这次验证与测试的明显落差说明不能用同叶随机按帧高分代替真实留叶验证。当前失败主要集中新鲜叶和黑斑混淆；全部raw logits、概率和错例保留于 `test-predictions.csv` / `unsupported-mosaic-predictions.csv`，没有按预测删图、重划同叶组或用花叶结果调整阈值。`recipe-lock.json` 在拟合前固定数据/代码/环境，`selection-before-test-lock.json` 在test前固定胜者权重和阈值；后续若利用本轮错例开发，旧test必须明确转为development_seen并另取独立最终来源，不能沿用独立最终集称谓。
+
+包权重SHA `096e53b59469bfd5c695b8dffb128d9f551d5c266d48d241636734a95d8dfea4`，约111MB。另仅用12张val图做本地CPU导出检查：top3顺序全部一致，最大概率差0.00007434（严格0.00002容差未过，真实偏差如实保留），load0.33秒、4线程P50/P95约0.122/0.142秒，含JPEG解码；这不是云端时延或重新测试。没有重新跑test。
+
+
+## 胡萝卜叶枯病病斑检测候选（2026-11-28，验证未通过）
+
+采用 [Wageningen University & Research 原作者 OPTIMA 记录](https://research.wur.nl/en/datasets/optima-rgb-colour-images-and-multispectral-images-including-label/)，作者 Pieter M. Blok、Gerrit Polder、Joseph Peller、Tim van Daalen；概念 DOI [10.5281/zenodo.6778646](https://doi.org/10.5281/zenodo.6778646)，固定文件版本为 [Zenodo8339572](https://zenodo.org/records/8339572)，CC BY4.0。实际仅取法国田间胡萝卜原始 RGB PNG：**639 个字节唯一原图、2,475 个作者病斑框**，全部1280×960。`classes.txt` 仅有 `alternaria`，对应 `carrot_alternaria_leaf_blight`。这是 foreground+background 的正规目标检测任务，背景索引0不构成健康叶片诊断，也没有单类 softmax 假分类。
+
+| 作者采集日期 | 本轮角色 | 原始RGB图 | 作者病斑框 | 保守日期组 |
+| --- | --- | --- | --- | --- |
+| 2021-11-04 | train | 291 | 1,520 | 1 |
+| 2021-09-24 | validation | 197 | 577 | 1 |
+| 2021-09-02 | reserved final | 151 | 378 | 1 |
+
+原作者的 train/val/test 文件夹混合相邻连拍，本轮在预测前全部改为**整日期隔离**；同帧及其框不能跨集。三个日期来自同一法国来源，独立植株/地块身份未公布，不能将639帧或2,475框当作同等数量独立植株或病斑。预先均匀抽取每日期12张，共36张实拍及原框看图，确认田间胡萝卜、工业相机紫灰偏色、曝光差异和连续相近视角；这是源图/器官/框合理性审核，不是新的病原实验确诊。639图全解码、SHA唯一，639标签及原图逐项核原ZIP CRC32/长度；跨日期 dHash≤6 候选为0。额外503张带框 visualization JPG是派生重复图，不计作新照片；多光谱与其他作物不进入本实验。
+
+下载只读取原作者5,424,153,982字节ZIP的精确HTTP206范围，保留原central directory、声明校验和、逐成员CRC与实际SHA；**没有下载整包或声称验证整包MD5**。仅TLS传输错误有限重试，所有非206 HTTP响应含429均停止，不绕过Retry-After。原图/标签保留在 `data/carrot/sources/optima/original`；固定清单/COCO真值在 `data/carrot/optima-detection/prepared`。manifest SHA为 `8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6`；三份COCO真值、原来源、QC、预训练权重、训练源码和运行时快照均在配方中单独锁SHA。独立只读审计重建原central directory，逐框验证原YOLO→manifest→COCO的坐标、ID、面积和计数一致。
+
+### 两次实际微调及验证结果
+
+A使用 PyTorch 官方 COCO 初始化的 `fasterrcnn_mobilenet_v3_large_320_fpn`，min640/max960，18.93M可训练参数；B为明确的 **validation-informed** 更强架构/分辨率对照，使用官方 `fasterrcnn_resnet50_fpn_v2`，min960/max1280保留原分辨率，43.20M可训练参数。两者卷积骨干及检测头参与微调，所有BN转FrozenBatchNorm并与API严格重载核对；均不是复制权重后换名。B在锁配方前仅用6张TRAIN图测显存/吞吐，选batch2，无梯度累积；峰4.743GB，预飞优化后的临时权重全部丢弃，正式训练重新按seed初始化官方权重。A与B同时改变了骨干、金字塔层级、候选框数量和输入分辨率，不把结果差异单独归因某一项。
+
+两候选都预先固定最多20轮、patience5，只按197张 validation 的 AP50选checkpoint；再仅在该验证预测上按阈值0.05至0.99、步长0.01，选 precision≥0.80且TP≥20中recall最高的点，并列按precision/threshold。AP用低分候选0.001、NMS IoU0.5、输出cap50、标准COCOeval maxDets1/10/100；P/R另外用阈值及IoU0.5一对一匹配。AP不是分类准确率，未将90%分类门槛假套检测。
+
+| 实际候选 | 实际训练/最佳轮 | validation AP50 | validation AP50:95 | P≥0.80且TP≥20的阈值 |
+| --- | --- | --- | --- | --- |
+| A MobileNetV3/FPN | 9 / 4，292.66秒 | 0.075594 | 0.032762 | 不存在 |
+| B ResNet50/FPN v2 | 8 / 3，903.39秒 | 0.093183 | 0.032671 | 不存在 |
+
+在TP≥20的验证点中，A最高precision为24/(24+28)=46.15%，B为22/(22+25)=46.81%；不能拿仅命中一两个框的高precision掩盖支持不足。两个 `threshold_selection_eligible` 均false，metadata里的0.99只是**不合格占位值**，不是完成校准的工作点。固定检测验收门槛保持 AP50≥0.50、AP50:95≥0.25、precision≥0.80、recall≥0.50；本轮没有候选取得验证资格，**不导出、不注册、不启用正式诊断**，均保留 `development_only=true, validated=false, field_verified=false`。
+
+保留的9月2日原图/标注做过预测前来源审核与身份固定，但 **A和B均没有对它做模型前向或指标计算，也没有用它调参/选型**。最终日期未被消耗。本轮到B结束，不继续按同一验证组无限换模型，也不靠重划随机split或增加增强副本充数。原来源存在曝光、色彩和尺度分布差；缩至min640后，训练/验证框短边median约106.7/64.6px，验证约20.45%短边<32px。这些是实测限制，不能据此单独证明低AP原因，更不能声称该法国工业相机模型已在河南手机场景验证。
+
+训练、指标fixture、下载及审计脚本在 `scripts/carrot_disease/` 和 `scripts/collect_carrot_disease_sources.py`；固定环境与小依赖见 `recorded/environment.json` / `requirements-training.txt`。两套完整训练/选择/阈值receipt、配方和SHA索引保留在 `scripts/carrot_disease/recorded`，原图与权重不进Git。实际权重分别76,018,503字节和173,382,745字节；输出在 `artifacts/experiments/carrot-disease/optima-{mobilenet,resnet50-v2}-detector`。汇总 `comparison-validation-only.json` SHA为 `239947ab3200d635ee5c82578112ea0a07e6a2dab8fc288c957af88489b55aef`。
+
+### 其他胡萝卜来源的器官与许可排除
+
+- [PlantSeg原作者仓库](https://github.com/tqwei05/PlantSeg)、[固定Zenodo17719108](https://zenodo.org/records/17719108)：当前许可CC BY-NC4.0，carrot metadata有Alternaria叶枯45、Cercospora叶枯18、cavity spot42，**没有健康胡萝卜类**。原图URL来自不同第三方页面，逐图原权利尚未核实；本轮只下载metadata，不训练、不作主外测，也不将根部cavity spot混成叶病。18张尾孢图不能靠增强变成20个独立测试样本。
+- [Carrot Cure原论文](https://arxiv.org/abs/2304.03511) 包含根部cavity spot、leaf blight和fresh/healthy描述及增强，但未定位到带可复用图像许可的原始公开数据，未借用论文99.8%作本项目成绩。
+- [Roboflow carrot-leaves项目](https://universe.roboflow.com/plant-disease-detection-leaf-blight/carrot-leaves-6xkrk) 的2,427张仅标 `carrot leaf`，不能当叶病或真健康标签；[Carrot with Disease](https://universe.roboflow.com/carrot-with-disease/carrot-with-disease) 71原图只有 `pre_rotten_carrots` / `rotten_carrots`，是根部质量分类，不补叶病或病原类别。
+- 仅物种标签的幼苗、既有16类物种最终集、根部好坏、缺素、未标注区域均未被强行改成健康叶片真值。没有胡萝卜尾孢、根病或健康诊断模型已就绪的声明。
