@@ -114,7 +114,7 @@ function search() {
 }
 .dashboard {
   width: 100%;
-  max-width: none;
+  max-width: 1512px;
   padding: 24px 32px 40px;
   margin: 0 auto;
 }
@@ -266,10 +266,11 @@ function search() {
 
 @media (min-width: 761px) {
   .dashboard {
-    padding: 24px clamp(24px, 3vw, 64px) 40px;
+    padding: 24px 32px 40px;
   }
   .dashboard-actions {
-    max-width: 708px;
+    grid-template-columns: repeat(3, minmax(0, 224px));
+    justify-content: center;
     gap: 18px;
   }
   .home-action {
@@ -287,9 +288,20 @@ function search() {
     margin-bottom: 0;
   }
   .knowledge-section {
-    margin-inline: 0;
+    max-width: 1320px;
+    margin-inline: auto;
     padding-inline: 0;
     background: transparent;
+  }
+  .knowledge-section :deep(.library-items.grid) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .knowledge-section :deep(.library-card) {
+    flex: 1 1 248px;
+    max-width: 320px;
+    width: auto;
   }
 }
 .home-action .action-icon {
