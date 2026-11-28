@@ -43,7 +43,7 @@
 
 ## 发布与检查
 
-此前目录/UI发布记录为 `e95f98bdea63cf6d9645bfa82e50be94d559cf5c`：API有七种诊断作物，原五种ready，胡萝卜/萝卜为false。此记录不代表本轮新知识、器官分组及叶片改进变更已经发布。**本轮云端发布、生产实际版本和模型切换状态：待root核验。** 新病斑框接口和组件已具备，不凭空画框，不把未验收权重标为可用。
+本轮目录/UI已发布 `97e055dbde0fb4f83e07307b2fa37452b13af288`，生产健康与公开接口已复核：知识总数50，其中萝卜14；API有七种诊断作物，原五种ready，胡萝卜/萝卜为false。云端隔离检查先通过，再以可回退方式更新网页与API；现用物种、病害及语音模型的全部文件SHA与发布前一致，管理员及其他环境配置内容保留。新病斑框接口和组件已具备，不凭空画框，不把未验收权重标为可用。详细回执见 `docs/releases/2026-11-28-leaf-catalog.md`。
 
 本轮API371项、前端110项回归及类型检查通过，检测接口已有20项专项检查。H5、微信联网包、App资源三端重新构建完成，微信主包1.910261 MiB；这些不等同于微信真机或App原生硬件验收。训练原图、权重、私人环境和本地检查记录未放入Git，按作物目录保留在本机；现用模型路径与冻结清单可通过 `data/INVENTORY.json`、`data/MODEL-MAP.md` 查找。
 
@@ -63,4 +63,4 @@
 | 独立萝卜纯叶丛 | 3/8正确 | 样本稀疏，表现不足 |
 | 人工定位萝卜叶片ROI | 10/16正确；接受5张、正确4张 | 不能冒称完整手机输入；表现不足 |
 
-实际候选与冻结最终报告位于 `artifacts/experiments/crop-leaf/retention-20261128/final-comparison.json`；可版本跟踪的汇总为 `scripts/crop_leaf_recognition/recorded/RESULTS.md`、`final-compact.json`。本轮不依据这些最终结果继续调参或改阈值，原16类权重保留；云端仅UI/知识发布状态仍待root核验，不注册这份失败候选。
+实际候选与冻结最终报告位于 `artifacts/experiments/crop-leaf/retention-20261128/final-comparison.json`；可版本跟踪的汇总为 `scripts/crop_leaf_recognition/recorded/RESULTS.md`、`final-compact.json`。本轮不依据这些最终结果继续调参或改阈值，原16类权重保留；云端已更新UI/知识，不注册这份失败候选。

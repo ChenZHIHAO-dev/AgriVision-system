@@ -59,4 +59,4 @@
 
 ## 验证
 
-`tests/api/test_knowledge_retrieval.py` 与 `tests/api/test_radish_knowledge_catalog.py` 共74项通过，覆盖白萝卜/胡萝卜检索边界、症状ID不升格病原、叶/根主器官、虫害独立、证据URL与行动索引完整性。未训练、修改或部署模型；未修改用户的groups.py/wheat_review.py。
+`tests/api/test_knowledge_retrieval.py` 与 `tests/api/test_radish_knowledge_catalog.py` 共74项通过，覆盖白萝卜/胡萝卜检索边界、症状ID不升格病原、叶/根主器官、虫害独立、证据URL与行动索引完整性。知识扩充不修改病害模型；另行训练的叶片物种候选最终未过验收，见 `docs/crop-leaf-recognition.md`。现用模型未替换；用户的groups.py/wheat_review.py保留原改动。目录与UI已云端发布，记录见 `docs/releases/2026-11-28-leaf-catalog.md`。
