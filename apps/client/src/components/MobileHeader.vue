@@ -37,14 +37,18 @@ function updateSearch(event: unknown) {
     >
       <view class="mobile-leading">
         <button
-          v-if="chat || page === 'settings' || page === 'history'"
+          hover-class="none"
+          v-if="chat || ['settings', 'history', 'knowledge'].includes(page)"
           class="mobile-header-action"
-          :aria-label="chat ? backLabel : page === 'history' ? '返回首页' : '返回我的'"
+          :aria-label="
+            chat || page === 'knowledge' ? backLabel : page === 'history' ? '返回诊断' : '返回我的'
+          "
           @click="emit('back')"
         >
           <AppIcon name="back" :size="21" />
         </button>
         <button
+          hover-class="none"
           v-if="chat || compact"
           class="mobile-header-action"
           aria-label="打开历史记录"
@@ -66,6 +70,7 @@ function updateSearch(event: unknown) {
           @input="updateSearch"
         />
         <button
+          hover-class="none"
           v-if="search"
           class="mobile-header-action clear-search"
           aria-label="清除搜索"
@@ -77,12 +82,13 @@ function updateSearch(event: unknown) {
       <view v-else class="mobile-center">
         <ChatTitle v-if="chat" :title="title" :expanded="chatOptionsOpen" @open="emit('options')" />
         <button
+          hover-class="none"
           v-else-if="compact"
           class="header-brand-mark"
           aria-label="宛田观叶，返回首页"
           @click="emit('home')"
         >
-          <AppIcon name="leaf" :size="23" />
+          <AppIcon name="leaf" :size="22" tone="green" /><text>宛田观叶</text>
         </button>
         <text v-else class="mobile-title" role="heading" aria-level="1">{{ title }}</text>
       </view>
@@ -97,10 +103,12 @@ function updateSearch(event: unknown) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  gap: 7px;
   height: 44px;
-  border-radius: 11px;
-  background: var(--accent-soft);
+  font-family: var(--brand-font);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 .mobile-header {
   display: block;
@@ -115,7 +123,7 @@ function updateSearch(event: unknown) {
   align-items: center;
   min-height: 54px;
   padding: 0 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .compact-primary {
   min-height: 48px;
@@ -147,12 +155,11 @@ function updateSearch(event: unknown) {
   height: 44px;
   border-radius: 12px;
 }
-.mobile-header-action:hover {
-  background: var(--hover);
-}
-.mobile-header-action:active,
 .mobile-header-action[aria-expanded='true'] {
-  background: var(--pressed);
+  color: var(--navigation-ink);
+}
+.mobile-header-action:active :deep(.app-icon) {
+  transform: scale(0.9);
 }
 .mobile-center {
   display: flex;

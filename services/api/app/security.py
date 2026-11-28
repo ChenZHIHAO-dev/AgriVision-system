@@ -63,7 +63,7 @@ def business_category(method, path):
         return None
     if re.fullmatch(r"/api/cases/[^/]+/(messages|resume)", path):
         return "chat"
-    if path in {"/api/cases", "/api/crop-recognition"} or re.fullmatch(
+    if path in {"/api/cases", "/api/crop-recognition", "/api/speech/transcriptions"} or re.fullmatch(
         r"/api/cases/[^/]+/(images|retry|attachments)", path
     ):
         return "recognition"

@@ -27,6 +27,8 @@ class Settings:
     login_window_seconds: int = 300
     recognition_per_minute: int = 30
     recognition_concurrency: int = 2
+    speech_model_dir: Path | None = None
+    speech_threads: int = 2
     chat_per_hour: int = 30
     chat_per_day: int = 100
     chat_concurrency: int = 2
@@ -63,6 +65,8 @@ class Settings:
             login_window_seconds=max(1, int(os.getenv("AGRIVISION_LOGIN_WINDOW_SECONDS", "300"))),
             recognition_per_minute=max(1, int(os.getenv("AGRIVISION_RECOGNITION_PER_MINUTE", "30"))),
             recognition_concurrency=max(1, int(os.getenv("AGRIVISION_RECOGNITION_CONCURRENCY", "2"))),
+            speech_model_dir=ROOT / os.environ["AGRIVISION_SPEECH_MODEL_DIR"] if os.getenv("AGRIVISION_SPEECH_MODEL_DIR") else None,
+            speech_threads=max(1, min(4, int(os.getenv("AGRIVISION_SPEECH_THREADS", "2")))),
             chat_per_hour=max(1, int(os.getenv("AGRIVISION_CHAT_PER_HOUR", "30"))),
             chat_per_day=max(1, int(os.getenv("AGRIVISION_CHAT_PER_DAY", "100"))),
             chat_concurrency=max(1, int(os.getenv("AGRIVISION_CHAT_CONCURRENCY", "2"))),

@@ -7,6 +7,7 @@ const emit = defineEmits<{ navigate: [page: MainPage]; consult: [] }>()
 <template>
   <view class="global-rail" role="navigation" aria-label="主导航">
     <button
+      hover-class="none"
       class="rail-brand"
       aria-label="AgriVision 首页"
       title="AgriVision 首页"
@@ -16,29 +17,53 @@ const emit = defineEmits<{ navigate: [page: MainPage]; consult: [] }>()
     </button>
     <view class="rail-primary">
       <button
+        hover-class="none"
         class="rail-item"
         :class="{ active: active === 'home' && !chat }"
         title="首页"
         :aria-current="active === 'home' && !chat ? 'page' : undefined"
         @click="emit('navigate', 'home')"
       >
-        <AppIcon name="home" :size="21" /><text>首页</text>
+        <AppIcon
+          name="home"
+          filled
+          :size="21"
+          :tone="active === 'home' && !chat ? 'green' : 'default'"
+        /><text>首页</text>
       </button>
       <button
+        hover-class="none"
         class="rail-item"
         :class="{ active: active === 'identify' && !chat }"
-        title="拍照识别"
+        title="作物诊断"
         :aria-current="active === 'identify' && !chat ? 'page' : undefined"
         @click="emit('navigate', 'identify')"
       >
-        <AppIcon name="camera" :size="22" /><text>拍照</text>
+        <AppIcon
+          name="shield"
+          filled
+          :size="22"
+          :tone="active === 'identify' && !chat ? 'green' : 'default'"
+        /><text>诊断</text>
       </button>
-      <button class="rail-item" :class="{ active: chat }" title="询问 AI" @click="emit('consult')">
-        <AppIcon name="chat" :size="21" /><text>询问 AI</text>
+      <button
+        hover-class="none"
+        class="rail-item"
+        :class="{ active: chat || active === 'assistant' }"
+        title="询问 AI"
+        @click="emit('consult')"
+      >
+        <AppIcon
+          name="chat"
+          filled
+          :size="21"
+          :tone="chat || active === 'assistant' ? 'green' : 'default'"
+        /><text>询问 AI</text>
       </button>
     </view>
     <view class="rail-bottom">
       <button
+        hover-class="none"
         class="rail-item"
         :class="{ active: active === 'settings' && !chat }"
         title="设置"
@@ -48,13 +73,19 @@ const emit = defineEmits<{ navigate: [page: MainPage]; consult: [] }>()
         <AppIcon name="settings" :size="21" /><text>设置</text>
       </button>
       <button
+        hover-class="none"
         class="rail-item"
         :class="{ active: active === 'profile' && !chat }"
         title="我的"
         :aria-current="active === 'profile' && !chat ? 'page' : undefined"
         @click="emit('navigate', 'profile')"
       >
-        <AppIcon name="user" :size="22" /><text>我的</text>
+        <AppIcon
+          name="user"
+          filled
+          :size="22"
+          :tone="active === 'profile' && !chat ? 'green' : 'default'"
+        /><text>我的</text>
       </button>
     </view>
   </view>
@@ -103,12 +134,9 @@ const emit = defineEmits<{ navigate: [page: MainPage]; consult: [] }>()
   color: var(--muted);
   font-size: 10px;
 }
-.rail-item:hover {
-  background: var(--hover);
-}
+
 .rail-item.active {
-  background: var(--subtle);
-  color: var(--ink);
+  color: var(--navigation-ink);
 }
 @media (max-width: 760px) {
   .global-rail {

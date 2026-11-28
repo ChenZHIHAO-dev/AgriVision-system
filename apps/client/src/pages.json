@@ -5,11 +5,11 @@
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "宛田观叶",
-        "navigationBarBackgroundColor": "#e9edeb",
+        "navigationBarBackgroundColor": "#ffffff",
         "navigationBarTextStyle": "black",
         "app-plus": { "softinputMode": "adjustPan", "softinputNavBar": "none" }
       }
     }
   ],
-  "globalStyle": { "backgroundColor": "#e9edeb", "navigationBarTextStyle": "black" }
+  "globalStyle": { "backgroundColor": "#ffffff", "navigationBarTextStyle": "black" }
 }

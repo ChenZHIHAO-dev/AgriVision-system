@@ -4,14 +4,15 @@ export function syncModalInert() {
   if (typeof document === 'undefined') return
   const roots = Array.from(
     document.querySelectorAll<HTMLElement>(
-      '.av-app > .dialog-backdrop,.av-app > .conversation-drawer-backdrop',
+      '.av-app > .dialog-backdrop,.av-app > .conversation-drawer-backdrop,.av-app > .guided-camera',
     ),
   )
   const choice = document.querySelector('[data-choice-layer]')
-  const top = choice || roots[roots.length - 1]
+  const top =
+    choice || document.querySelector('.av-app > .guided-camera') || roots[roots.length - 1]
   for (const element of Array.from(
     document.querySelectorAll<HTMLElement>(
-      '.av-app > .global-rail,.av-app > .history-sidebar-panel,.av-app > .main-shell,.av-app > .dialog-backdrop,.av-app > .conversation-drawer-backdrop',
+      '.av-app > .global-rail,.av-app > .history-sidebar-panel,.av-app > .main-shell,.av-app > .dialog-backdrop,.av-app > .conversation-drawer-backdrop,.av-app > .guided-camera',
     ),
   )) {
     element.inert = !!top && element !== top

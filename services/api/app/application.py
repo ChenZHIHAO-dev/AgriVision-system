@@ -29,6 +29,8 @@ from .models import ModelRegistry
 from .recognition import recognition_state
 from .repository import CaseRepository
 from .security import RequestBodyLimit
+from .speech import SpeechTranscriber
+from .speech_routes import create_speech_router
 from .schemas import (
     CaseUpdate,
     ConsultationRequest,
@@ -60,16 +62,19 @@ def create_app(settings=None):
     knowledge = Knowledge(settings.root)
     registry = ModelRegistry(settings, knowledge)
     crop_recognizer = CropRecognizer(settings)
+    speech = SpeechTranscriber(settings.speech_model_dir or settings.models / "speech" / "sensevoice-small-int8", settings.speech_threads)
     chat = Chat(settings, knowledge)
     case_locks = {}
     lock_guard = Lock()
 
-    app = FastAPI(title="AgriVision API", version="1.5.0-beta.7")
+    app = FastAPI(title="AgriVision API", version="1.5.0-beta.8")
     app.add_middleware(RequestBodyLimit, max_upload=settings.max_upload)
     # 注册顺序与原实现一致：CORS 在最外层，其次鉴权/额度，再检查请求体。
     app.add_middleware(AccountScopeMiddleware, auth=auth, settings=settings)
     app.state.registry = registry
     app.state.crop_recognizer = crop_recognizer
+    app.state.speech = speech
+    app.include_router(create_speech_router(speech))
     app.state.store = store
     app.state.chat = chat
     app.state.auth = auth
@@ -202,6 +207,7 @@ def create_app(settings=None):
             "deepseek_configured": bool(settings.get_deepseek_key()),
             "knowledge_count": len(knowledge.cards),
             "crop_recognition": crop_recognizer.status(),
+            "speech": speech.status(),
             "product_count": len([p for p in knowledge.products if p.approved]),
             "max_upload_mb": 8,
             "mode": "local-development",

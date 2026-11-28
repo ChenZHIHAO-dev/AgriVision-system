@@ -1,10 +1,11 @@
 page {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
   line-height: 1.65;
-  background: #e9edeb;
-  color: #253029;
+  background: #ffffff;
+  color: #202020;
 }
 view,
 text,
@@ -103,34 +104,42 @@ body {
 }
 /* #endif */
 .av-app {
-  --bg: #e9edeb;
-  --surface: #eff2ef;
-  --elevated: #f0f3f1;
-  --subtle: #e1e7e3;
-  --ink: #253029;
-  --muted: #4d5b53;
-  --line: #d3dcd6;
-  --control-line: #b7c6bc;
-  --hover: #dfe7e2;
-  --pressed: #d1dfd6;
-  --accent: #246747;
-  --accent-ink: #f0f6f1;
-  --accent-hover: #1d5b3d;
-  --accent-pressed: #194c35;
-  --accent-soft: #dcebe0;
-  --hero: #174b36;
-  --hero-ink: #f6faf1;
-  --brand-fill: #28654e;
-  --brand-hover: #34775d;
-  --scan-beam: #b1d8c5;
-  --scan-glow: #c1e4d5;
-  --glass: rgba(234, 239, 235, 0.97);
+  --brand-font: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --bg: #ffffff;
+  --surface: #f7f7f7;
+  --elevated: #fafafa;
+  --subtle: #f0f0f0;
+  --ink: #202020;
+  --muted: #686868;
+  --line: #e5e5e5;
+  --control-line: #c8c8c8;
+  --hover: #ededed;
+  --pressed: #e5e5e5;
+  --accent: #202020;
+  --accent-ink: #ffffff;
+  --accent-hover: #383838;
+  --accent-pressed: #454545;
+  --accent-soft: #f0f0f0;
+  --hero: #f5f5f5;
+  --hero-ink: #202020;
+  --capture-fill: #267a5d;
+  --navigation-ink: #267a5d;
+  --atlas-grain: #f2f2f2;
+  --atlas-vegetable: #f2f2f2;
+  --atlas-fruit: #f2f2f2;
+  --assistant: #4d4d4d;
+  --assistant-soft: #f0f0f0;
+  --brand-fill: #202020;
+  --brand-hover: #383838;
+  --scan-beam: #8aac9e;
+  --scan-glow: #b9c9c1;
+  --glass: rgba(255, 255, 255, 0.97);
   --danger: #b34038;
   --danger-soft: #f4e4e0;
   --warning: #805d25;
-  --warning-soft: #faf2e1;
-  --focus: #518360;
-  --shadow: 0 8px 32px #233b2910;
+  --warning-soft: #f5f5f5;
+  --focus: #6a9483;
+  --shadow: 0 4px 20px #00000004;
   position: fixed;
   inset: 0;
   top: var(--viewport-top, 0px);
@@ -160,17 +169,24 @@ body {
   --accent-soft: #2b2b2b;
   --hero: #242424;
   --hero-ink: #efefef;
+  --capture-fill: #496f5e;
+  --navigation-ink: #6f9e86;
+  --atlas-grain: #242424;
+  --atlas-vegetable: #242424;
+  --atlas-fruit: #242424;
+  --assistant: #d0d0d0;
+  --assistant-soft: #242424;
   --brand-fill: #333333;
   --brand-hover: #454545;
-  --scan-beam: #cccccc;
-  --scan-glow: #cccccc80;
+  --scan-beam: #b3c6bc;
+  --scan-glow: #b3c6bc80;
   --glass: rgba(25, 25, 25, 0.97);
   --danger: #f1aaa4;
   --danger-soft: #38282a;
-  --warning: #e5c895;
-  --warning-soft: #322e26;
+  --warning: #c4c4c4;
+  --warning-soft: #262626;
   --focus: #a3a3a3;
-  --shadow: 0 12px 32px #0004;
+  --shadow: none;
   color-scheme: dark;
 }
 .muted {
@@ -203,9 +219,9 @@ body {
 }
 .panel {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: 0 3px 14px #223b2a03;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
 }
 .section-heading {
   display: flex;
@@ -993,8 +1009,8 @@ uni-button {
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) {
-  .av-app button:not([disabled]):hover,
-  .av-app uni-button:not([disabled]):hover {
+  .av-app .button:not([disabled]):hover,
+  .av-app .icon-button:not([disabled]):hover {
     background-color: var(--hover);
   }
   .av-app .primary:not([disabled]):hover,
@@ -1010,8 +1026,8 @@ uni-button {
     color: var(--danger);
   }
 }
-.av-app button:not([disabled]):active,
-.av-app uni-button:not([disabled]):active {
+.av-app .button:not([disabled]):active,
+.av-app .icon-button:not([disabled]):active {
   background-color: var(--pressed);
 }
 .av-app .primary:not([disabled]):active,
@@ -1091,4 +1107,36 @@ uni-button {
   .mobile-back {
     border: 1px solid var(--control-line);
   }
+}
+
+/* Navigation feedback is deliberately confined to the glyph. */
+.av-app .dock-tab,
+.av-app .rail-item,
+.av-app .capture-upload-area {
+  background: transparent;
+}
+.av-app .dock-tab .dock-icon,
+.av-app .rail-item .app-icon {
+  transition: transform 0.16s ease;
+}
+.av-app .dock-tab:active .dock-icon,
+.av-app .rail-item:active .app-icon {
+  transform: scale(0.88);
+}
+@media (prefers-reduced-motion: reduce) {
+  .av-app .dock-tab .dock-icon,
+  .av-app .rail-item .app-icon {
+    transition: none;
+  }
+}
+
+/* One restrained system wordmark across the wide sidebar and mobile drawer. */
+.av-app .history-sidebar-panel .history-sidebar-body .sidebar-heading > text:first-child,
+.av-app .drawer-heading .drawer-brand > text {
+  font-family: var(--brand-font);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.av-app .history-sidebar-panel .history-sidebar-body .sidebar-heading > text:first-child {
+  font-size: 18px;
 }

@@ -1,5 +1,6 @@
 /** Main sections own their state; temporary views only push or pop one level. */
-export type MainPage = 'home' | 'identify' | 'profile' | 'settings' | 'history' | 'knowledge'
+export type MainPage =
+  'home' | 'assistant' | 'identify' | 'profile' | 'settings' | 'history' | 'knowledge'
 export type CaseLayer = 'result' | 'chat' | 'inspector'
 export interface ViewPath {
   page: MainPage

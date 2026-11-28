@@ -151,7 +151,23 @@ export interface ModelScope {
   labels?: string[]
   label_names?: Record<string, string>
 }
+export interface VoiceTranscript {
+  text: string
+  duration_seconds: number
+  language: string
+  model: string
+  model_version: string
+  processing_seconds: number
+}
 export interface Meta {
+  speech?: {
+    ready: boolean
+    formats: string[]
+    max_duration_seconds: number
+    max_upload_mb: number
+    model: string
+    reason?: string
+  }
   crop_recognition?: ModelScope
   version: string
   models: (ModelScope & {
@@ -184,6 +200,11 @@ export function upload(
 ): Promise<CaseRecord> {
   if (dataMode() === 'preview') return previewUpload(path, filePath, formData)
   return uploadLive<CaseRecord>(path, filePath, formData)
+}
+export function transcribeVoice(filePath: string): Promise<VoiceTranscript> {
+  if (dataMode() === 'preview')
+    return Promise.reject(new Error('语音转文字需要连接识别服务，请切换到联网模式。'))
+  return uploadLive<VoiceTranscript>('/api/speech/transcriptions', filePath, {})
 }
 export function identifyCrop(filePath: string): Promise<CropIdentification> {
   return uploadLive<CropIdentification>('/api/crop-recognition', filePath, {})

@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ModelPicker from './ModelPicker.vue'
 import AppIcon from './AppIcon.vue'
+import VoiceInput from './VoiceInput.vue'
 // #ifdef H5
 import NativeChatInput from './NativeChatInput'
 // #endif
@@ -18,6 +19,8 @@ const props = withDefaults(
     attachments: DocumentAttachment[]
     images: { id: string; url: string }[]
     dark?: boolean
+    voiceReady?: boolean
+    voiceReason?: string
   }>(),
   { disabled: false },
 )
@@ -35,6 +38,22 @@ const emit = defineEmits<{
   limit: []
 }>()
 const attachOpen = ref(false)
+const voiceMode = ref(false)
+function voiceText(value: string) {
+  const merged = [props.modelValue.trim(), value].filter(Boolean).join('\n')
+  emit('update:modelValue', merged.slice(0, 12000))
+  if (merged.length > 12000) emit('limit')
+  voiceMode.value = false
+  nextTick(() => {
+    emit('resize')
+  })
+}
+function toggleVoice() {
+  voiceMode.value = !voiceMode.value
+  if (voiceMode.value) uni.hideKeyboard()
+  attachOpen.value = false
+  emit('resize')
+}
 const h5Input = ref<{ focus: () => void }>()
 function focusEditor() {
   // #ifdef H5
@@ -138,7 +157,16 @@ function input(event: unknown) {
         ><text>已处理 · 待发送</text></view
       ></view
     >
-    <view class="composer-writing-area">
+    <VoiceInput
+      v-if="voiceMode"
+      :disabled="disabled"
+      :available="voiceReady || false"
+      :unavailable-reason="voiceReason"
+      @confirm="voiceText"
+      @keyboard="toggleVoice"
+      @resize="emit('resize')"
+    />
+    <view v-show="!voiceMode" class="composer-writing-area">
       <!-- #ifdef H5 -->
       <NativeChatInput
         ref="h5Input"
@@ -176,6 +204,15 @@ function input(event: unknown) {
     </view>
     <view class="composer-controls">
       <button
+        class="voice-toggle"
+        :disabled="disabled"
+        :aria-label="voiceMode ? '切换为文字输入' : '切换为语音输入'"
+        :aria-pressed="voiceMode"
+        @click="toggleVoice"
+      >
+        <AppIcon :name="voiceMode ? 'keyboard' : 'mic'" :size="20" />
+      </button>
+      <button
         class="add-attachment"
         aria-label="添加附件"
         :aria-expanded="attachOpen"
@@ -194,6 +231,7 @@ function input(event: unknown) {
       /></view>
       <button
         class="thinking-toggle"
+        aria-label="深度思考"
         :class="{ active: thinking }"
         :aria-pressed="thinking"
         :disabled="disabled"
@@ -585,4 +623,31 @@ function input(event: unknown) {
   background: transparent;
 }
 /* #endif */
+.voice-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  min-height: 38px;
+  border-radius: 9px;
+}
+@media (max-width: 360px) {
+  .composer-controls {
+    gap: 5px;
+  }
+  .thinking-toggle {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .thinking-toggle > text {
+    display: none;
+  }
+  .voice-toggle {
+    width: 30px;
+    flex-basis: 30px;
+  }
+}
 </style>

@@ -57,7 +57,7 @@ const prefix = '.' + mode + '-build-'
 const staged = mkdtempSync(path.join(parent, prefix))
 const compileSettings = { compileHotReLoad: false, ignoreDevUnusedFiles: false }
 
-const compiledExtensions = new Set(['.js', '.json', '.wxml', '.wxss', '.wxs', '.png'])
+const compiledExtensions = new Set(['.js', '.json', '.wxml', '.wxss', '.wxs', '.png', '.jpg'])
 
 function checkStylesheet(filePath) {
   // Skip strings and comments before checking rule preludes. WXSS accepts
