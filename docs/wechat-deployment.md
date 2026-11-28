@@ -1,6 +1,8 @@
 # 网页、API 与微信小程序部署
 
-当前代码版本为 **1.5.0-beta.7**。主力是网页和微信小程序；App 保留构建能力，尚未做应用商店发布。小程序名称为 **宛田观叶**。
+当前代码版本为 **1.5.0-beta.8**。主力是网页和微信小程序；App 保留构建能力，尚未做应用商店发布。小程序名称为 **宛田观叶**。
+
+2026-11-28 已将验收版网页发布到现用双域云端，API/UI源码提交 `293cac695d29db4009ad97924301304c95ac1a09`。中文SenseVoice语音接口已启用，现有五个病害模型和14类作物识别模型保持。网页通过完整版本目录切换，`/var/www/agrivision` 指向 `/var/www/agrivision-releases/<提交号>`，上一份完整网页保留以便回退；不再仅备份index而覆盖非哈希静态资源。微信/App资源已重建，尚未作为本次网站发布上传商店或微信正式版。
 
 ## 已有环境与入口
 
@@ -110,11 +112,14 @@ sudo systemctl is-active agrivision-api.service
 | 小麦病害 | `artifacts/models/wheat` |
 | 玉米病害 | `artifacts/models/maize` |
 | 花生病害 | `artifacts/models/peanut` |
+| 番茄病害 | `artifacts/models/tomato` |
+| 黄瓜病害 | `artifacts/models/cucumber` |
 | 作物种类 | `artifacts/models/crop-identification` |
+| 中文语音 | `artifacts/models/speech/sensevoice-small-int8` |
 
 2026-11-27 已在这台 2 vCPU 云机测八类 Swin-T 224 候选包：27,525,506 参数，加载 1.27 秒；32 次预热后串行推理 P50 **546 ms**、P95 **564 ms**，测试进程峰值 **507 MiB**。范围是读图、预处理和网络，不含 HTTP、手机上传、数据库或排队。8 张内部样图用于兼容性检查，不能据此宣称田间准确率。记录保存在本机 `.cache/cloud-deploy/benchmark-wheat.json`。
 
-花生内测包为 ConvNeXt-Tiny 320、版本 `20261126-205154`，四类标签，约 27.82M 参数。相同云机两线程实测串行 P50 780 ms、P95 818 ms、独立进程峰值 507 MiB；已通过两域名的四类样图 HTTP 上传与读取。样图用于兼容性，不替代田间评价。当前启用小麦和花生，玉米外域失败、作物种类未达标，均不启用。具体源码版本继续以 health 的 `build_commit` 为准。
+花生内测包为 ConvNeXt-Tiny 320、版本 `20261126-205154`，四类标签，约 27.82M 参数。相同云机两线程实测串行 P50 780 ms、P95 818 ms、独立进程峰值 507 MiB；已通过两域名的四类样图 HTTP 上传与读取。样图用于兼容性，不替代田间评价。这段为早期小麦/花生部署记录；当前已启用五个病害模型和14类独立种类模型，真实范围与版本以meta为准。具体源码版本继续以 health 的 `build_commit` 为准。
 
 ## 发布验收
 
