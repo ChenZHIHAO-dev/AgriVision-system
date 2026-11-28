@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
-import type { KnowledgeCard, Source } from '../lib/api'
+import type { KnowledgeCard, Source, Meta } from '../lib/api'
+import { knowledgeSections, knowledgeModelSupported } from '../lib/knowledgeGroups'
 import { crops } from '../lib/options'
 import newsData from '../../../../knowledge/news.json'
 const props = defineProps<{
   cards: KnowledgeCard[]
+  models?: Meta['models']
   initialCrop?: string
   embedded?: boolean
   section?: 'library' | 'news'
@@ -49,9 +51,22 @@ const compactPreview = computed(() => props.embedded && !props.reading)
 const shownCards = computed(() =>
   compactPreview.value ? filtered.value.slice(0, 4) : filtered.value,
 )
+const groupedCards = computed(() =>
+  compactPreview.value
+    ? [{ id: 'preview', crop: 'all', cropName: '', title: '', cards: shownCards.value }]
+    : knowledgeSections(shownCards.value),
+)
+const selectedModel = computed(() => props.models?.find((model) => model.crop === filter.value))
+const selectedKnowledgeCount = computed(
+  () => filtered.value.filter((card) => card.crop === filter.value).length,
+)
 const shownNews = computed(() => (compactPreview.value ? news.value.slice(0, 4) : news.value))
 const resultCount = computed(() =>
-  section.value === 'library' ? filtered.value.length : news.value.length,
+  section.value === 'library'
+    ? filter.value === 'all'
+      ? filtered.value.length
+      : selectedKnowledgeCount.value
+    : news.value.length,
 )
 function cropName(id: string) {
   return crops.find((crop) => crop.id === id)?.name || '通用指南'
@@ -258,36 +273,72 @@ onBeforeUnmount(() => clearTimeout(idle))
         <text class="library-result-title">{{
           filter === 'all' ? '全部作物' : cropName(filter)
         }}</text>
-        <text>{{ resultCount }} {{ section === 'library' ? '份资料' : '条资讯' }}</text>
+        <text
+          >{{ resultCount }}
+          {{
+            section === 'library' ? (filter === 'all' ? '份资料' : '份作物资料') : '条资讯'
+          }}</text
+        >
       </view>
       <view
-        v-if="section === 'library'"
-        class="library-items"
-        :class="compactPreview ? 'grid' : layout"
+        v-if="section === 'library' && !compactPreview"
+        class="library-capability"
+        role="status"
       >
-        <button
-          hover-class="none"
-          v-for="card in shownCards"
-          :key="card.id"
-          class="library-card"
-          @click="emit('open', card)"
+        <text>资料按作物和发生部位整理，知识收录范围与照片模型支持范围分别标明。</text>
+        <text v-if="filter !== 'all'"
+          >{{
+            !models
+              ? '正在获取模型范围'
+              : selectedModel?.ready
+                ? selectedModel.labels
+                  ? '当前模型支持 ' + selectedModel.labels.length + ' 项标签'
+                  : '当前服务未提供模型类别清单'
+                : '该作物病害模型暂未接入'
+          }}
+          · 已收录 {{ selectedKnowledgeCount }} 份作物资料</text
         >
-          <view class="library-card-top"
-            ><view class="library-card-icon"
-              ><AppIcon :name="card.crop === 'general' ? 'camera' : card.crop" :size="23" /></view
-            ><text>{{ cropName(card.crop) }} · {{ card.category }}</text></view
-          ><view class="library-copy"
-            ><text class="library-card-title">{{ card.title }}</text
-            ><text class="library-card-summary">{{ card.summary }}</text>
-            <text class="library-source-name">{{ sourceLabel(card) }}</text></view
-          ><view class="library-card-footer"
-            ><text>{{
-              card.sources.length ? card.sources.length + ' 个参考来源' : '实用指南'
-            }}</text
-            ><AppIcon name="chevron" :size="16"
-          /></view>
-        </button>
       </view>
+      <template v-if="section === 'library'">
+        <view v-for="group in groupedCards" :key="group.id" class="library-group">
+          <view v-if="!compactPreview" class="library-group-heading" role="heading" aria-level="2"
+            ><text>{{ group.cropName }} · {{ group.title }}</text
+            ><text>{{ group.cards.length }}</text></view
+          >
+          <view class="library-items" :class="compactPreview ? 'grid' : layout">
+            <button
+              hover-class="none"
+              v-for="card in group.cards"
+              :key="card.id"
+              class="library-card"
+              @click="emit('open', card)"
+            >
+              <view class="library-card-top"
+                ><view class="library-card-icon"
+                  ><AppIcon
+                    :name="card.crop === 'general' ? 'camera' : card.crop"
+                    :size="23" /></view
+                ><text>{{ cropName(card.crop) }} · {{ card.category }}</text></view
+              ><view class="library-copy"
+                ><text class="library-card-title">{{ card.title }}</text
+                ><text class="library-card-summary">{{ card.summary }}</text>
+                <text
+                  v-if="!compactPreview && card.crop !== 'general'"
+                  class="library-model-state"
+                  :class="{ supported: knowledgeModelSupported(card, models) }"
+                  >{{ knowledgeModelSupported(card, models) ? '模型已支持' : '资料参考' }}</text
+                >
+                <text class="library-source-name">{{ sourceLabel(card) }}</text></view
+              ><view class="library-card-footer"
+                ><text>{{
+                  card.sources.length ? card.sources.length + ' 个参考来源' : '实用指南'
+                }}</text
+                ><AppIcon name="chevron" :size="16"
+              /></view>
+            </button>
+          </view>
+        </view>
+      </template>
       <template v-else
         ><text class="news-note">精选公开资讯，点击查看原文。请按原文发布时间和本地农时参考。</text
         ><view class="library-items" :class="compactPreview ? 'grid' : layout"
@@ -855,5 +906,43 @@ onBeforeUnmount(() => clearTimeout(idle))
   .library-card {
     transition: none;
   }
+}
+</style>
+
+<style scoped>
+.library-capability {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 0 22px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.library-group {
+  margin-bottom: 26px;
+}
+.library-group-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.library-group-heading > text:last-child {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.library-model-state {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.library-model-state.supported {
+  color: var(--navigation-ink);
 }
 </style>

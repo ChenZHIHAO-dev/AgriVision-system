@@ -281,13 +281,15 @@ onUnmounted(() => {
     ></cover-view>
     <cover-view v-if="!failed" class="camera-instruction">{{
       purpose === 'crop'
-        ? '让整株或果实入框；胡萝卜、白萝卜拍完整根部'
+        ? '叶片也可拍：保留完整主体，每张只拍一种作物'
         : '将异常叶片放入框内，靠近病斑拍清楚'
     }}</cover-view>
     <view v-if="failed" class="camera-unavailable"
       ><text>可使用系统相机拍摄</text
       ><text>{{
-        purpose === 'crop' ? '保留作物的叶、茎或果实特征' : '先拍清病斑，再补充整株或叶背照片'
+        purpose === 'crop'
+          ? '拍清完整叶形或整株特征，每张只拍一种；必要时补拍叶背'
+          : '先拍清病斑，再补充整株或叶背照片'
       }}</text
       ><button class="system-camera-action" @click="leave('system')">打开系统相机</button></view
     >

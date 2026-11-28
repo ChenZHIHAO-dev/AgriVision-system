@@ -1,0 +1,3 @@
+{
+  "reason": "No epoch retains current16 validation accuracy/F1 within .005; no final prediction or promotion"
+}

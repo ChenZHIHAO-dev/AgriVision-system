@@ -1,0 +1,22 @@
+{
+  "teacher_weights": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+  "manifest": "de5a6bfba0b05210e94e0b7491af4b70b44647bc8adfe86c51b6178546916df7",
+  "labels": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+  "source": "af67445e7bf421c6d492ce70542bbe41c818344d5fe45b6c8d2d10a79901754d",
+  "code": {
+    "model.py": "8c44661fdea00298f1a16b29ba91350dd5f10d0d406bea0c22afd923f7a7f9cd",
+    "train.py": "c962ec6833fecb749fafcae570f23143fe07386717ab2b9eccae189b1d21e62c",
+    "augmentation.py": "e53fb8851107e71c393f75209f85db18f317f3089a178de7b526fa436a4ebb33",
+    "linear_probe.py": "934f75ab6d46fd30a0080a834e7db82ee984754e202a3c0973d11a36c2a3f984",
+    "preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2"
+  },
+  "input_size": 224,
+  "resize": "letterbox",
+  "normalization": "imagenet",
+  "train_views": 2,
+  "seed": 42,
+  "torch": "2.7.1+cu126",
+  "head_features": 768,
+  "scope": "train/val only; no final/challenge features",
+  "features_sha256": "3fedfe4f740acd34641e6e220d790603be4089ceb28eec19004796523516f955"
+}

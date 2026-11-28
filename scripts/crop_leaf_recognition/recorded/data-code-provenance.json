@@ -1,0 +1,11 @@
+{
+  "code_sha256": {
+    "scripts/crop_leaf_recognition/prepare.py": "f035e2ff2a6367cbdc85cf63722d935f28431bdd56940f83933495ed9054ca12",
+    "scripts/crop_leaf_recognition/record_visual_qc.py": "5f5380084daf592f76e297ae779fac7d4687f3ac63b97089363d52683398848f",
+    "ml/agrivision_ml/preprocessing/groups.py": "0cc5adaca0ac183e20e915d3cc26b5a97e4a305dfa1cc29312bc4d38ec8a4da3",
+    "ml/agrivision_ml/preprocessing/wheat_review.py": "2232ead6e0f09cd2605063e3d96f71b1ac5c685f4fc52bc190c8cb8fc21a93f3",
+    "ml/agrivision_ml/preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2"
+  },
+  "user_files_modified": false,
+  "frozen_manifest": "de5a6bfba0b05210e94e0b7491af4b70b44647bc8adfe86c51b6178546916df7"
+}

@@ -344,6 +344,8 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
       modelReady.value = false
       await nextTick()
       assert.ok(host.querySelector('.crop-lookup-name').textContent.includes(names[id]))
+      assert.ok(host.textContent.includes('叶片也可拍'))
+      assert.ok(!host.textContent.includes('优先拍清完整根部'))
       assert.ok(host.textContent.includes('病害模型暂未接入'))
       assert.equal(host.querySelector('.button.primary'), null)
       const manual = [...host.querySelectorAll('.crop-lookup-manual .button.quiet')].find(
@@ -392,7 +394,36 @@ test('range dialog shows only actual model labels, separates healthy, and explai
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
-    render: () => h(ScopeDialog, { kind: kind.value, title: '范围', model: model.value }),
+    render: () =>
+      h(ScopeDialog, {
+        kind: kind.value,
+        title: '范围',
+        model: model.value,
+        crop: 'radish',
+        cards: [
+          {
+            id: 'radish_leaf',
+            crop: 'radish',
+            title: '叶片资料',
+            organ: 'leaf',
+            category: '叶部病害',
+          },
+          {
+            id: 'radish_root',
+            crop: 'radish',
+            title: '根部资料',
+            organ: 'root',
+            category: '根部病害',
+          },
+          {
+            id: 'radish_pest',
+            crop: 'radish',
+            title: '虫害资料',
+            organ: 'leaf',
+            category: '叶部虫害',
+          },
+        ],
+      }),
   })
   try {
     app.mount(host)
@@ -422,6 +453,18 @@ test('range dialog shows only actual model labels, separates healthy, and explai
     await nextTick()
     assert.equal(host.querySelector('.scope-label'), null)
     assert.ok(host.textContent.includes('暂未接入'))
+    assert.equal(host.querySelectorAll('.scope-knowledge-card').length, 3)
+    assert.deepEqual(
+      [...host.querySelectorAll('.scope-knowledge-heading')].map((node) => node.textContent),
+      ['叶片病害与症状 · 1', '根部病害与症状 · 1', '虫害 · 1'],
+    )
+    assert.ok(host.textContent.includes('资料收录不等于模型已支持'))
+    assert.equal(
+      [...host.querySelectorAll('.scope-knowledge-card')].filter((node) =>
+        node.textContent.includes('模型已支持'),
+      ).length,
+      0,
+    )
     model.value = { ready: true, version: 'old-backend' }
     await nextTick()
     assert.ok(host.textContent.includes('尚未提供模型类别清单'))
@@ -438,6 +481,16 @@ test('range dialog shows only actual model labels, separates healthy, and explai
       ['水稻', '葡萄'],
     )
     assert.ok(!host.textContent.includes('小麦'))
+    model.value = {
+      ready: true,
+      version: 'leaf-scope-fixture',
+      labels: ['radish', 'tomato'],
+      label_names: { radish: '萝卜', tomato: '番茄' },
+    }
+    await nextTick()
+    assert.ok(host.textContent.includes('可以拍清晰叶片识别作物'))
+    assert.ok(host.textContent.includes('不能可靠区分萝卜的根皮颜色或品种'))
+    assert.ok(!host.textContent.includes('优先使用清晰根部照片'))
   } finally {
     app.unmount()
     await window.happyDOM.close()

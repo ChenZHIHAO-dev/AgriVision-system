@@ -151,3 +151,99 @@ test('reading filters remain reachable after scrolling and restart at the first 
     }
   }
 })
+
+test('crop knowledge groups all recorded leaf/root/pest cards and marks only its own live labels supported', async () => {
+  const window = new Window(),
+    previous = new Map()
+  for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, {
+      value: name === 'window' ? window : window[name],
+      configurable: true,
+    })
+  }
+  const module = { exports: {} }
+  new Function('module', 'exports', 'require', 'uni', compiled.outputFiles[0].text)(
+    module,
+    module.exports,
+    createRequire(import.meta.url),
+    { getStorageSync: () => 'grid', setStorageSync() {} },
+  )
+  const { createApp, h, nextTick, ref, Library } = module.exports
+  const cards = [
+    { id: 'general', crop: 'general', category: '拍照指南', title: '通用拍摄' },
+    {
+      id: 'radish_leaf_a',
+      crop: 'radish',
+      organ: 'leaf',
+      category: '叶部症状',
+      title: '萝卜叶片甲',
+    },
+    {
+      id: 'radish_leaf_b',
+      crop: 'radish',
+      organ: 'leaf',
+      category: '叶部病害',
+      title: '萝卜叶片乙',
+    },
+    { id: 'radish_root', crop: 'radish', organ: 'root', category: '根部病害', title: '萝卜根部' },
+    { id: 'radish_pest', crop: 'radish', organ: 'leaf', category: '叶部虫害', title: '萝卜虫害' },
+    { id: 'tomato_leaf', crop: 'tomato', organ: 'leaf', category: '叶部病害', title: '番茄叶片' },
+  ].map((card) => ({ ...card, summary: '知识内容', keywords: [], sources: [] }))
+  const models = ref([
+    { crop: 'radish', ready: true, labels: ['radish_leaf_a'] },
+    { crop: 'tomato', ready: true, labels: ['radish_root'] },
+  ])
+  const opened = []
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () =>
+      h(Library, {
+        cards,
+        initialCrop: 'radish',
+        models: models.value,
+        onOpen: (card) => opened.push(card.id),
+      }),
+  })
+  try {
+    app.mount(host)
+    assert.equal(
+      host.querySelectorAll('.library-card').length,
+      5,
+      'full reading does not silently truncate to four cards',
+    )
+    assert.deepEqual(
+      [...host.querySelectorAll('.library-group-heading')].map((node) => node.textContent),
+      [
+        '萝卜（含白萝卜） · 叶片病害与症状2',
+        '萝卜（含白萝卜） · 根部病害与症状1',
+        '萝卜（含白萝卜） · 虫害1',
+        '通用指南 · 其他部位与管理1',
+      ],
+    )
+    assert.equal(host.querySelectorAll('.library-model-state.supported').length, 1)
+    assert.ok(host.querySelector('.library-card').textContent.includes('模型已支持'))
+    assert.equal(host.querySelectorAll('.library-model-state:not(.supported)').length, 3)
+    assert.ok(
+      host
+        .querySelector('.library-capability')
+        .textContent.includes('知识收录范围与照片模型支持范围分别标明'),
+    )
+    const rootCard = [...host.querySelectorAll('.library-card')].find((node) =>
+      node.textContent.includes('萝卜根部'),
+    )
+    rootCard.click()
+    assert.deepEqual(opened, ['radish_root'])
+    models.value = [{ crop: 'radish', ready: false, labels: ['radish_leaf_a'] }]
+    await nextTick()
+    assert.equal(host.querySelectorAll('.library-model-state.supported').length, 0)
+    assert.match(host.querySelector('.library-capability').textContent, /病害模型暂未接入/)
+    assert.equal(host.querySelectorAll('.library-card').length, 5)
+  } finally {
+    app.unmount()
+    await window.happyDOM.close()
+    for (const [name, descriptor] of previous)
+      descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]
+  }
+})

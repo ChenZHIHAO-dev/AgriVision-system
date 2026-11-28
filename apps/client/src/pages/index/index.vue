@@ -90,6 +90,7 @@ import {
 } from '../../lib/api'
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
 import { diseaseModelReady } from '../../lib/crops'
+import { knowledgeModelSupported } from '../../lib/knowledgeGroups'
 import { auth, user, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
 import { resolvedTheme, observeSystemTheme } from '../../lib/theme'
@@ -1451,6 +1452,10 @@ async function confirmDelete() {
     busy.value = false
   }
 }
+function openScopeKnowledge(card: KnowledgeCard) {
+  recognitionScope.value = null
+  selectedCard.value = card
+}
 function openSource(source: Source) {
   // #ifdef H5
   window.open(source.url, '_blank', 'noopener,noreferrer')
@@ -2001,6 +2006,7 @@ function newFromDrawer() {
               ><KnowledgeLibrary
                 :initial-crop="libraryCrop"
                 :cards="cards"
+                :models="meta?.models"
                 @open="selectedCard = $event"
                 @source="openSource"
             /></template>
@@ -2056,6 +2062,9 @@ function newFromDrawer() {
     <RecognitionScopeDialog
       v-if="recognitionScope"
       :kind="recognitionScope"
+      :crop="crop"
+      :cards="cards"
+      @open="openScopeKnowledge"
       :title="
         recognitionScope === 'crop'
           ? '作物识别范围'
@@ -2127,8 +2136,30 @@ function newFromDrawer() {
       :subtitle="selectedCard.category"
       wide
       @close="selectedCard = null"
+      ><text v-if="selectedCard.crop !== 'general'" class="muted">{{
+        knowledgeModelSupported(selectedCard, meta?.models)
+          ? '模型已支持此标签 · 结果仅供参考'
+          : '资料参考 · 需结合实际情况判断'
+      }}</text
       ><text class="article-summary">{{ selectedCard.summary }}</text
-      ><text class="section-title">建议检查与补充</text
+      ><template v-if="selectedCard.differential_diagnosis?.length">
+        <text class="section-title">容易混淆的情况</text>
+        <view
+          v-for="(item, index) in selectedCard.differential_diagnosis"
+          :key="item"
+          class="action-row"
+          ><text class="action-index">{{ index + 1 }}</text
+          ><text>{{ item }}</text></view
+        >
+      </template>
+      <template v-if="selectedCard.photo_tips?.length">
+        <text class="section-title">照片怎么拍</text>
+        <view v-for="(item, index) in selectedCard.photo_tips" :key="item" class="action-row"
+          ><text class="action-index">{{ index + 1 }}</text
+          ><text>{{ item }}</text></view
+        >
+      </template>
+      <text class="section-title">建议检查与补充</text
       ><view v-for="(action, index) in selectedCard.actions" :key="action" class="action-row"
         ><text class="action-index">{{ index + 1 }}</text
         ><text>{{ action }}</text></view

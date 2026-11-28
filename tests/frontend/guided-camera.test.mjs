@@ -165,7 +165,7 @@ async function mount(platform, run, config = {}) {
       h('div', { class: 'av-app' }, [
         h('main', { class: 'main-shell' }, [h('button', {}, 'background')]),
         h(Camera, {
-          purpose: 'diagnosis',
+          purpose: config.purpose || 'diagnosis',
           onClose: () => emitted.push(['close']),
           onAlbum: () => emitted.push(['album']),
           onSystem: () => emitted.push(['system']),
@@ -352,4 +352,20 @@ test('H5 camera keyboard Enter activates the album action', async () => {
     for (const corner of host.querySelectorAll('.frame-corner'))
       assert.equal(corner.children.length, 2)
   })
+})
+
+test('crop camera explicitly accepts a complete leaf and keeps one crop per photograph across platforms', async () => {
+  for (const platform of ['H5', 'MP-WEIXIN', 'APP-PLUS']) {
+    await mount(
+      platform,
+      async ({ host, settle }) => {
+        await settle()
+        const instructions = host.textContent
+        assert.ok(instructions.includes(platform === 'APP-PLUS' ? '拍清完整叶形' : '叶片也可拍'))
+        assert.ok(!instructions.includes('拍完整根部'))
+        assert.ok(instructions.includes('每张只拍一种'))
+      },
+      { purpose: 'crop' },
+    )
+  }
 })

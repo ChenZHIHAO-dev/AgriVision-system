@@ -42,6 +42,11 @@ export interface KnowledgeCard {
   crop: Crop | 'general'
   title: string
   category: string
+  kind?: 'disease' | 'symptom' | 'pest'
+  organ?: 'leaf' | 'root' | 'stem' | 'whole'
+  related_organs?: string[]
+  differential_diagnosis?: string[]
+  photo_tips?: string[]
   summary: string
   keywords: string[]
   actions: string[]

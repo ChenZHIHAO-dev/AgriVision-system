@@ -1,0 +1,94 @@
+{
+  "data_root": ".",
+  "old_replay": {
+    "train": 3416,
+    "val": 749,
+    "test": 915
+  },
+  "new_leaf_counts": {
+    "carrot:train": 106,
+    "carrot:val": 48,
+    "cucumber:train": 400,
+    "cucumber:val": 80,
+    "maize:train": 400,
+    "maize:val": 80,
+    "peanut:train": 400,
+    "peanut:val": 80,
+    "radish:train": 60,
+    "radish:val": 48,
+    "tomato:train": 398,
+    "tomato:val": 80,
+    "wheat:train": 352,
+    "wheat:val": 73
+  },
+  "new_leaf_groups": {
+    "carrot": {
+      "train": 1,
+      "val": 1
+    },
+    "cucumber": {
+      "train": 400,
+      "val": 80
+    },
+    "maize": {
+      "train": 400,
+      "val": 80
+    },
+    "peanut": {
+      "train": 400,
+      "val": 80
+    },
+    "radish": {
+      "train": 5,
+      "val": 4
+    },
+    "tomato": {
+      "train": 398,
+      "val": 80
+    },
+    "wheat": {
+      "train": 352,
+      "val": 73
+    }
+  },
+  "held": [],
+  "new_domain_counts": {
+    "leaf_context_roi:train": 106,
+    "leaf_context_roi:val": 48,
+    "leaf:train": 1637,
+    "plant_context:train": 21,
+    "leaf:val": 363,
+    "plant_context:val": 5,
+    "leaf_context:train": 352,
+    "leaf_context:val": 73
+  },
+  "disease_final_or_mosaic_to_train": false,
+  "original_inputs": {
+    "data\\crop-identification\\expansion\\round2\\prepared\\manifest.csv": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+    "data/wheat/prepared/manifest.csv": "a60c37cc8378d0916983e360689332006ef2a2e99cd0ad16b94fc7774c701383",
+    "data/wheat/prepared/sources.csv": "d4c4f036022556de683e2286a0a4bcedbaba64722ca9d6e7d676b9b1dd387147",
+    "data/maize/prepared/manifest.csv": "f53ea090bf1bb4cdc23d9d16d7909886270761c10a3b5e2afebdc4f5b10199d3",
+    "data/maize/prepared/sources.csv": "3ed9fa57976323ec3bcf007550fbd25e32110196a05c8008c5ed214959482b30",
+    "data/peanut/prepared/manifest.csv": "bcfd0b7163029ef8e7e2eed5493e2afb2c1e51d1cfcfb37cbe581915b4a1e5c7",
+    "data/peanut/prepared/sources.csv": "178b89988ba8a39fa90b20351f6780204978a772a70be73549cff03b93dce85a",
+    "data/tomato/prepared/manifest.csv": "8189553ac6a6b04b7022180306838f3303b6b5e91c7d6c9b74826e07fcbc299f",
+    "data/tomato/prepared/sources.csv": "d1a6d0ce44df0cb32484b2e0fb2d61c80dc34e4b95bf53479169165ed9d95c59",
+    "data/cucumber/prepared/manifest.csv": "5711bfb66ed11eb2a90197ac5c51efe3a58bd4646b7d572c828bbc8a17d49404",
+    "data/cucumber/prepared/sources.csv": "e12ec2ad9ddd6d47e361d94a8f440afa959aa55acce822d50ab36581da35fb49",
+    "data/radish/prepared/manifest.csv": "4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced",
+    "data/radish/prepared/sources.csv": "420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2",
+    "data/carrot/optima-detection/prepared/manifest.json": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6"
+  },
+  "manifest_sha256": "de5a6bfba0b05210e94e0b7491af4b70b44647bc8adfe86c51b6178546916df7",
+  "sources_sha256": "af67445e7bf421c6d492ce70542bbe41c818344d5fe45b6c8d2d10a79901754d",
+  "labels_sha256": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+  "qc_sha256": "f4df4d72b21c532e2117e2273c07b1df2498d397e6aa97f07893443a52dbf4aa",
+  "limitations": [
+    "Old14 replay organ=unknown is not evidence of absent leaf training.",
+    "Radish leaf identity cannot determine white/red root cultivar.",
+    "New images come from existing author-labelled crop disease sources; labels are crop species only.",
+    "Source-specific capture group limitations remain; carrot ROI is leaf context, not guaranteed isolated leaf.",
+    "Frozen779/root82 are previously seen regression, never architecture/epoch selection.",
+    "Independent challenge controlled separately by root; no source from it may enter train/val."
+  ]
+}

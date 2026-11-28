@@ -1,0 +1,2101 @@
+{
+  "schema_version": 1,
+  "status": "rejected_no_model_promotion",
+  "reason": "Old779/dev915 regression and independent whole-source tomato leaf fail frozen quality gates; radish independent leaf/ROI sparse and inadequate.",
+  "selected_by_val_only": "head",
+  "candidate_weights_sha256": "6ea5a721ddc3ab07aa2f6c2ec2ccb5738570cf9994e5b97c989e7e47838f9125",
+  "baseline_weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+  "active_model_replaced": false,
+  "field_verified": false,
+  "final_repeated_or_gate_retuned": false,
+  "policy_sha256": "d462519e4820540380c4b8e5cddc62b1b1f38e172a17e0d94310e5651984e351",
+  "cohorts_lock_sha256": "1054ec2c4368121456daf62c7469f3e3772187218caf48b658e378f08dbb4cd2",
+  "regression_checks": {
+    "old779": {
+      "accuracy_before": 0.9473684210526315,
+      "accuracy_after": 0.9370988446726572,
+      "presentF1_before": 0.949484853339155,
+      "presentF1_after": 0.9386301287302705,
+      "pass": false,
+      "per_class_recall_drop": {
+        "wheat": 0.0,
+        "maize": 0.0,
+        "peanut": 0.020000000000000018,
+        "rice": 0.016393442622950838,
+        "soybean": 0.0,
+        "sweet_potato": 0.04761904761904767,
+        "rapeseed": 0.0,
+        "sesame": 0.0,
+        "tomato": 0.0,
+        "cucumber": 0.0,
+        "watermelon": 0.06060606060606066,
+        "pepper": 0.0,
+        "grape": 0.0,
+        "peach": 0.0
+      }
+    },
+    "root82": {
+      "accuracy_before": 0.975609756097561,
+      "accuracy_after": 0.975609756097561,
+      "presentF1_before": 0.9814814814814815,
+      "presentF1_after": 0.9814814814814815,
+      "pass": true
+    },
+    "dev915": {
+      "accuracy_before": 0.9377049180327869,
+      "accuracy_after": 0.9311475409836065,
+      "presentF1_before": 0.9439116187619782,
+      "presentF1_after": 0.9347193910358422,
+      "pass": false
+    }
+  },
+  "cohorts": {
+    "old779": {
+      "role": "previously_seen_regression",
+      "baseline": {
+        "n": 779,
+        "groups": 376,
+        "accuracy": 0.9473684210526315,
+        "present_class_macroF1": 0.949484853339155,
+        "recognized": {
+          "accepted": 648,
+          "correct": 641,
+          "coverage": 0.8318356867779204,
+          "accuracy": 0.9891975308641975,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "wheat": {
+            "n": 64,
+            "groups": 27,
+            "accuracy": 0.953125,
+            "accepted": 61,
+            "accepted_correct": 60,
+            "recognized_coverage": 0.953125,
+            "accepted_accuracy": 0.9836065573770492
+          },
+          "maize": {
+            "n": 45,
+            "groups": 21,
+            "accuracy": 0.9777777777777777,
+            "accepted": 41,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.9111111111111111,
+            "accepted_accuracy": 0.975609756097561
+          },
+          "peanut": {
+            "n": 50,
+            "groups": 23,
+            "accuracy": 0.9,
+            "accepted": 38,
+            "accepted_correct": 36,
+            "recognized_coverage": 0.76,
+            "accepted_accuracy": 0.9473684210526315
+          },
+          "rice": {
+            "n": 61,
+            "groups": 35,
+            "accuracy": 0.8852459016393442,
+            "accepted": 50,
+            "accepted_correct": 50,
+            "recognized_coverage": 0.819672131147541,
+            "accepted_accuracy": 1.0
+          },
+          "soybean": {
+            "n": 65,
+            "groups": 32,
+            "accuracy": 0.8923076923076924,
+            "accepted": 50,
+            "accepted_correct": 50,
+            "recognized_coverage": 0.7692307692307693,
+            "accepted_accuracy": 1.0
+          },
+          "sweet_potato": {
+            "n": 42,
+            "groups": 24,
+            "accuracy": 0.9285714285714286,
+            "accepted": 33,
+            "accepted_correct": 32,
+            "recognized_coverage": 0.7857142857142857,
+            "accepted_accuracy": 0.9696969696969697
+          },
+          "rapeseed": {
+            "n": 53,
+            "groups": 23,
+            "accuracy": 1.0,
+            "accepted": 44,
+            "accepted_correct": 44,
+            "recognized_coverage": 0.8301886792452831,
+            "accepted_accuracy": 1.0
+          },
+          "sesame": {
+            "n": 63,
+            "groups": 25,
+            "accuracy": 0.9206349206349206,
+            "accepted": 57,
+            "accepted_correct": 56,
+            "recognized_coverage": 0.9047619047619048,
+            "accepted_accuracy": 0.9824561403508771
+          },
+          "tomato": {
+            "n": 52,
+            "groups": 27,
+            "accuracy": 0.9615384615384616,
+            "accepted": 40,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.7692307692307693,
+            "accepted_accuracy": 1.0
+          },
+          "cucumber": {
+            "n": 57,
+            "groups": 36,
+            "accuracy": 0.9298245614035088,
+            "accepted": 44,
+            "accepted_correct": 43,
+            "recognized_coverage": 0.7719298245614035,
+            "accepted_accuracy": 0.9772727272727273
+          },
+          "watermelon": {
+            "n": 66,
+            "groups": 25,
+            "accuracy": 0.9696969696969697,
+            "accepted": 51,
+            "accepted_correct": 51,
+            "recognized_coverage": 0.7727272727272727,
+            "accepted_accuracy": 1.0
+          },
+          "pepper": {
+            "n": 62,
+            "groups": 30,
+            "accuracy": 1.0,
+            "accepted": 53,
+            "accepted_correct": 53,
+            "recognized_coverage": 0.8548387096774194,
+            "accepted_accuracy": 1.0
+          },
+          "grape": {
+            "n": 64,
+            "groups": 31,
+            "accuracy": 0.984375,
+            "accepted": 57,
+            "accepted_correct": 57,
+            "recognized_coverage": 0.890625,
+            "accepted_accuracy": 1.0
+          },
+          "peach": {
+            "n": 35,
+            "groups": 17,
+            "accuracy": 0.9714285714285714,
+            "accepted": 29,
+            "accepted_correct": 29,
+            "recognized_coverage": 0.8285714285714286,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 779,
+            "groups": 376,
+            "accuracy": 0.9473684210526315,
+            "present_class_macroF1": 0.949484853339155,
+            "recognized": {
+              "accepted": 648,
+              "correct": 641,
+              "coverage": 0.8318356867779204,
+              "accuracy": 0.9891975308641975,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "wheat": {
+                "n": 64,
+                "groups": 27,
+                "accuracy": 0.953125,
+                "accepted": 61,
+                "accepted_correct": 60,
+                "recognized_coverage": 0.953125,
+                "accepted_accuracy": 0.9836065573770492
+              },
+              "maize": {
+                "n": 45,
+                "groups": 21,
+                "accuracy": 0.9777777777777777,
+                "accepted": 41,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.9111111111111111,
+                "accepted_accuracy": 0.975609756097561
+              },
+              "peanut": {
+                "n": 50,
+                "groups": 23,
+                "accuracy": 0.9,
+                "accepted": 38,
+                "accepted_correct": 36,
+                "recognized_coverage": 0.76,
+                "accepted_accuracy": 0.9473684210526315
+              },
+              "rice": {
+                "n": 61,
+                "groups": 35,
+                "accuracy": 0.8852459016393442,
+                "accepted": 50,
+                "accepted_correct": 50,
+                "recognized_coverage": 0.819672131147541,
+                "accepted_accuracy": 1.0
+              },
+              "soybean": {
+                "n": 65,
+                "groups": 32,
+                "accuracy": 0.8923076923076924,
+                "accepted": 50,
+                "accepted_correct": 50,
+                "recognized_coverage": 0.7692307692307693,
+                "accepted_accuracy": 1.0
+              },
+              "sweet_potato": {
+                "n": 42,
+                "groups": 24,
+                "accuracy": 0.9285714285714286,
+                "accepted": 33,
+                "accepted_correct": 32,
+                "recognized_coverage": 0.7857142857142857,
+                "accepted_accuracy": 0.9696969696969697
+              },
+              "rapeseed": {
+                "n": 53,
+                "groups": 23,
+                "accuracy": 1.0,
+                "accepted": 44,
+                "accepted_correct": 44,
+                "recognized_coverage": 0.8301886792452831,
+                "accepted_accuracy": 1.0
+              },
+              "sesame": {
+                "n": 63,
+                "groups": 25,
+                "accuracy": 0.9206349206349206,
+                "accepted": 57,
+                "accepted_correct": 56,
+                "recognized_coverage": 0.9047619047619048,
+                "accepted_accuracy": 0.9824561403508771
+              },
+              "tomato": {
+                "n": 52,
+                "groups": 27,
+                "accuracy": 0.9615384615384616,
+                "accepted": 40,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.7692307692307693,
+                "accepted_accuracy": 1.0
+              },
+              "cucumber": {
+                "n": 57,
+                "groups": 36,
+                "accuracy": 0.9298245614035088,
+                "accepted": 44,
+                "accepted_correct": 43,
+                "recognized_coverage": 0.7719298245614035,
+                "accepted_accuracy": 0.9772727272727273
+              },
+              "watermelon": {
+                "n": 66,
+                "groups": 25,
+                "accuracy": 0.9696969696969697,
+                "accepted": 51,
+                "accepted_correct": 51,
+                "recognized_coverage": 0.7727272727272727,
+                "accepted_accuracy": 1.0
+              },
+              "pepper": {
+                "n": 62,
+                "groups": 30,
+                "accuracy": 1.0,
+                "accepted": 53,
+                "accepted_correct": 53,
+                "recognized_coverage": 0.8548387096774194,
+                "accepted_accuracy": 1.0
+              },
+              "grape": {
+                "n": 64,
+                "groups": 31,
+                "accuracy": 0.984375,
+                "accepted": 57,
+                "accepted_correct": 57,
+                "recognized_coverage": 0.890625,
+                "accepted_accuracy": 1.0
+              },
+              "peach": {
+                "n": 35,
+                "groups": 17,
+                "accuracy": 0.9714285714285714,
+                "accepted": 29,
+                "accepted_correct": 29,
+                "recognized_coverage": 0.8285714285714286,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 779,
+        "groups": 376,
+        "accuracy": 0.9370988446726572,
+        "present_class_macroF1": 0.9386301287302705,
+        "recognized": {
+          "accepted": 651,
+          "correct": 645,
+          "coverage": 0.8356867779204108,
+          "accuracy": 0.9907834101382489,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "wheat": {
+            "n": 64,
+            "groups": 27,
+            "accuracy": 0.953125,
+            "accepted": 61,
+            "accepted_correct": 61,
+            "recognized_coverage": 0.953125,
+            "accepted_accuracy": 1.0
+          },
+          "maize": {
+            "n": 45,
+            "groups": 21,
+            "accuracy": 0.9777777777777777,
+            "accepted": 41,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.9111111111111111,
+            "accepted_accuracy": 0.975609756097561
+          },
+          "peanut": {
+            "n": 50,
+            "groups": 23,
+            "accuracy": 0.88,
+            "accepted": 39,
+            "accepted_correct": 37,
+            "recognized_coverage": 0.78,
+            "accepted_accuracy": 0.9487179487179487
+          },
+          "rice": {
+            "n": 61,
+            "groups": 35,
+            "accuracy": 0.8688524590163934,
+            "accepted": 41,
+            "accepted_correct": 41,
+            "recognized_coverage": 0.6721311475409836,
+            "accepted_accuracy": 1.0
+          },
+          "soybean": {
+            "n": 65,
+            "groups": 32,
+            "accuracy": 0.8923076923076924,
+            "accepted": 52,
+            "accepted_correct": 52,
+            "recognized_coverage": 0.8,
+            "accepted_accuracy": 1.0
+          },
+          "sweet_potato": {
+            "n": 42,
+            "groups": 24,
+            "accuracy": 0.8809523809523809,
+            "accepted": 33,
+            "accepted_correct": 32,
+            "recognized_coverage": 0.7857142857142857,
+            "accepted_accuracy": 0.9696969696969697
+          },
+          "rapeseed": {
+            "n": 53,
+            "groups": 23,
+            "accuracy": 1.0,
+            "accepted": 47,
+            "accepted_correct": 47,
+            "recognized_coverage": 0.8867924528301887,
+            "accepted_accuracy": 1.0
+          },
+          "sesame": {
+            "n": 63,
+            "groups": 25,
+            "accuracy": 0.9206349206349206,
+            "accepted": 57,
+            "accepted_correct": 56,
+            "recognized_coverage": 0.9047619047619048,
+            "accepted_accuracy": 0.9824561403508771
+          },
+          "tomato": {
+            "n": 52,
+            "groups": 27,
+            "accuracy": 0.9615384615384616,
+            "accepted": 44,
+            "accepted_correct": 44,
+            "recognized_coverage": 0.8461538461538461,
+            "accepted_accuracy": 1.0
+          },
+          "cucumber": {
+            "n": 57,
+            "groups": 36,
+            "accuracy": 0.9298245614035088,
+            "accepted": 49,
+            "accepted_correct": 48,
+            "recognized_coverage": 0.8596491228070176,
+            "accepted_accuracy": 0.9795918367346939
+          },
+          "watermelon": {
+            "n": 66,
+            "groups": 25,
+            "accuracy": 0.9090909090909091,
+            "accepted": 50,
+            "accepted_correct": 50,
+            "recognized_coverage": 0.7575757575757576,
+            "accepted_accuracy": 1.0
+          },
+          "pepper": {
+            "n": 62,
+            "groups": 30,
+            "accuracy": 1.0,
+            "accepted": 53,
+            "accepted_correct": 53,
+            "recognized_coverage": 0.8548387096774194,
+            "accepted_accuracy": 1.0
+          },
+          "grape": {
+            "n": 64,
+            "groups": 31,
+            "accuracy": 0.984375,
+            "accepted": 55,
+            "accepted_correct": 55,
+            "recognized_coverage": 0.859375,
+            "accepted_accuracy": 1.0
+          },
+          "peach": {
+            "n": 35,
+            "groups": 17,
+            "accuracy": 0.9714285714285714,
+            "accepted": 29,
+            "accepted_correct": 29,
+            "recognized_coverage": 0.8285714285714286,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 779,
+            "groups": 376,
+            "accuracy": 0.9370988446726572,
+            "present_class_macroF1": 0.9386301287302705,
+            "recognized": {
+              "accepted": 651,
+              "correct": 645,
+              "coverage": 0.8356867779204108,
+              "accuracy": 0.9907834101382489,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "wheat": {
+                "n": 64,
+                "groups": 27,
+                "accuracy": 0.953125,
+                "accepted": 61,
+                "accepted_correct": 61,
+                "recognized_coverage": 0.953125,
+                "accepted_accuracy": 1.0
+              },
+              "maize": {
+                "n": 45,
+                "groups": 21,
+                "accuracy": 0.9777777777777777,
+                "accepted": 41,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.9111111111111111,
+                "accepted_accuracy": 0.975609756097561
+              },
+              "peanut": {
+                "n": 50,
+                "groups": 23,
+                "accuracy": 0.88,
+                "accepted": 39,
+                "accepted_correct": 37,
+                "recognized_coverage": 0.78,
+                "accepted_accuracy": 0.9487179487179487
+              },
+              "rice": {
+                "n": 61,
+                "groups": 35,
+                "accuracy": 0.8688524590163934,
+                "accepted": 41,
+                "accepted_correct": 41,
+                "recognized_coverage": 0.6721311475409836,
+                "accepted_accuracy": 1.0
+              },
+              "soybean": {
+                "n": 65,
+                "groups": 32,
+                "accuracy": 0.8923076923076924,
+                "accepted": 52,
+                "accepted_correct": 52,
+                "recognized_coverage": 0.8,
+                "accepted_accuracy": 1.0
+              },
+              "sweet_potato": {
+                "n": 42,
+                "groups": 24,
+                "accuracy": 0.8809523809523809,
+                "accepted": 33,
+                "accepted_correct": 32,
+                "recognized_coverage": 0.7857142857142857,
+                "accepted_accuracy": 0.9696969696969697
+              },
+              "rapeseed": {
+                "n": 53,
+                "groups": 23,
+                "accuracy": 1.0,
+                "accepted": 47,
+                "accepted_correct": 47,
+                "recognized_coverage": 0.8867924528301887,
+                "accepted_accuracy": 1.0
+              },
+              "sesame": {
+                "n": 63,
+                "groups": 25,
+                "accuracy": 0.9206349206349206,
+                "accepted": 57,
+                "accepted_correct": 56,
+                "recognized_coverage": 0.9047619047619048,
+                "accepted_accuracy": 0.9824561403508771
+              },
+              "tomato": {
+                "n": 52,
+                "groups": 27,
+                "accuracy": 0.9615384615384616,
+                "accepted": 44,
+                "accepted_correct": 44,
+                "recognized_coverage": 0.8461538461538461,
+                "accepted_accuracy": 1.0
+              },
+              "cucumber": {
+                "n": 57,
+                "groups": 36,
+                "accuracy": 0.9298245614035088,
+                "accepted": 49,
+                "accepted_correct": 48,
+                "recognized_coverage": 0.8596491228070176,
+                "accepted_accuracy": 0.9795918367346939
+              },
+              "watermelon": {
+                "n": 66,
+                "groups": 25,
+                "accuracy": 0.9090909090909091,
+                "accepted": 50,
+                "accepted_correct": 50,
+                "recognized_coverage": 0.7575757575757576,
+                "accepted_accuracy": 1.0
+              },
+              "pepper": {
+                "n": 62,
+                "groups": 30,
+                "accuracy": 1.0,
+                "accepted": 53,
+                "accepted_correct": 53,
+                "recognized_coverage": 0.8548387096774194,
+                "accepted_accuracy": 1.0
+              },
+              "grape": {
+                "n": 64,
+                "groups": 31,
+                "accuracy": 0.984375,
+                "accepted": 55,
+                "accepted_correct": 55,
+                "recognized_coverage": 0.859375,
+                "accepted_accuracy": 1.0
+              },
+              "peach": {
+                "n": 35,
+                "groups": 17,
+                "accuracy": 0.9714285714285714,
+                "accepted": 29,
+                "accepted_correct": 29,
+                "recognized_coverage": 0.8285714285714286,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "root82": {
+      "role": "previously_seen_root_regression",
+      "baseline": {
+        "n": 82,
+        "groups": 61,
+        "accuracy": 0.975609756097561,
+        "present_class_macroF1": 0.9814814814814815,
+        "recognized": {
+          "accepted": 55,
+          "correct": 55,
+          "coverage": 0.6707317073170732,
+          "accuracy": 1.0,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "carrot": {
+            "n": 54,
+            "groups": 39,
+            "accuracy": 1.0,
+            "accepted": 40,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.7407407407407407,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 28,
+            "groups": 24,
+            "accuracy": 0.9285714285714286,
+            "accepted": 15,
+            "accepted_correct": 15,
+            "recognized_coverage": 0.5357142857142857,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 82,
+            "groups": 61,
+            "accuracy": 0.975609756097561,
+            "present_class_macroF1": 0.9814814814814815,
+            "recognized": {
+              "accepted": 55,
+              "correct": 55,
+              "coverage": 0.6707317073170732,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "carrot": {
+                "n": 54,
+                "groups": 39,
+                "accuracy": 1.0,
+                "accepted": 40,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.7407407407407407,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 28,
+                "groups": 24,
+                "accuracy": 0.9285714285714286,
+                "accepted": 15,
+                "accepted_correct": 15,
+                "recognized_coverage": 0.5357142857142857,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 82,
+        "groups": 61,
+        "accuracy": 0.975609756097561,
+        "present_class_macroF1": 0.9814814814814815,
+        "recognized": {
+          "accepted": 60,
+          "correct": 60,
+          "coverage": 0.7317073170731707,
+          "accuracy": 1.0,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "carrot": {
+            "n": 54,
+            "groups": 39,
+            "accuracy": 1.0,
+            "accepted": 44,
+            "accepted_correct": 44,
+            "recognized_coverage": 0.8148148148148148,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 28,
+            "groups": 24,
+            "accuracy": 0.9285714285714286,
+            "accepted": 16,
+            "accepted_correct": 16,
+            "recognized_coverage": 0.5714285714285714,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 82,
+            "groups": 61,
+            "accuracy": 0.975609756097561,
+            "present_class_macroF1": 0.9814814814814815,
+            "recognized": {
+              "accepted": 60,
+              "correct": 60,
+              "coverage": 0.7317073170731707,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "carrot": {
+                "n": 54,
+                "groups": 39,
+                "accuracy": 1.0,
+                "accepted": 44,
+                "accepted_correct": 44,
+                "recognized_coverage": 0.8148148148148148,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 28,
+                "groups": 24,
+                "accuracy": 0.9285714285714286,
+                "accepted": 16,
+                "accepted_correct": 16,
+                "recognized_coverage": 0.5714285714285714,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "dev915": {
+      "role": "previously_seen_16class_development_regression",
+      "baseline": {
+        "n": 915,
+        "groups": 435,
+        "accuracy": 0.9377049180327869,
+        "present_class_macroF1": 0.9439116187619782,
+        "recognized": {
+          "accepted": 746,
+          "correct": 741,
+          "coverage": 0.8153005464480875,
+          "accuracy": 0.9932975871313673,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "wheat": {
+            "n": 76,
+            "groups": 32,
+            "accuracy": 0.9736842105263158,
+            "accepted": 68,
+            "accepted_correct": 68,
+            "recognized_coverage": 0.8947368421052632,
+            "accepted_accuracy": 1.0
+          },
+          "maize": {
+            "n": 42,
+            "groups": 25,
+            "accuracy": 1.0,
+            "accepted": 40,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.9523809523809523,
+            "accepted_accuracy": 1.0
+          },
+          "peanut": {
+            "n": 67,
+            "groups": 33,
+            "accuracy": 0.8805970149253731,
+            "accepted": 50,
+            "accepted_correct": 50,
+            "recognized_coverage": 0.746268656716418,
+            "accepted_accuracy": 1.0
+          },
+          "rice": {
+            "n": 66,
+            "groups": 43,
+            "accuracy": 0.9848484848484849,
+            "accepted": 65,
+            "accepted_correct": 65,
+            "recognized_coverage": 0.9848484848484849,
+            "accepted_accuracy": 1.0
+          },
+          "soybean": {
+            "n": 70,
+            "groups": 32,
+            "accuracy": 0.8714285714285714,
+            "accepted": 54,
+            "accepted_correct": 52,
+            "recognized_coverage": 0.7714285714285715,
+            "accepted_accuracy": 0.9629629629629629
+          },
+          "sweet_potato": {
+            "n": 39,
+            "groups": 25,
+            "accuracy": 0.8974358974358975,
+            "accepted": 33,
+            "accepted_correct": 32,
+            "recognized_coverage": 0.8461538461538461,
+            "accepted_accuracy": 0.9696969696969697
+          },
+          "rapeseed": {
+            "n": 78,
+            "groups": 22,
+            "accuracy": 0.9230769230769231,
+            "accepted": 63,
+            "accepted_correct": 63,
+            "recognized_coverage": 0.8076923076923077,
+            "accepted_accuracy": 1.0
+          },
+          "sesame": {
+            "n": 73,
+            "groups": 29,
+            "accuracy": 0.9178082191780822,
+            "accepted": 58,
+            "accepted_correct": 56,
+            "recognized_coverage": 0.7945205479452054,
+            "accepted_accuracy": 0.9655172413793104
+          },
+          "tomato": {
+            "n": 82,
+            "groups": 28,
+            "accuracy": 0.9146341463414634,
+            "accepted": 65,
+            "accepted_correct": 65,
+            "recognized_coverage": 0.7926829268292683,
+            "accepted_accuracy": 1.0
+          },
+          "cucumber": {
+            "n": 82,
+            "groups": 45,
+            "accuracy": 0.9024390243902439,
+            "accepted": 53,
+            "accepted_correct": 53,
+            "recognized_coverage": 0.6463414634146342,
+            "accepted_accuracy": 1.0
+          },
+          "watermelon": {
+            "n": 56,
+            "groups": 27,
+            "accuracy": 0.9464285714285714,
+            "accepted": 40,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.7142857142857143,
+            "accepted_accuracy": 1.0
+          },
+          "pepper": {
+            "n": 68,
+            "groups": 36,
+            "accuracy": 0.9852941176470589,
+            "accepted": 59,
+            "accepted_correct": 59,
+            "recognized_coverage": 0.8676470588235294,
+            "accepted_accuracy": 1.0
+          },
+          "grape": {
+            "n": 69,
+            "groups": 31,
+            "accuracy": 0.9710144927536232,
+            "accepted": 62,
+            "accepted_correct": 62,
+            "recognized_coverage": 0.8985507246376812,
+            "accepted_accuracy": 1.0
+          },
+          "peach": {
+            "n": 32,
+            "groups": 17,
+            "accuracy": 1.0,
+            "accepted": 30,
+            "accepted_correct": 30,
+            "recognized_coverage": 0.9375,
+            "accepted_accuracy": 1.0
+          },
+          "carrot": {
+            "n": 6,
+            "groups": 4,
+            "accuracy": 1.0,
+            "accepted": 4,
+            "accepted_correct": 4,
+            "recognized_coverage": 0.6666666666666666,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 9,
+            "groups": 6,
+            "accuracy": 1.0,
+            "accepted": 2,
+            "accepted_correct": 2,
+            "recognized_coverage": 0.2222222222222222,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 915,
+            "groups": 435,
+            "accuracy": 0.9377049180327869,
+            "present_class_macroF1": 0.9439116187619782,
+            "recognized": {
+              "accepted": 746,
+              "correct": 741,
+              "coverage": 0.8153005464480875,
+              "accuracy": 0.9932975871313673,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "wheat": {
+                "n": 76,
+                "groups": 32,
+                "accuracy": 0.9736842105263158,
+                "accepted": 68,
+                "accepted_correct": 68,
+                "recognized_coverage": 0.8947368421052632,
+                "accepted_accuracy": 1.0
+              },
+              "maize": {
+                "n": 42,
+                "groups": 25,
+                "accuracy": 1.0,
+                "accepted": 40,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.9523809523809523,
+                "accepted_accuracy": 1.0
+              },
+              "peanut": {
+                "n": 67,
+                "groups": 33,
+                "accuracy": 0.8805970149253731,
+                "accepted": 50,
+                "accepted_correct": 50,
+                "recognized_coverage": 0.746268656716418,
+                "accepted_accuracy": 1.0
+              },
+              "rice": {
+                "n": 66,
+                "groups": 43,
+                "accuracy": 0.9848484848484849,
+                "accepted": 65,
+                "accepted_correct": 65,
+                "recognized_coverage": 0.9848484848484849,
+                "accepted_accuracy": 1.0
+              },
+              "soybean": {
+                "n": 70,
+                "groups": 32,
+                "accuracy": 0.8714285714285714,
+                "accepted": 54,
+                "accepted_correct": 52,
+                "recognized_coverage": 0.7714285714285715,
+                "accepted_accuracy": 0.9629629629629629
+              },
+              "sweet_potato": {
+                "n": 39,
+                "groups": 25,
+                "accuracy": 0.8974358974358975,
+                "accepted": 33,
+                "accepted_correct": 32,
+                "recognized_coverage": 0.8461538461538461,
+                "accepted_accuracy": 0.9696969696969697
+              },
+              "rapeseed": {
+                "n": 78,
+                "groups": 22,
+                "accuracy": 0.9230769230769231,
+                "accepted": 63,
+                "accepted_correct": 63,
+                "recognized_coverage": 0.8076923076923077,
+                "accepted_accuracy": 1.0
+              },
+              "sesame": {
+                "n": 73,
+                "groups": 29,
+                "accuracy": 0.9178082191780822,
+                "accepted": 58,
+                "accepted_correct": 56,
+                "recognized_coverage": 0.7945205479452054,
+                "accepted_accuracy": 0.9655172413793104
+              },
+              "tomato": {
+                "n": 82,
+                "groups": 28,
+                "accuracy": 0.9146341463414634,
+                "accepted": 65,
+                "accepted_correct": 65,
+                "recognized_coverage": 0.7926829268292683,
+                "accepted_accuracy": 1.0
+              },
+              "cucumber": {
+                "n": 82,
+                "groups": 45,
+                "accuracy": 0.9024390243902439,
+                "accepted": 53,
+                "accepted_correct": 53,
+                "recognized_coverage": 0.6463414634146342,
+                "accepted_accuracy": 1.0
+              },
+              "watermelon": {
+                "n": 56,
+                "groups": 27,
+                "accuracy": 0.9464285714285714,
+                "accepted": 40,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.7142857142857143,
+                "accepted_accuracy": 1.0
+              },
+              "pepper": {
+                "n": 68,
+                "groups": 36,
+                "accuracy": 0.9852941176470589,
+                "accepted": 59,
+                "accepted_correct": 59,
+                "recognized_coverage": 0.8676470588235294,
+                "accepted_accuracy": 1.0
+              },
+              "grape": {
+                "n": 69,
+                "groups": 31,
+                "accuracy": 0.9710144927536232,
+                "accepted": 62,
+                "accepted_correct": 62,
+                "recognized_coverage": 0.8985507246376812,
+                "accepted_accuracy": 1.0
+              },
+              "peach": {
+                "n": 32,
+                "groups": 17,
+                "accuracy": 1.0,
+                "accepted": 30,
+                "accepted_correct": 30,
+                "recognized_coverage": 0.9375,
+                "accepted_accuracy": 1.0
+              },
+              "carrot": {
+                "n": 6,
+                "groups": 4,
+                "accuracy": 1.0,
+                "accepted": 4,
+                "accepted_correct": 4,
+                "recognized_coverage": 0.6666666666666666,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 9,
+                "groups": 6,
+                "accuracy": 1.0,
+                "accepted": 2,
+                "accepted_correct": 2,
+                "recognized_coverage": 0.2222222222222222,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 915,
+        "groups": 435,
+        "accuracy": 0.9311475409836065,
+        "present_class_macroF1": 0.9347193910358422,
+        "recognized": {
+          "accepted": 764,
+          "correct": 757,
+          "coverage": 0.8349726775956284,
+          "accuracy": 0.9908376963350786,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "wheat": {
+            "n": 76,
+            "groups": 32,
+            "accuracy": 0.9868421052631579,
+            "accepted": 72,
+            "accepted_correct": 72,
+            "recognized_coverage": 0.9473684210526315,
+            "accepted_accuracy": 1.0
+          },
+          "maize": {
+            "n": 42,
+            "groups": 25,
+            "accuracy": 1.0,
+            "accepted": 40,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.9523809523809523,
+            "accepted_accuracy": 1.0
+          },
+          "peanut": {
+            "n": 67,
+            "groups": 33,
+            "accuracy": 0.8656716417910447,
+            "accepted": 51,
+            "accepted_correct": 51,
+            "recognized_coverage": 0.7611940298507462,
+            "accepted_accuracy": 1.0
+          },
+          "rice": {
+            "n": 66,
+            "groups": 43,
+            "accuracy": 0.9848484848484849,
+            "accepted": 59,
+            "accepted_correct": 59,
+            "recognized_coverage": 0.8939393939393939,
+            "accepted_accuracy": 1.0
+          },
+          "soybean": {
+            "n": 70,
+            "groups": 32,
+            "accuracy": 0.8428571428571429,
+            "accepted": 57,
+            "accepted_correct": 55,
+            "recognized_coverage": 0.8142857142857143,
+            "accepted_accuracy": 0.9649122807017544
+          },
+          "sweet_potato": {
+            "n": 39,
+            "groups": 25,
+            "accuracy": 0.8974358974358975,
+            "accepted": 33,
+            "accepted_correct": 32,
+            "recognized_coverage": 0.8461538461538461,
+            "accepted_accuracy": 0.9696969696969697
+          },
+          "rapeseed": {
+            "n": 78,
+            "groups": 22,
+            "accuracy": 0.9102564102564102,
+            "accepted": 63,
+            "accepted_correct": 63,
+            "recognized_coverage": 0.8076923076923077,
+            "accepted_accuracy": 1.0
+          },
+          "sesame": {
+            "n": 73,
+            "groups": 29,
+            "accuracy": 0.9178082191780822,
+            "accepted": 58,
+            "accepted_correct": 55,
+            "recognized_coverage": 0.7945205479452054,
+            "accepted_accuracy": 0.9482758620689655
+          },
+          "tomato": {
+            "n": 82,
+            "groups": 28,
+            "accuracy": 0.9146341463414634,
+            "accepted": 70,
+            "accepted_correct": 70,
+            "recognized_coverage": 0.8536585365853658,
+            "accepted_accuracy": 1.0
+          },
+          "cucumber": {
+            "n": 82,
+            "groups": 45,
+            "accuracy": 0.9146341463414634,
+            "accepted": 59,
+            "accepted_correct": 59,
+            "recognized_coverage": 0.7195121951219512,
+            "accepted_accuracy": 1.0
+          },
+          "watermelon": {
+            "n": 56,
+            "groups": 27,
+            "accuracy": 0.8928571428571429,
+            "accepted": 41,
+            "accepted_correct": 40,
+            "recognized_coverage": 0.7321428571428571,
+            "accepted_accuracy": 0.975609756097561
+          },
+          "pepper": {
+            "n": 68,
+            "groups": 36,
+            "accuracy": 0.9705882352941176,
+            "accepted": 60,
+            "accepted_correct": 60,
+            "recognized_coverage": 0.8823529411764706,
+            "accepted_accuracy": 1.0
+          },
+          "grape": {
+            "n": 69,
+            "groups": 31,
+            "accuracy": 0.9710144927536232,
+            "accepted": 62,
+            "accepted_correct": 62,
+            "recognized_coverage": 0.8985507246376812,
+            "accepted_accuracy": 1.0
+          },
+          "peach": {
+            "n": 32,
+            "groups": 17,
+            "accuracy": 1.0,
+            "accepted": 30,
+            "accepted_correct": 30,
+            "recognized_coverage": 0.9375,
+            "accepted_accuracy": 1.0
+          },
+          "carrot": {
+            "n": 6,
+            "groups": 4,
+            "accuracy": 1.0,
+            "accepted": 5,
+            "accepted_correct": 5,
+            "recognized_coverage": 0.8333333333333334,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 9,
+            "groups": 6,
+            "accuracy": 1.0,
+            "accepted": 4,
+            "accepted_correct": 4,
+            "recognized_coverage": 0.4444444444444444,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "unspecified": {
+            "n": 915,
+            "groups": 435,
+            "accuracy": 0.9311475409836065,
+            "present_class_macroF1": 0.9347193910358422,
+            "recognized": {
+              "accepted": 764,
+              "correct": 757,
+              "coverage": 0.8349726775956284,
+              "accuracy": 0.9908376963350786,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "wheat": {
+                "n": 76,
+                "groups": 32,
+                "accuracy": 0.9868421052631579,
+                "accepted": 72,
+                "accepted_correct": 72,
+                "recognized_coverage": 0.9473684210526315,
+                "accepted_accuracy": 1.0
+              },
+              "maize": {
+                "n": 42,
+                "groups": 25,
+                "accuracy": 1.0,
+                "accepted": 40,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.9523809523809523,
+                "accepted_accuracy": 1.0
+              },
+              "peanut": {
+                "n": 67,
+                "groups": 33,
+                "accuracy": 0.8656716417910447,
+                "accepted": 51,
+                "accepted_correct": 51,
+                "recognized_coverage": 0.7611940298507462,
+                "accepted_accuracy": 1.0
+              },
+              "rice": {
+                "n": 66,
+                "groups": 43,
+                "accuracy": 0.9848484848484849,
+                "accepted": 59,
+                "accepted_correct": 59,
+                "recognized_coverage": 0.8939393939393939,
+                "accepted_accuracy": 1.0
+              },
+              "soybean": {
+                "n": 70,
+                "groups": 32,
+                "accuracy": 0.8428571428571429,
+                "accepted": 57,
+                "accepted_correct": 55,
+                "recognized_coverage": 0.8142857142857143,
+                "accepted_accuracy": 0.9649122807017544
+              },
+              "sweet_potato": {
+                "n": 39,
+                "groups": 25,
+                "accuracy": 0.8974358974358975,
+                "accepted": 33,
+                "accepted_correct": 32,
+                "recognized_coverage": 0.8461538461538461,
+                "accepted_accuracy": 0.9696969696969697
+              },
+              "rapeseed": {
+                "n": 78,
+                "groups": 22,
+                "accuracy": 0.9102564102564102,
+                "accepted": 63,
+                "accepted_correct": 63,
+                "recognized_coverage": 0.8076923076923077,
+                "accepted_accuracy": 1.0
+              },
+              "sesame": {
+                "n": 73,
+                "groups": 29,
+                "accuracy": 0.9178082191780822,
+                "accepted": 58,
+                "accepted_correct": 55,
+                "recognized_coverage": 0.7945205479452054,
+                "accepted_accuracy": 0.9482758620689655
+              },
+              "tomato": {
+                "n": 82,
+                "groups": 28,
+                "accuracy": 0.9146341463414634,
+                "accepted": 70,
+                "accepted_correct": 70,
+                "recognized_coverage": 0.8536585365853658,
+                "accepted_accuracy": 1.0
+              },
+              "cucumber": {
+                "n": 82,
+                "groups": 45,
+                "accuracy": 0.9146341463414634,
+                "accepted": 59,
+                "accepted_correct": 59,
+                "recognized_coverage": 0.7195121951219512,
+                "accepted_accuracy": 1.0
+              },
+              "watermelon": {
+                "n": 56,
+                "groups": 27,
+                "accuracy": 0.8928571428571429,
+                "accepted": 41,
+                "accepted_correct": 40,
+                "recognized_coverage": 0.7321428571428571,
+                "accepted_accuracy": 0.975609756097561
+              },
+              "pepper": {
+                "n": 68,
+                "groups": 36,
+                "accuracy": 0.9705882352941176,
+                "accepted": 60,
+                "accepted_correct": 60,
+                "recognized_coverage": 0.8823529411764706,
+                "accepted_accuracy": 1.0
+              },
+              "grape": {
+                "n": 69,
+                "groups": 31,
+                "accuracy": 0.9710144927536232,
+                "accepted": 62,
+                "accepted_correct": 62,
+                "recognized_coverage": 0.8985507246376812,
+                "accepted_accuracy": 1.0
+              },
+              "peach": {
+                "n": 32,
+                "groups": 17,
+                "accuracy": 1.0,
+                "accepted": 30,
+                "accepted_correct": 30,
+                "recognized_coverage": 0.9375,
+                "accepted_accuracy": 1.0
+              },
+              "carrot": {
+                "n": 6,
+                "groups": 4,
+                "accuracy": 1.0,
+                "accepted": 5,
+                "accepted_correct": 5,
+                "recognized_coverage": 0.8333333333333334,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 9,
+                "groups": 6,
+                "accuracy": 1.0,
+                "accepted": 4,
+                "accepted_correct": 4,
+                "recognized_coverage": 0.4444444444444444,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "radish-held-leaf": {
+      "role": "same_source_prior_disease_test_transfer",
+      "baseline": {
+        "n": 678,
+        "groups": 4,
+        "accuracy": 0.9218289085545722,
+        "present_class_macroF1": 0.9593246354566386,
+        "recognized": {
+          "accepted": 363,
+          "correct": 363,
+          "coverage": 0.5353982300884956,
+          "accuracy": 1.0,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "radish": {
+            "n": 678,
+            "groups": 4,
+            "accuracy": 0.9218289085545722,
+            "accepted": 363,
+            "accepted_correct": 363,
+            "recognized_coverage": 0.5353982300884956,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "same_source_leaf": {
+            "n": 678,
+            "groups": 4,
+            "accuracy": 0.9218289085545722,
+            "present_class_macroF1": 0.9593246354566386,
+            "recognized": {
+              "accepted": 363,
+              "correct": 363,
+              "coverage": 0.5353982300884956,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "radish": {
+                "n": 678,
+                "groups": 4,
+                "accuracy": 0.9218289085545722,
+                "accepted": 363,
+                "accepted_correct": 363,
+                "recognized_coverage": 0.5353982300884956,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 678,
+        "groups": 4,
+        "accuracy": 0.9454277286135693,
+        "present_class_macroF1": 0.9719484457922668,
+        "recognized": {
+          "accepted": 499,
+          "correct": 499,
+          "coverage": 0.7359882005899705,
+          "accuracy": 1.0,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "radish": {
+            "n": 678,
+            "groups": 4,
+            "accuracy": 0.9454277286135693,
+            "accepted": 499,
+            "accepted_correct": 499,
+            "recognized_coverage": 0.7359882005899705,
+            "accepted_accuracy": 1.0
+          }
+        },
+        "domains": {
+          "same_source_leaf": {
+            "n": 678,
+            "groups": 4,
+            "accuracy": 0.9454277286135693,
+            "present_class_macroF1": 0.9719484457922668,
+            "recognized": {
+              "accepted": 499,
+              "correct": 499,
+              "coverage": 0.7359882005899705,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "radish": {
+                "n": 678,
+                "groups": 4,
+                "accuracy": 0.9454277286135693,
+                "accepted": 499,
+                "accepted_correct": 499,
+                "recognized_coverage": 0.7359882005899705,
+                "accepted_accuracy": 1.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "radish-prior-mosaic": {
+      "role": "same_source_prior_disease_external_transfer",
+      "baseline": {
+        "n": 548,
+        "groups": 2,
+        "accuracy": 0.75,
+        "present_class_macroF1": 0.8571428571428571,
+        "recognized": {
+          "accepted": 126,
+          "correct": 124,
+          "coverage": 0.22992700729927007,
+          "accuracy": 0.9841269841269841,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "radish": {
+            "n": 548,
+            "groups": 2,
+            "accuracy": 0.75,
+            "accepted": 126,
+            "accepted_correct": 124,
+            "recognized_coverage": 0.22992700729927007,
+            "accepted_accuracy": 0.9841269841269841
+          }
+        },
+        "domains": {
+          "same_source_leaf": {
+            "n": 548,
+            "groups": 2,
+            "accuracy": 0.75,
+            "present_class_macroF1": 0.8571428571428571,
+            "recognized": {
+              "accepted": 126,
+              "correct": 124,
+              "coverage": 0.22992700729927007,
+              "accuracy": 0.9841269841269841,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "radish": {
+                "n": 548,
+                "groups": 2,
+                "accuracy": 0.75,
+                "accepted": 126,
+                "accepted_correct": 124,
+                "recognized_coverage": 0.22992700729927007,
+                "accepted_accuracy": 0.9841269841269841
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 548,
+        "groups": 2,
+        "accuracy": 0.8083941605839416,
+        "present_class_macroF1": 0.8940464177598386,
+        "recognized": {
+          "accepted": 209,
+          "correct": 205,
+          "coverage": 0.3813868613138686,
+          "accuracy": 0.9808612440191388,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "radish": {
+            "n": 548,
+            "groups": 2,
+            "accuracy": 0.8083941605839416,
+            "accepted": 209,
+            "accepted_correct": 205,
+            "recognized_coverage": 0.3813868613138686,
+            "accepted_accuracy": 0.9808612440191388
+          }
+        },
+        "domains": {
+          "same_source_leaf": {
+            "n": 548,
+            "groups": 2,
+            "accuracy": 0.8083941605839416,
+            "present_class_macroF1": 0.8940464177598386,
+            "recognized": {
+              "accepted": 209,
+              "correct": 205,
+              "coverage": 0.3813868613138686,
+              "accuracy": 0.9808612440191388,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "radish": {
+                "n": 548,
+                "groups": 2,
+                "accuracy": 0.8083941605839416,
+                "accepted": 209,
+                "accepted_correct": 205,
+                "recognized_coverage": 0.3813868613138686,
+                "accepted_accuracy": 0.9808612440191388
+              }
+            }
+          }
+        }
+      }
+    },
+    "new-observer-leaf": {
+      "role": "independent_leaf",
+      "baseline": {
+        "n": 64,
+        "groups": 59,
+        "accuracy": 0.8125,
+        "present_class_macroF1": 0.7379053694843167,
+        "recognized": {
+          "accepted": 45,
+          "correct": 44,
+          "coverage": 0.703125,
+          "accuracy": 0.9777777777777777,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "tomato": {
+            "n": 51,
+            "groups": 46,
+            "accuracy": 0.9215686274509803,
+            "accepted": 43,
+            "accepted_correct": 43,
+            "recognized_coverage": 0.8431372549019608,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 13,
+            "groups": 13,
+            "accuracy": 0.38461538461538464,
+            "accepted": 2,
+            "accepted_correct": 1,
+            "recognized_coverage": 0.15384615384615385,
+            "accepted_accuracy": 0.5
+          }
+        },
+        "domains": {
+          "foliage_only": {
+            "n": 48,
+            "groups": 44,
+            "accuracy": 0.8125,
+            "present_class_macroF1": 0.7236842105263158,
+            "recognized": {
+              "accepted": 34,
+              "correct": 33,
+              "coverage": 0.7083333333333334,
+              "accuracy": 0.9705882352941176,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "tomato": {
+                "n": 40,
+                "groups": 36,
+                "accuracy": 0.9,
+                "accepted": 32,
+                "accepted_correct": 32,
+                "recognized_coverage": 0.8,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 8,
+                "groups": 8,
+                "accuracy": 0.375,
+                "accepted": 2,
+                "accepted_correct": 1,
+                "recognized_coverage": 0.25,
+                "accepted_accuracy": 0.5
+              }
+            }
+          },
+          "leaf_single": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.8125,
+            "present_class_macroF1": 0.7639751552795031,
+            "recognized": {
+              "accepted": 11,
+              "correct": 11,
+              "coverage": 0.6875,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "tomato": {
+                "n": 11,
+                "groups": 11,
+                "accuracy": 1.0,
+                "accepted": 11,
+                "accepted_correct": 11,
+                "recognized_coverage": 1.0,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 5,
+                "groups": 5,
+                "accuracy": 0.4,
+                "accepted": 0,
+                "accepted_correct": 0,
+                "recognized_coverage": 0.0,
+                "accepted_accuracy": null
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 64,
+        "groups": 59,
+        "accuracy": 0.859375,
+        "present_class_macroF1": 0.7632146709816613,
+        "recognized": {
+          "accepted": 48,
+          "correct": 47,
+          "coverage": 0.75,
+          "accuracy": 0.9791666666666666,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "tomato": {
+            "n": 51,
+            "groups": 46,
+            "accuracy": 0.9803921568627451,
+            "accepted": 46,
+            "accepted_correct": 46,
+            "recognized_coverage": 0.9019607843137255,
+            "accepted_accuracy": 1.0
+          },
+          "radish": {
+            "n": 13,
+            "groups": 13,
+            "accuracy": 0.38461538461538464,
+            "accepted": 2,
+            "accepted_correct": 1,
+            "recognized_coverage": 0.15384615384615385,
+            "accepted_accuracy": 0.5
+          }
+        },
+        "domains": {
+          "foliage_only": {
+            "n": 48,
+            "groups": 44,
+            "accuracy": 0.875,
+            "present_class_macroF1": 0.7602272727272728,
+            "recognized": {
+              "accepted": 37,
+              "correct": 36,
+              "coverage": 0.7708333333333334,
+              "accuracy": 0.972972972972973,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "tomato": {
+                "n": 40,
+                "groups": 36,
+                "accuracy": 0.975,
+                "accepted": 35,
+                "accepted_correct": 35,
+                "recognized_coverage": 0.875,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 8,
+                "groups": 8,
+                "accuracy": 0.375,
+                "accepted": 2,
+                "accepted_correct": 1,
+                "recognized_coverage": 0.25,
+                "accepted_accuracy": 0.5
+              }
+            }
+          },
+          "leaf_single": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.8125,
+            "present_class_macroF1": 0.7639751552795031,
+            "recognized": {
+              "accepted": 11,
+              "correct": 11,
+              "coverage": 0.6875,
+              "accuracy": 1.0,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "tomato": {
+                "n": 11,
+                "groups": 11,
+                "accuracy": 1.0,
+                "accepted": 11,
+                "accepted_correct": 11,
+                "recognized_coverage": 1.0,
+                "accepted_accuracy": 1.0
+              },
+              "radish": {
+                "n": 5,
+                "groups": 5,
+                "accuracy": 0.4,
+                "accepted": 0,
+                "accepted_correct": 0,
+                "recognized_coverage": 0.0,
+                "accepted_accuracy": null
+              }
+            }
+          }
+        }
+      }
+    },
+    "manual-radish-leaf-roi": {
+      "role": "independent_leaf",
+      "baseline": {
+        "n": 16,
+        "groups": 16,
+        "accuracy": 0.5625,
+        "present_class_macroF1": 0.72,
+        "recognized": {
+          "accepted": 5,
+          "correct": 4,
+          "coverage": 0.3125,
+          "accuracy": 0.8,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "radish": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.5625,
+            "accepted": 5,
+            "accepted_correct": 4,
+            "recognized_coverage": 0.3125,
+            "accepted_accuracy": 0.8
+          }
+        },
+        "domains": {
+          "manual_leaf_roi": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.5625,
+            "present_class_macroF1": 0.72,
+            "recognized": {
+              "accepted": 5,
+              "correct": 4,
+              "coverage": 0.3125,
+              "accuracy": 0.8,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "radish": {
+                "n": 16,
+                "groups": 16,
+                "accuracy": 0.5625,
+                "accepted": 5,
+                "accepted_correct": 4,
+                "recognized_coverage": 0.3125,
+                "accepted_accuracy": 0.8
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 16,
+        "groups": 16,
+        "accuracy": 0.625,
+        "present_class_macroF1": 0.7692307692307693,
+        "recognized": {
+          "accepted": 5,
+          "correct": 4,
+          "coverage": 0.3125,
+          "accuracy": 0.8,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "radish": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.625,
+            "accepted": 5,
+            "accepted_correct": 4,
+            "recognized_coverage": 0.3125,
+            "accepted_accuracy": 0.8
+          }
+        },
+        "domains": {
+          "manual_leaf_roi": {
+            "n": 16,
+            "groups": 16,
+            "accuracy": 0.625,
+            "present_class_macroF1": 0.7692307692307693,
+            "recognized": {
+              "accepted": 5,
+              "correct": 4,
+              "coverage": 0.3125,
+              "accuracy": 0.8,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "radish": {
+                "n": 16,
+                "groups": 16,
+                "accuracy": 0.625,
+                "accepted": 5,
+                "accepted_correct": 4,
+                "recognized_coverage": 0.3125,
+                "accepted_accuracy": 0.8
+              }
+            }
+          }
+        }
+      }
+    },
+    "taiwan-tomato-leaf": {
+      "role": "independent_leaf",
+      "baseline": {
+        "n": 313,
+        "groups": 1,
+        "accuracy": 0.6517571884984026,
+        "present_class_macroF1": 0.7891682785299807,
+        "recognized": {
+          "accepted": 127,
+          "correct": 115,
+          "coverage": 0.4057507987220447,
+          "accuracy": 0.905511811023622,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.9
+        },
+        "classes": {
+          "tomato": {
+            "n": 313,
+            "groups": 1,
+            "accuracy": 0.6517571884984026,
+            "accepted": 127,
+            "accepted_correct": 115,
+            "recognized_coverage": 0.4057507987220447,
+            "accepted_accuracy": 0.905511811023622
+          }
+        },
+        "domains": {
+          "leaf_single": {
+            "n": 313,
+            "groups": 1,
+            "accuracy": 0.6517571884984026,
+            "present_class_macroF1": 0.7891682785299807,
+            "recognized": {
+              "accepted": 127,
+              "correct": 115,
+              "coverage": 0.4057507987220447,
+              "accuracy": 0.905511811023622,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.9
+            },
+            "classes": {
+              "tomato": {
+                "n": 313,
+                "groups": 1,
+                "accuracy": 0.6517571884984026,
+                "accepted": 127,
+                "accepted_correct": 115,
+                "recognized_coverage": 0.4057507987220447,
+                "accepted_accuracy": 0.905511811023622
+              }
+            }
+          }
+        }
+      },
+      "candidate": {
+        "n": 313,
+        "groups": 1,
+        "accuracy": 0.7827476038338658,
+        "present_class_macroF1": 0.878136200716846,
+        "recognized": {
+          "accepted": 196,
+          "correct": 185,
+          "coverage": 0.6261980830670927,
+          "accuracy": 0.9438775510204082,
+          "threshold": 0.95,
+          "margin": 0.25,
+          "temperature": 0.8500000000000001
+        },
+        "classes": {
+          "tomato": {
+            "n": 313,
+            "groups": 1,
+            "accuracy": 0.7827476038338658,
+            "accepted": 196,
+            "accepted_correct": 185,
+            "recognized_coverage": 0.6261980830670927,
+            "accepted_accuracy": 0.9438775510204082
+          }
+        },
+        "domains": {
+          "leaf_single": {
+            "n": 313,
+            "groups": 1,
+            "accuracy": 0.7827476038338658,
+            "present_class_macroF1": 0.878136200716846,
+            "recognized": {
+              "accepted": 196,
+              "correct": 185,
+              "coverage": 0.6261980830670927,
+              "accuracy": 0.9438775510204082,
+              "threshold": 0.95,
+              "margin": 0.25,
+              "temperature": 0.8500000000000001
+            },
+            "classes": {
+              "tomato": {
+                "n": 313,
+                "groups": 1,
+                "accuracy": 0.7827476038338658,
+                "accepted": 196,
+                "accepted_correct": 185,
+                "recognized_coverage": 0.6261980830670927,
+                "accepted_accuracy": 0.9438775510204082
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Old779/root82/dev915 are repeated regression, never used to select this candidate.",
+    "New-observer photos are observation-held from the existing iNaturalist platform, not a wholly new platform; author aliases not claimed exhaustively resolved.",
+    "Taiwan tomato is a whole source absent from species train/val but previously evaluated for a separate disease task;227px author-preprocessed inputs and unknown capture IDs conservatively one group.",
+    "Radish raw leaf5 and foliage8, derived leaf ROI16/16groups are separate; not pooled to meet20 or claimed independently validated white-radish leaf capability.",
+    "Same-source radish678/4groups and prior mosaic548/2groups are crop-species transfer checks, not new-source field validation or disease diagnosis.",
+    "No root skin cultivar/healthy/disease verdict is inferred from leaf species prediction.",
+    "Future development using these errors must mark cohorts development_seen and obtain a new final source; retain current frozen files unchanged."
+  ]
+}

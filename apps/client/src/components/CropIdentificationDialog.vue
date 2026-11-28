@@ -42,19 +42,19 @@ const status = computed(() => {
   if (props.result?.status === 'needs_retake')
     return '照片不够清晰，可在光线充足处拍近一些，或换个角度补充整株特征。'
   if (accepted.value && !diagnosisReady.value && ['carrot', 'radish'].includes(accepted.value.id))
-    return '种类识别优先拍清完整根部，单凭叶片仍需复核。该作物病害模型暂未接入，可先文字提问。'
+    return '叶片也可拍，保留完整叶形，必要时补拍叶背或整株。仅凭叶片不能确认根皮颜色或品种。该作物病害模型暂未接入，可先文字提问。'
   if (accepted.value && !diagnosisReady.value) return '此作物目前仅可查看作物识别结果。'
   if (accepted.value) return '确认作物后，再拍摄异常部位识别症状。'
   if (props.result?.status === 'uncertain')
     return '暂未确认作物，可换角度补拍清晰近照，或直接手动选择。'
-  return '拍清整株或果实特征；胡萝卜、白萝卜请拍完整根部。'
+  return '叶片、整株或果实都可以拍。保留完整主体与清晰纹理，每张只拍一种作物。'
 })
 </script>
 
 <template>
   <UiDialog
     title="识别作物"
-    subtitle="识别作物种类。胡萝卜、白萝卜优先拍清完整根部。"
+    subtitle="可拍叶片、整株或果实识别种类；每张只拍一种作物。"
     @close="emit('close')"
   >
     <image v-if="photo" class="crop-lookup-photo" :src="photo" mode="aspectFit" />

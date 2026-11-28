@@ -30,6 +30,71 @@ def source_summary(path):
       'by_source':dict(Counter(row.get('source') or 'unspecified' for row in rows)),
       'licenses':dict(Counter(row.get('license') or 'unspecified' for row in rows))}
 
+def leaf_workspace_summary():
+    """Index frozen leaf inputs only; never infer candidate activation from their location."""
+    base=ROOT/'data/crop-identification/leaf-expansion'
+    manifest=base/'prepared/manifest.csv'
+    if not manifest.is_file():return None
+    rows=list(csv.DictReader(manifest.open(encoding='utf-8-sig')))
+    sources=base/'prepared/sources.csv'
+    source_rows=list(csv.DictReader(sources.open(encoding='utf-8-sig')))
+    report_path=base/'prepared/manifest.report.json'
+    report=json.loads(report_path.read_text(encoding='utf-8'))
+    if fingerprint(manifest)!=report['manifest_sha256']or fingerprint(sources)!=report['sources_sha256']:
+        raise ValueError('Leaf training input identity differs from its frozen report')
+    lock_path=base/'evaluation/cohorts.json'
+    cohorts=[]
+    if lock_path.is_file():
+        lock=json.loads(lock_path.read_text(encoding='utf-8'))
+        for item in lock['cohorts']:
+            current=normalize(item['manifest']);table=normalize(item['sources'])
+            if fingerprint(current)!=item['manifest_sha256']or fingerprint(table)!=item['sources_sha256']:
+                raise ValueError('Leaf evaluation identity differs from its frozen lock')
+            cohort_rows=list(csv.DictReader(current.open(encoding='utf-8-sig')))
+            table_rows=list(csv.DictReader(table.open(encoding='utf-8-sig')))
+            cohorts.append({**item,'images':len(cohort_rows),'groups':len({r['group']for r in cohort_rows}),
+              'counts':dict(Counter(r['label']for r in cohort_rows)),
+              'domains':dict(Counter(r.get('domain')or'unknown'for r in table_rows)),
+              'source_provenance':source_summary(table)})
+    retained=[]
+    for filename,role in [
+      ('frozen-final779.csv','previously seen old14 regression; never train/select/calibrate'),
+      ('root-regression82.csv','previously seen visible-root regression; never train/select/calibrate'),
+      ('radish-same-source-held-leaf.csv','same-source held-leaf species transfer; not a new external source'),
+      ('radish-prior-disease-mosaic.csv','held radish species check; no mosaic diagnosis claim')]:
+        path=base/'prepared'/filename
+        if not path.is_file():continue
+        cohort_rows=list(csv.DictReader(path.open(encoding='utf-8-sig')))
+        retained.append({'path':relative(path),'manifest_sha256':fingerprint(path),'role':role,
+          'images':len(cohort_rows),'groups':len({r['group']for r in cohort_rows})})
+    final_path=ROOT/'artifacts/experiments/crop-leaf/retention-20261128/final-comparison.json'
+    final_summary=None
+    if final_path.is_file():
+        final=json.loads(final_path.read_text(encoding='utf-8'))
+        final_summary={'path':relative(final_path),'sha256':fingerprint(final_path),
+          'reported_status':{key:final.get(key)for key in ['selected_by_validation_only',
+            'all_regression_gates_pass','active_weights_replaced','field_verified','model_or_gate_retuned_after_final']}}
+    return {'entry':relative(base/'README.md'),'task':'crop_species_identification',
+      'status':('not active; frozen final regression gate failed; current16 retained' if final_summary and final_summary['reported_status']['all_regression_gates_pass'] is False else 'isolated development candidates; final review required; not active by this index'),
+      'final_report':final_summary,
+      'data_root':'.','prepared_manifest':relative(manifest),'manifest_sha256':fingerprint(manifest),
+      'labels':relative(base/'prepared/labels.json'),'labels_sha256':fingerprint(base/'prepared/labels.json'),
+      'images':len(rows),'splits':dict(Counter(r['split']for r in rows)),
+      'counts':dict(Counter(r['label']for r in rows)),
+      'source_provenance':source_summary(sources),
+      'domains':dict(Counter(r.get('domain')or'unknown'for r in source_rows)),
+      'current16_reference':{'bundle':'artifacts/experiments/crop-expansion/round2/internal-preview',
+        'audit':relative(base/'current16-coverage.json'),'audit_sha256':fingerprint(base/'current16-coverage.json')},
+      'candidate_artifact_directory':'artifacts/experiments/crop-leaf/retention-20261128',
+      'evaluation_lock':{'path':relative(lock_path),'sha256':fingerprint(lock_path)},
+      'evaluation_freeze_report':{'path':relative(base/'evaluation/freeze-report.json'),'sha256':fingerprint(base/'evaluation/freeze-report.json')},
+      'evaluation_cohorts':cohorts,'retained_evaluation_inputs':retained,
+      'scope_limits':['Single leaf, foliage-only, manual ROI and same-source transfer must be reported separately.',
+        'Manual ROIs are already-localized leaf inputs, not native phone photos or additional independent plants.',
+        'Taiwan leaf cohort has one conservative source group; image count is not independent plant count.',
+        'Leaf identity does not determine white/red radish root cultivar or diagnose disease.']}
+
+
 def inventory():
     folders=[]
     for directory in sorted((ROOT/'data').iterdir()):
@@ -139,7 +204,7 @@ def inventory():
           'failed_or_unverified':len(source.get('failures',source.get('unverified',[]))),
           'status':'source acquisition inventory; actual approved role and subset are fixed by corresponding manifest/sources tables'})
     return {'schema_version':1,'generated_at':datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds'),'policy':'Index only; never moves images, rewrites splits or registers candidate models. Regenerate with python scripts/inventory_training_data.py.','folders':folders,'active_local_model_bundles':models,'expansion_candidates':candidates,'expansion_source_collections':source_collections,'development_candidate_bundles':candidate_bundles,
-      'expansion_evaluation_cohorts':evaluation_cohorts,'expansion_round2_entry':relative(round2/'README.md'),
+      'leaf_recognition_workspace':leaf_workspace_summary(),'expansion_evaluation_cohorts':evaluation_cohorts,'expansion_round2_entry':relative(round2/'README.md'),
       'expansion_round2_code_provenance':{'path':relative(round2/'data-code-provenance.json'),'sha256':fingerprint(round2/'data-code-provenance.json')}}
 
 if __name__=='__main__':
@@ -155,5 +220,16 @@ if __name__=='__main__':
     for candidate in result['development_candidate_bundles']:
         if not any(name in candidate['metadata']for name in ['radish-disease','carrot-disease']):continue
         lines.append('| '+' | '.join([candidate['metadata'],candidate['architecture'],', '.join(candidate['labels']),str(candidate['development_only']),candidate.get('execution_recipe')or'包内training_config/recipe-lock.json'])+' |')
+    leaf=result.get('leaf_recognition_workspace')
+    if leaf:
+        lines.extend(['','## 叶片物种识别候选与冻结输入（不登记为现用）','',
+          'data_root为项目根目录。训练manifest保持原16类replay及新增叶片的既有划分；候选目录为 `'+leaf['candidate_artifact_directory']+'`。状态：'+leaf['status']+'。不因目录存在而视为active，云端UI/知识发布由root另核。',
+          '','| 角色 | 清单 | 图数 / 分组 | 来源表 / 范围 |','| --- | --- | --- | --- |',
+          '| 训练/验证/原开发测试 | '+leaf['prepared_manifest']+' | '+str(leaf['images'])+' / '+str(leaf['splits'])+' | '+leaf['source_provenance']['path']+' |'])
+        for item in leaf['retained_evaluation_inputs']:
+            lines.append('| '+item['role']+' | '+item['path']+' | '+str(item['images'])+' / '+str(item['groups'])+' | 回归/迁移，不能反复选型 |')
+        for item in leaf['evaluation_cohorts']:
+            lines.append('| '+item['name']+' | '+item['manifest']+' | '+str(item['images'])+' / '+str(item['groups'])+' | '+item['sources']+' / '+str(item['domains'])+' |')
+        lines.extend(['','以上SHA与许可统计见INVENTORY.json的leaf_recognition_workspace；独立性及来源边界见 `'+leaf['entry']+'`。自然原图64、人工萝卜ROI16、台湾番茄叶313分报；不把人工定位或黑背景航空切片说成原生手机叶片，也不把单来源313图当313独立植株。'])
     (ROOT/'data/MODEL-MAP.md').write_text('\n'.join(lines),encoding='utf-8')
     print(json.dumps({'index':relative(target),'data_folders':len(result['folders']),'model_bundles':len(result['active_local_model_bundles'])}))

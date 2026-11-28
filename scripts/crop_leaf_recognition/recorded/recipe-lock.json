@@ -1,0 +1,63 @@
+{
+  "plan": {
+    "seed": 42,
+    "architecture": "dinov2_vitb14_reg4",
+    "input_size": 224,
+    "resize": "letterbox",
+    "augmentation": "light",
+    "train_views": 2,
+    "sampler": "equal16class -> equal replay/new_leaf pool where available -> source -> conservative group -> frame",
+    "head": {
+      "anchor_values": [
+        0.1,
+        1.0,
+        10.0
+      ],
+      "lr": 0.0003,
+      "epochs": 40,
+      "patience": 6,
+      "draws": 6000,
+      "batch_size": 256,
+      "KD_weight": 0.5,
+      "KD_temperature": 2.0,
+      "anchor_normalization": "sum(weight/bias squared delta) / 16"
+    },
+    "tail": {
+      "unfreeze": "last2 blocks + final norm + head only",
+      "lr": 1e-06,
+      "head_lr": 1e-05,
+      "epochs": 6,
+      "patience": 2,
+      "draws": 6000,
+      "batch_size": 8,
+      "KD_weight": 0.5,
+      "KD_temperature": 2.0
+    },
+    "validation": "eligible if replay accuracy and macroF1 within .005 of unchanged current16, then maximize mean(replay macroF1, new_leaf present-class macroF1); baseline included; never test for selection",
+    "calibration": "winner only, val temperature NLL and maximum coverage at >=98% accepted accuracy and >=30 accepted, same fixed grid as existing pipeline",
+    "promotion": {
+      "old779_accuracy_and_macroF1_no_drop": true,
+      "root82_accuracy_and_presentF1_no_drop": true,
+      "old_per_class_recall_max_drop": 0.05,
+      "leaf_images_per_reported_class": 20,
+      "leaf_accuracy": 0.9,
+      "leaf_present_macroF1": 0.9,
+      "leaf_min_recall": 0.8,
+      "leaf_accepted_accuracy": 0.95,
+      "independent_source_held_out": true,
+      "ten_groups_per_class": "stronger generalization evidence, not internal-preview requirement; actual groups always disclosed",
+      "leaf_vs_rosette_context": "separate; never combine to meet leaf-only count",
+      "field_verified": false
+    },
+    "final": "root separately freezes challenge before inference; all baselines and candidates fixed before single report; no prediction-based edits"
+  },
+  "manifest": "de5a6bfba0b05210e94e0b7491af4b70b44647bc8adfe86c51b6178546916df7",
+  "sources": "af67445e7bf421c6d492ce70542bbe41c818344d5fe45b6c8d2d10a79901754d",
+  "labels": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+  "teacher_weights": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+  "teacher_metadata": "dd0cfba5898d2bf57e39946ee2aa51beaa6efeda38b000fdc8139b9e8985bb18",
+  "runner": "f0151ae430956d20cb2268e0312a4fd99c9e7a3e1803065c8257017a8ddf89c9",
+  "torch": "2.7.1+cu126",
+  "GPU": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "test_or_challenge_predictions_seen": false
+}

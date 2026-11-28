@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import UiDialog from './UiDialog.vue'
-import type { ModelScope } from '../lib/api'
+import type { ModelScope, KnowledgeCard } from '../lib/api'
+import { knowledgeSections } from '../lib/knowledgeGroups'
 
 const props = defineProps<{
   kind: 'disease' | 'crop'
   title: string
   model?: ModelScope
+  crop?: string
+  cards?: KnowledgeCard[]
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; open: [card: KnowledgeCard] }>()
+const knowledge = computed(() =>
+  knowledgeSections((props.cards || []).filter((card) => card.crop === props.crop)),
+)
+const knowledgeCount = computed(() =>
+  knowledge.value.reduce((count, group) => count + group.cards.length, 0),
+)
 // 只读服务端实际模型标签；资料卡数量、作物选择目录都不能代替模型能力。
 const labels = computed(() =>
   (props.model?.labels || []).map((id) => ({
@@ -39,10 +48,10 @@ const healthy = computed(() => labels.value.find((label) => label.id === 'health
         <text
           v-if="kind === 'crop' && labels.some((label) => ['carrot', 'radish'].includes(label.id))"
           class="scope-description"
-          >胡萝卜、萝卜（含白萝卜）优先使用清晰根部照片；仅叶片或混植株体的识别效果仍有限。</text
+          >可以拍清晰叶片识别作物，也可补充叶背、整株或果实；每张只拍一种作物。当前模型的叶片与田间场景评估仍有限，仅凭叶片不能可靠区分萝卜的根皮颜色或品种。</text
         >
         <text class="scope-section-title">{{
-          kind === 'crop' ? '可识别的作物' : '病虫害与症状标签'
+          kind === 'crop' ? '模型中的作物类别' : '模型已支持的病虫害与症状'
         }}</text>
         <view class="scope-label-list" role="list">
           <view
@@ -70,6 +79,29 @@ const healthy = computed(() => labels.value.find((label) => label.id === 'health
           >超出范围的照片也可能被误判为上述类别。识别结果仅供参考，请结合实际情况判断；不清晰时可换个角度补充近照。</text
         >
       </template>
+      <view v-if="kind === 'disease' && knowledge.length" class="scope-knowledge">
+        <text class="scope-section-title">已收录知识 · {{ knowledgeCount }} 份</text>
+        <text class="scope-description"
+          >以下是可查阅的病害与症状资料。资料收录不等于模型已支持；是否可拍照判断以上方模型范围为准。</text
+        >
+        <view v-for="group in knowledge" :key="group.id" class="scope-knowledge-group">
+          <text class="scope-knowledge-heading">{{ group.title }} · {{ group.cards.length }}</text>
+          <button
+            v-for="card in group.cards"
+            :key="card.id"
+            class="scope-knowledge-card"
+            @click="emit('open', card)"
+          >
+            <text>{{ card.title }}</text
+            ><text
+              >{{
+                model?.ready && model.labels?.includes(card.id) ? '模型已支持' : '资料参考'
+              }}
+              ↗</text
+            >
+          </button>
+        </view>
+      </view>
     </view>
   </UiDialog>
 </template>
@@ -113,5 +145,43 @@ const healthy = computed(() => labels.value.find((label) => label.id === 'health
 .scope-caution {
   padding-top: 12px;
   border-top: 1px solid var(--line);
+}
+</style>
+
+<style scoped>
+.scope-knowledge {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.scope-knowledge-heading {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.scope-knowledge-card {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  text-align: left;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.scope-knowledge-card > text:first-child {
+  min-width: 0;
+}
+.scope-knowledge-card > text:last-child {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 </style>
