@@ -11,7 +11,7 @@ const root = process.cwd()
 const compiled = await build({
   stdin: {
     contents:
-      "export { default as Dialog } from './apps/client/src/components/ChatPhotoDialog.vue'; export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
+      "export { default as Dialog } from './apps/client/src/components/ChatPhotoDialog.vue'; export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { crops,mentionedCrops,diseaseModelReady } from './apps/client/src/lib/crops.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
     resolveDir: root,
   },
   bundle: true,
@@ -101,7 +101,10 @@ test('unknown crop dialog requires an explicit choice and offers a text-only exi
     closed = []
   const visible = ref(true),
     photo = ref('first-photo'),
-    busy = ref(false)
+    busy = ref(false),
+    models = ref(
+      ['wheat', 'maize', 'peanut', 'cucumber', 'tomato'].map((crop) => ({ crop, ready: true })),
+    )
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
@@ -109,6 +112,7 @@ test('unknown crop dialog requires an explicit choice and offers a text-only exi
       visible.value
         ? h(Dialog, {
             photo: photo.value,
+            diagnosisModels: models.value,
             busy: busy.value,
             onConfirm: (crop) => chosen.push(crop),
             onClose: () => closed.push(true),
@@ -124,7 +128,7 @@ test('unknown crop dialog requires an explicit choice and offers a text-only exi
       [...host.querySelectorAll('.photo-crop-choices button')].map((button) =>
         button.textContent.trim(),
       ),
-      ['小麦', '玉米', '花生', '黄瓜', '番茄'],
+      ['小麦', '玉米', '花生', '黄瓜', '番茄', '胡萝卜', '萝卜（含白萝卜）'],
     )
     confirm().click()
     assert.deepEqual(chosen, [])
@@ -138,6 +142,22 @@ test('unknown crop dialog requires an explicit choice and offers a text-only exi
       [4, 'tomato'],
     ]) {
       host.querySelectorAll('.photo-crop-choices button')[index].click()
+      await nextTick()
+      confirm().click()
+      assert.equal(chosen.at(-1), crop)
+    }
+    for (const [index, crop] of [
+      [5, 'carrot'],
+      [6, 'radish'],
+    ]) {
+      host.querySelectorAll('.photo-crop-choices button')[index].click()
+      await nextTick()
+      const before = chosen.length
+      assert.equal(confirm().disabled, true)
+      assert.ok(host.textContent.includes('病害模型暂未接入'))
+      confirm().click()
+      assert.equal(chosen.length, before)
+      models.value.push({ crop, ready: true })
       await nextTick()
       confirm().click()
       assert.equal(chosen.at(-1), crop)
@@ -187,14 +207,18 @@ test('only explicit photo controls activate upload; phone keeps camera and album
   const desktop = ref(true),
     busy = ref(false),
     calls = [],
-    scopes = []
+    scopes = [],
+    selectedCrop = ref('wheat'),
+    models = ref([{ crop: 'wheat', ready: true }]),
+    asks = []
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
     render: () =>
       h(PhotoCapture, {
-        crop: 'wheat',
-        models: [],
+        crop: selectedCrop.value,
+        models: models.value,
+        onAsk: (crop) => asks.push(crop),
         busy: busy.value,
         loading: false,
         desktopWeb: desktop.value,
@@ -208,7 +232,7 @@ test('only explicit photo controls activate upload; phone keeps camera and album
     assert.equal(host.querySelector('.crop-choices'), null)
     host.querySelector('.crop-picker').click()
     await nextTick()
-    assert.equal(host.querySelectorAll('.crop-choices button').length, 5)
+    assert.equal(host.querySelectorAll('.crop-choices button').length, 7)
     host.querySelector('.crop-choices button').click()
     await nextTick()
     assert.equal(host.querySelector('.crop-choices'), null)
@@ -233,6 +257,23 @@ test('only explicit photo controls activate upload; phone keeps camera and album
     capture.click()
     host.querySelector('.album-button').click()
     assert.deepEqual(calls, ['album', 'camera', 'album'])
+    for (const id of ['carrot', 'radish']) {
+      selectedCrop.value = id
+      await nextTick()
+      const before = calls.length
+      assert.equal(capture.disabled, true)
+      assert.equal(host.querySelector('.album-button').disabled, true)
+      assert.ok(host.textContent.includes('病害模型暂未接入'))
+      capture.click()
+      assert.equal(calls.length, before)
+      host.querySelector('.recognition-scope .text-button').click()
+      assert.equal(asks.at(-1), id)
+      models.value.push({ crop: id, ready: true })
+      await nextTick()
+      assert.equal(capture.disabled, false)
+      capture.click()
+      assert.equal(calls.length, before + 1)
+    }
     for (const button of area.querySelectorAll('button'))
       assert.equal(button.querySelector('button'), null)
   } finally {
@@ -289,7 +330,7 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
     assert.equal(host.querySelectorAll('.crop-lookup-manual .button.quiet').length, 0)
     host.querySelector('.crop-manual-toggle').click()
     await nextTick()
-    assert.equal(host.querySelectorAll('.crop-lookup-manual .button.quiet').length, 5)
+    assert.equal(host.querySelectorAll('.crop-lookup-manual .button.quiet').length, 7)
     modelReady.value = true
     await nextTick()
     host.querySelector('.button.primary').click()
@@ -298,20 +339,29 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
     await nextTick()
     host.querySelector('.button.primary').click()
     assert.equal(calls.at(-1), 'cucumber')
-    for (const id of ['rice', 'carrot', 'radish']) {
+    for (const id of ['carrot', 'radish']) {
       crop.value = id
+      modelReady.value = false
       await nextTick()
-      assert.match(host.querySelector('.crop-lookup-name').textContent, new RegExp(names[id]))
-      assert.ok(host.querySelector('.crop-lookup-candidates').textContent.includes(names[id]))
-      assert.ok(host.querySelector('.crop-lookup-candidates').textContent.includes('98%'))
-      if (id === 'rice') assert.ok(host.textContent.includes('此作物目前仅可查看作物识别结果。'))
-      else {
-        assert.ok(host.textContent.includes('优先拍清完整根部，单凭叶片仍需复核。'))
-        assert.ok(host.textContent.includes('此作物暂未开放病害诊断。'))
-      }
+      assert.ok(host.querySelector('.crop-lookup-name').textContent.includes(names[id]))
+      assert.ok(host.textContent.includes('病害模型暂未接入'))
       assert.equal(host.querySelector('.button.primary'), null)
-      assert.deepEqual(calls, ['tomato', 'cucumber'])
+      const manual = [...host.querySelectorAll('.crop-lookup-manual .button.quiet')].find(
+        (button) => button.textContent.includes(names[id]),
+      )
+      assert.equal(manual.disabled, true)
+      const previous = calls.length
+      manual.click()
+      assert.equal(calls.length, previous)
+      modelReady.value = true
+      await nextTick()
+      assert.ok(!host.textContent.includes('该作物病害模型暂未接入'))
+      host.querySelector('.button.primary').click()
+      assert.equal(calls.at(-1), id)
     }
+    crop.value = 'rice'
+    await nextTick()
+    assert.equal(host.querySelector('.button.primary'), null)
   } finally {
     app.unmount()
     await window.happyDOM.close()
@@ -355,6 +405,19 @@ test('range dialog shows only actual model labels, separates healthy, and explai
       ['测试番茄叶斑', '健康参考'],
     )
     assert.ok(host.textContent.includes('超出范围的照片也可能被误判'))
+    model.value = {
+      ready: true,
+      version: 'detector-fixture',
+      labels: ['carrot_alternaria_leaf_blight'],
+      label_names: { carrot_alternaria_leaf_blight: '胡萝卜链格孢叶枯病斑' },
+    }
+    await nextTick()
+    assert.deepEqual(
+      [...host.querySelectorAll('.scope-label')].map((e) => e.textContent),
+      ['胡萝卜链格孢叶枯病斑'],
+    )
+    assert.ok(host.textContent.includes('没有健康类别'))
+    assert.ok(host.textContent.includes('未检出病斑不代表植株健康'))
     model.value = { ...model.value, ready: false }
     await nextTick()
     assert.equal(host.querySelector('.scope-label'), null)
@@ -381,4 +444,15 @@ test('range dialog shows only actual model labels, separates healthy, and explai
     for (const [name, original] of originals)
       original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]
   }
+})
+
+test('crop names use longest spans and keep red-radish ambiguity explicit', () => {
+  const { mentionedCrops, diseaseModelReady } = load()
+  assert.deepEqual(mentionedCrops('胡萝卜叶子发黄'), ['carrot'])
+  assert.deepEqual(mentionedCrops('白萝卜叶片'), ['radish'])
+  assert.deepEqual(mentionedCrops('胡萝卜和白萝卜'), ['carrot', 'radish'])
+  assert.deepEqual(mentionedCrops('红萝卜'), ['carrot', 'radish'])
+  assert.equal(diseaseModelReady([{ crop: 'carrot', ready: true }], 'radish'), false)
+  assert.equal(diseaseModelReady([{ crop: 'radish', ready: false }], 'radish'), false)
+  assert.equal(diseaseModelReady([{ crop: 'radish', ready: true }], 'radish'), true)
 })

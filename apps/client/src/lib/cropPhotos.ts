@@ -113,6 +113,45 @@ export const cropPhotos: Record<string, CropPhoto> = {
       title: 'close-up-shot-of-a-tomatoes',
     },
   },
+  carrot: {
+    plant: 'crop-photos/carrot-plant.jpg',
+    plantCredit: {
+      author: 'Assianir',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Arancione_verdeIMG_0422.JPG',
+      title: 'Arancione verdeIMG 0422.JPG',
+    },
+    detail: 'crop-photos/carrot-detail.jpg',
+    detailCredit: {
+      author: 'Susan Slater',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:76_-_CIMG1597.jpg',
+      title: '76 - CIMG1597.jpg',
+    },
+    collage: 'crop-photos/carrot-atlas.jpg',
+  },
+  radish: {
+    plant: 'crop-photos/radish-plant.jpg',
+    plantCredit: {
+      author: 'Bùi Thụy Đào Nguyên',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:C%E1%BB%A7_c%E1%BA%A3i_tr%E1%BA%AFng.jpg',
+      title: 'Củ cải trắng.jpg',
+    },
+    detail: 'crop-photos/radish-detail.jpg',
+    detailCredit: {
+      author: 'Daderot',
+      license: 'CC0 1.0',
+      licenseUrl: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en',
+      sourceUrl:
+        'https://commons.wikimedia.org/wiki/File:Daikon_-_Harbourside_Market,_Wellington,_New_Zealand_-_DSC09775.jpg',
+      title: 'Daikon - Harbourside Market, Wellington, New Zealand - DSC09775.jpg',
+    },
+    collage: 'crop-photos/radish-atlas.jpg',
+  },
 }
 export function getCropPhoto(crop: string): CropPhoto | undefined {
   return cropPhotos[crop]

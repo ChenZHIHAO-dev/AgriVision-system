@@ -262,6 +262,8 @@ def test_real_uploaded_bytes_load_model_and_return_crop_candidates(client, tmp_p
 @pytest.mark.parametrize(("crop", "name", "alias", "stage"), [
     ("cucumber", "黄瓜", "胡瓜", "伸蔓期"),
     ("tomato", "番茄", "西红柿", "结果期"),
+    ("carrot", "胡萝卜", "胡萝卜", "生长期"),
+    ("radish", "萝卜（含白萝卜）", "白萝卜", "生长期"),
 ])
 def test_new_crop_without_bundle_keeps_real_availability_and_context(client, crop, name, alias, stage):
     from app.context import fill_explicit_context
@@ -297,7 +299,8 @@ def test_new_crop_without_bundle_keeps_real_availability_and_context(client, cro
     assert client.post("/api/consultations", json={"crop": crop, "stage": "x" * 41}).status_code == 422
 
 
-@pytest.mark.parametrize(("crop", "name"), [("cucumber", "黄瓜"), ("tomato", "番茄")])
+@pytest.mark.parametrize(("crop", "name"), [("cucumber", "黄瓜"), ("tomato", "番茄"),
+                                                   ("carrot", "胡萝卜"), ("radish", "萝卜（含白萝卜）")])
 def test_species_confirmation_routes_to_its_own_new_disease_bundle(client, monkeypatch, crop, name):
     from ml.agrivision_ml import inference
 

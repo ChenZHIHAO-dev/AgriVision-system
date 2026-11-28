@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import UiDialog from './UiDialog.vue'
 import AppIcon from './AppIcon.vue'
-import type { Crop } from '../lib/api'
+import type { Crop, Meta } from '../lib/api'
+import { computed } from 'vue'
+import { diseaseModelReady } from '../lib/crops'
 import { crops } from '../lib/options'
-defineProps<{ crop: Crop; allowCrop?: boolean }>()
+const props = defineProps<{ crop: Crop; allowCrop?: boolean; models?: Meta['models'] }>()
+const blocked = computed(
+  () => props.allowCrop && !diseaseModelReady(props.models || [], props.crop),
+)
 const emit = defineEmits<{ close: []; choose: [source: 'camera' | 'album']; crop: [value: Crop] }>()
 </script>
 <template>
@@ -13,36 +18,44 @@ const emit = defineEmits<{ close: []; choose: [source: 'camera' | 'album']; crop
     @close="emit('close')"
     ><view v-if="allowCrop" class="photo-crop-field"
       ><text class="field-label">照片中的作物</text
-      ><view class="intake-crops"
-        ><button
-          v-for="item in crops"
-          :key="item.id"
-          :class="{ selected: crop === item.id }"
-          :aria-pressed="crop === item.id"
-          @click="emit('crop', item.id)"
-        >
-          {{ item.name }}
-        </button></view
+      ><scroll-view scroll-x class="source-crop-scroll"
+        ><view class="intake-crops"
+          ><button
+            v-for="item in crops"
+            :key="item.id"
+            :class="{ selected: crop === item.id }"
+            :aria-pressed="crop === item.id"
+            @click="emit('crop', item.id)"
+          >
+            {{ item.name }}
+          </button></view
+        ></scroll-view
       ></view
     ><view class="photo-source-list"
-      ><button @click="emit('choose', 'camera')">
+      ><button :disabled="blocked" @click="!blocked && emit('choose', 'camera')">
         <view class="source-symbol"><AppIcon name="camera" :size="27" /></view
         ><view><text>拍照</text><text>使用手机或设备相机拍摄</text></view
         ><text>›</text></button
-      ><button @click="emit('choose', 'album')">
+      ><button :disabled="blocked" @click="!blocked && emit('choose', 'album')">
         <view class="source-symbol"><AppIcon name="upload" :size="26" /></view
         ><view><text>从相册或文件上传</text><text>选择已经拍好的症状照片</text></view
         ><text>›</text>
       </button></view
-    ><text class="photo-source-tip"
+    ><text v-if="blocked" class="photo-source-tip" role="status"
+      >该作物病害模型暂未接入，可先文字提问。</text
+    >
+    <text class="photo-source-tip"
       >先拍一张清晰近照，再按需要补充叶背和整株照片。地区与生育期可在对话时补充。</text
     ></UiDialog
   >
 </template>
 <style scoped>
+.source-crop-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
 .intake-crops {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 7px;
   margin: 9px 0 18px;
   background: var(--subtle);
@@ -50,6 +63,7 @@ const emit = defineEmits<{ close: []; choose: [source: 'camera' | 'album']; crop
   border-radius: 12px;
 }
 .intake-crops > button {
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 48px;
   white-space: nowrap;

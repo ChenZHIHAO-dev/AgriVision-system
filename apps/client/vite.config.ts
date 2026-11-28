@@ -16,6 +16,7 @@ export default defineConfig({
         '../../node_modules',
         '../../knowledge/cards.json',
         '../../knowledge/crops.json',
+        '../../knowledge/crop-ambiguities.json',
       ].map((path) => fileURLToPath(new URL(path, import.meta.url))),
     },
   },

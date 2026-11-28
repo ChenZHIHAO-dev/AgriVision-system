@@ -16,9 +16,10 @@ const examples = computed(() =>
 )
 const categories = computed(() => [
   { id: 'all', name: '全部作物' },
-  ...['wheat', 'maize', 'peanut', 'cucumber', 'tomato']
-    .filter((crop) => examples.value.some((example) => example.crop === crop))
-    .map((crop) => ({ id: crop, name: cropNames[crop as keyof typeof cropNames] })),
+  ...[...new Set(examples.value.map((example) => example.crop))].map((crop) => ({
+    id: crop,
+    name: cropNames[crop],
+  })),
 ])
 const visible = computed(() =>
   examples.value.filter((example) => category.value === 'all' || example.crop === category.value),

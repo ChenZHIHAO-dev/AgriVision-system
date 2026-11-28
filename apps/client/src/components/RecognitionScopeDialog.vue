@@ -63,6 +63,9 @@ const healthy = computed(() => labels.value.find((label) => label.id === 'health
             >健康标签仅是模型判断，不能排除尚未覆盖的病害或不明显的症状。</text
           >
         </template>
+        <text v-if="kind === 'disease' && !healthy" class="scope-description"
+          >当前范围没有健康类别；未检出病斑不代表植株健康。</text
+        >
         <text class="scope-caution"
           >超出范围的照片也可能被误判为上述类别。识别结果仅供参考，请结合实际情况判断；不清晰时可换个角度补充近照。</text
         >

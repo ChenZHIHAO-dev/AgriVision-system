@@ -214,3 +214,27 @@ def test_vegetable_model_disease_labels_have_specific_reference(knowledge, crop)
         card = knowledge.get(disease_id)
         assert card and card["crop"] == crop and card["title"] == title
         assert card["sources"] and card["management_evidence"]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("胡萝卜叶子发黄", {"carrot"}), ("胡 萝 卜叶子", {"carrot"}),
+    ("白萝卜叶片", {"radish"}), ("萝卜叶片", {"radish"}),
+    ("胡萝卜和白萝卜有什么区别", {"carrot", "radish"}),
+    ("红萝卜叶子", {"carrot", "radish"}),
+])
+def test_root_crop_longest_names_keep_distinct_and_colloquial_name_ambiguous(text, expected):
+    from app.knowledge import query_crop_scope
+    assert query_crop_scope(text) == expected
+
+
+def test_ambiguous_red_radish_requires_confirmation_without_assuming_a_crop():
+    from app.context import fill_explicit_context
+    from app.intake import optional_context_response
+    from app.conversation_policy import optional_suggestions
+    case = {"crop": None, "stage": "不清楚", "images": []}
+    fill_explicit_context(case, "红萝卜")
+    assert case["crop"] is None
+    reply = optional_context_response(case, "红萝卜", [{"role": "user", "text": "叶子发黄"}])
+    assert reply["provider"] == "rules" and "确认" in reply["text"]
+    assert {item["value"] for item in reply["context_suggestion"]["options"]} == {"carrot", "radish"}
+    assert optional_suggestions(case, "红萝卜叶子发黄", [])["context_suggestion"]["field"] == "crop"

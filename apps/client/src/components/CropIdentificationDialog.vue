@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import UiDialog from './UiDialog.vue'
 import AppIcon from './AppIcon.vue'
-import { crops } from '../lib/options'
+import { crops, diseaseModelReady } from '../lib/crops'
 import type { Crop, CropIdentification, Meta } from '../lib/api'
 
 const props = defineProps<{
@@ -27,8 +27,11 @@ const accepted = computed(() =>
 )
 const supportedCrop = computed(() => crops.find((item) => item.id === accepted.value?.id))
 const diagnosisReady = computed(() =>
-  props.diagnosisModels.some((model) => model.crop === supportedCrop.value?.id && model.ready),
+  diseaseModelReady(props.diagnosisModels, supportedCrop.value?.id),
 )
+function chooseDiagnosisCrop(crop: Crop) {
+  if (!props.busy && diseaseModelReady(props.diagnosisModels, crop)) emit('select', crop)
+}
 const manualOpen = ref(false)
 const status = computed(() => {
   if (props.busy) return '正在识别作物…'
@@ -38,8 +41,8 @@ const status = computed(() => {
   if (props.result?.status === 'service_error') return '作物识别暂时不可用，请重试或手动选择。'
   if (props.result?.status === 'needs_retake')
     return '照片不够清晰，可在光线充足处拍近一些，或换个角度补充整株特征。'
-  if (accepted.value && ['carrot', 'radish'].includes(accepted.value.id))
-    return '优先拍清完整根部，单凭叶片仍需复核。此作物暂未开放病害诊断。'
+  if (accepted.value && !diagnosisReady.value && ['carrot', 'radish'].includes(accepted.value.id))
+    return '种类识别优先拍清完整根部，单凭叶片仍需复核。该作物病害模型暂未接入，可先文字提问。'
   if (accepted.value && !diagnosisReady.value) return '此作物目前仅可查看作物识别结果。'
   if (accepted.value) return '确认作物后，再拍摄异常部位识别症状。'
   if (props.result?.status === 'uncertain')
@@ -91,7 +94,7 @@ const status = computed(() => {
       <button
         v-if="supportedCrop && diagnosisReady"
         class="button primary full-width"
-        @click="emit('select', supportedCrop.id)"
+        @click="chooseDiagnosisCrop(supportedCrop.id)"
       >
         使用{{ supportedCrop.name }}进入症状识别
       </button>
@@ -108,9 +111,13 @@ const status = computed(() => {
             v-for="item in crops"
             :key="item.id"
             class="button quiet"
-            @click="emit('select', item.id)"
+            :disabled="!diseaseModelReady(diagnosisModels, item.id)"
+            @click="chooseDiagnosisCrop(item.id)"
           >
             <AppIcon :name="item.id" :size="20" />{{ item.name }}
+            <text v-if="!diseaseModelReady(diagnosisModels, item.id)" class="manual-model-state"
+              >未接入</text
+            >
           </button>
         </view></scroll-view
       >
@@ -191,5 +198,16 @@ const status = computed(() => {
   justify-content: center;
   gap: 8px;
   flex: 1;
+}
+</style>
+
+<style scoped>
+.manual-model-state {
+  font-size: 12px;
+  color: var(--muted);
+}
+.manual-track .button[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

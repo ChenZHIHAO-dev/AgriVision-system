@@ -4,7 +4,7 @@ import CropAtlas from './CropAtlas.vue'
 import DiseaseExamples from './DiseaseExamples.vue'
 import { asset } from '../lib/assets'
 import { dateLabel } from '../lib/options'
-import { crops } from '../lib/crops'
+import { crops, diseaseModelReady } from '../lib/crops'
 import AppIcon from './AppIcon.vue'
 import {
   imageUrl,
@@ -39,6 +39,7 @@ const emit = defineEmits<{
   'retry-upload': []
   'identify-crop': []
   scope: [kind: 'disease' | 'crop']
+  ask: [crop: Crop]
 }>()
 function selectCrop(value: Crop) {
   emit('crop', value)
@@ -47,14 +48,15 @@ function selectCrop(value: Crop) {
 const tipsOpen = ref(false)
 const cropMenuOpen = ref(false)
 const cropName = computed(() => crops.find((item) => item.id === props.crop)?.name || '选择作物')
+const cropCaption = computed(() => (props.crop === 'radish' ? '白萝卜等' : cropName.value))
 const recent = computed(() =>
   (props.records || []).filter((item) => item.images.length).slice(0, 3),
 )
-const ready = computed(() => props.models.some((item) => item.crop === props.crop && item.ready))
+const ready = computed(() => diseaseModelReady(props.models, props.crop))
 const scope = computed(() => {
   if (props.loading) return '正在准备识别服务…'
   if (ready.value) return '已开放照片识别'
-  return '该作物暂未开放图片识别，可先询问 AI。'
+  return '该作物病害模型暂未接入，可先文字询问 AI。'
 })
 </script>
 <template>
@@ -79,7 +81,7 @@ const scope = computed(() => {
               aria-label="更换诊断作物"
               @click="cropMenuOpen = !cropMenuOpen"
             >
-              <AppIcon :name="crop" :size="24" /><text>{{ cropName }}</text
+              <AppIcon :name="crop" :size="24" /><text>{{ cropCaption }}</text
               ><AppIcon name="chevron" :size="16" />
             </button>
             <button
@@ -145,9 +147,9 @@ const scope = computed(() => {
               <view class="capture-actions">
                 <button
                   class="button primary capture-primary"
-                  :disabled="busy"
+                  :disabled="busy || !ready"
                   :aria-label="desktopWeb ? '从电脑上传作物照片' : '拍摄作物照片'"
-                  @click="emit('capture', desktopWeb ? 'album' : 'camera')"
+                  @click="ready && emit('capture', desktopWeb ? 'album' : 'camera')"
                 >
                   <AppIcon :name="desktopWeb ? 'upload' : 'camera'" white :size="21" /><text>{{
                     desktopWeb ? '选择照片诊断' : '拍照诊断'
@@ -156,8 +158,8 @@ const scope = computed(() => {
                 <button
                   v-if="!desktopWeb"
                   class="button secondary album-button"
-                  :disabled="busy"
-                  @click="emit('capture', 'album')"
+                  :disabled="busy || !ready"
+                  @click="ready && emit('capture', 'album')"
                 >
                   <AppIcon name="image" :size="20" /><text>从相册选</text>
                 </button>
@@ -167,6 +169,7 @@ const scope = computed(() => {
           </view>
           <view class="recognition-scope" role="status">
             <view class="scope-dot" :class="{ ready }" /><text>{{ scope }}</text>
+            <button v-if="!ready" class="text-button" @click="emit('ask', crop)">文字问答</button>
           </view>
         </view>
         <!-- #ifdef H5 -->
@@ -293,12 +296,25 @@ const scope = computed(() => {
   color: var(--muted);
 }
 .crop-picker {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-end;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
   margin-left: auto;
   font-size: 14px;
+}
+.crop-picker > text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.photo-field-label {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .scope-info-button {
   display: flex;

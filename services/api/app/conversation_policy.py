@@ -4,6 +4,7 @@ import re
 
 from .context import STAGES, is_general_question
 from .knowledge import CROP_NAMES, query_crop_scope
+from .crops import CROP_AMBIGUITIES
 
 
 FIELD_SYMPTOMS = re.compile(
@@ -89,8 +90,11 @@ def optional_suggestions(case, text, history):
     if not crop and scope and len(scope) == 1:
         crop = next(iter(scope))
     choices = []
-    if not crop and scope is None:
-        choices.append(("crop", "补充作物名称，可让后续建议更贴合实际；也可以先跳过。",
+    ambiguous = any(term in re.sub(r"\s+", "", text) for term in CROP_AMBIGUITIES)
+    if not crop and (scope is None or ambiguous):
+        prompt = ("你说的红萝卜是胡萝卜，还是红皮萝卜？可确认作物，也可以先跳过。" if ambiguous
+                  else "补充作物名称，可让后续建议更贴合实际；也可以先跳过。")
+        choices.append(("crop", prompt,
                         [{"value": value, "label": name} for value, name in CROP_NAMES.items()]))
     if crop in STAGES and case.get("stage") in (None, "", "不清楚"):
         choices.append(("stage", "如果知道生育期，可以补充；不确定也能继续提问。",

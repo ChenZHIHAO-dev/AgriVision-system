@@ -56,7 +56,7 @@
       "胡瓜"
     ],
     "caption": "叶片观察",
-    "icon": "leaf",
+    "icon": "cucumber",
     "stages": [
       "苗期",
       "伸蔓期",
@@ -64,7 +64,7 @@
       "采收期"
     ],
     "demo_card": null,
-    "illustration": "icons/ui/leaf-light.png"
+    "illustration": "crops/cucumber.png"
   },
   "tomato": {
     "name": "番茄",
@@ -72,7 +72,7 @@
       "西红柿"
     ],
     "caption": "叶片观察",
-    "icon": "leaf",
+    "icon": "tomato",
     "stages": [
       "苗期",
       "开花期",
@@ -80,6 +80,35 @@
       "采收期"
     ],
     "demo_card": null,
-    "illustration": "icons/ui/leaf-light.png"
+    "illustration": "crops/tomato.png"
+  },
+  "carrot": {
+    "name": "胡萝卜",
+    "aliases": [],
+    "caption": "叶片观察",
+    "icon": "carrot",
+    "stages": [
+      "苗期",
+      "生长期",
+      "采收期"
+    ],
+    "demo_card": null,
+    "illustration": "crops/carrot.png"
+  },
+  "radish": {
+    "name": "萝卜（含白萝卜）",
+    "aliases": [
+      "萝卜",
+      "白萝卜"
+    ],
+    "caption": "白萝卜等 · 叶片",
+    "icon": "radish",
+    "stages": [
+      "苗期",
+      "生长期",
+      "采收期"
+    ],
+    "demo_card": null,
+    "illustration": "crops/radish.png"
   }
 }

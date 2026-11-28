@@ -4,6 +4,7 @@ import re
 
 from .context import STAGES
 from .knowledge import CROP_ALIASES, CROP_NAMES
+from .crops import CROP_AMBIGUITIES
 
 
 def context_value(text):
@@ -17,6 +18,7 @@ def context_reply(text):
     """只识别短资料值或跳过表达，包含新问题的句子交给正常回答流程。"""
     compact = context_value(text)
     values = set(CROP_NAMES.values()) | {"暂不确定", "不确定", "不清楚", "不知道", "先不填", "跳过", "先跳过", "暂不填写", "先不拍", "不拍", "没有照片", "没有图片", "不方便拍照"}
+    values.update(CROP_AMBIGUITIES)
     values.update(alias for aliases in CROP_ALIASES.values() for alias in aliases)
     values.update(stage for stages in STAGES.values() for stage in stages)
     return compact in values
@@ -27,6 +29,12 @@ def optional_context_response(case, text, history):
     if not context_reply(text) or not any(item.get("role") == "user" for item in history):
         return None
     compact = context_value(text)
+    if compact in CROP_AMBIGUITIES:
+        return {"provider": "rules", "text": "你说的红萝卜是胡萝卜，还是红皮萝卜？请先确认作物。",
+                "sources": [], "products": [], "thinking": False,
+                "context_suggestion": {"field": "crop", "prompt": "请确认红萝卜具体指哪种作物。",
+                    "options": [{"value": crop, "label": CROP_NAMES[crop]} for crop in CROP_AMBIGUITIES[compact]],
+                    "optional": True}}
     if compact in {"不清楚", "不知道", "不确定", "暂不确定", "先不填", "跳过", "先跳过", "暂不填写"}:
         last = next(
             (item["context_suggestion"] for item in reversed(history) if item.get("context_suggestion")),

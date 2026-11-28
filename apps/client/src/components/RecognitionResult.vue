@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import RecognitionSummary from './RecognitionSummary.vue'
+import DetectedPhoto from './DetectedPhoto.vue'
 import ContentReference from './ContentReference.vue'
 import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
@@ -9,6 +10,12 @@ import { dateLabel, statusLabel } from '../lib/options'
 const props = defineProps<{ record: CaseRecord; receipt?: RecognitionReceipt; busy: boolean }>()
 const emit = defineEmits<{ photo: [id?: string]; source: [source: Source]; edit: []; retry: [] }>()
 const details = ref(false)
+const photoEvidence = computed(() => {
+  const id = props.record.images[props.record.images.length - 1]?.id
+  return (props.receipt || props.record.recognition)?.image_results?.find(
+    (image) => image.image_id === id,
+  )
+})
 const score = computed(() =>
   props.record.images.length === 1 &&
   props.record.status === 'identified' &&
@@ -28,7 +35,7 @@ const retryable = computed(
     <view class="recognition-layout">
       <view class="result-photo-area"
         ><button class="result-image" aria-label="查看症状图片" @click="emit('photo')">
-          <image :src="imageUrl(record)" mode="aspectFit" /></button
+          <DetectedPhoto :src="imageUrl(record)" :evidence="photoEvidence" /></button
         ><view v-if="record.images.length > 1" class="photo-strip"
           ><button
             v-for="(image, index) in record.images"
@@ -140,7 +147,7 @@ const retryable = computed(
   border-radius: 17px;
   overflow: hidden;
 }
-.result-image > image {
+.result-image > .detected-photo {
   width: 100%;
   height: 100%;
 }

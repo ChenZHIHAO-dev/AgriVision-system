@@ -63,17 +63,31 @@ test('changing appearance replaces old bitmaps for ordinary and primary action i
           h(Icon, { name: 'upload' }),
           h(Icon, { name: 'camera', white: true }),
           h(Icon, { name: 'leaf', tone: 'white' }),
+          h(Icon, { name: 'carrot' }),
+          h(Icon, { name: 'radish' }),
         ]),
     })
     app.mount(container)
     const icons = () => [...container.querySelectorAll('img')]
     const names = () => icons().map((icon) => icon.src.split('/').pop())
     const [darkUpload, darkCamera, brand] = icons()
-    assert.deepEqual(names(), ['upload-dark.png', 'camera-inverse.png', 'leaf-white.png'])
+    assert.deepEqual(names(), [
+      'upload-dark.png',
+      'camera-inverse.png',
+      'leaf-white.png',
+      'carrot.png',
+      'radish.png',
+    ])
 
     setTheme('light')
     await nextTick()
-    assert.deepEqual(names(), ['upload-light.png', 'camera-white.png', 'leaf-white.png'])
+    assert.deepEqual(names(), [
+      'upload-light.png',
+      'camera-white.png',
+      'leaf-white.png',
+      'carrot.png',
+      'radish.png',
+    ])
     assert.equal(darkUpload.isConnected, false)
     assert.equal(darkCamera.isConnected, false)
     assert.equal(icons()[2], brand)
@@ -81,9 +95,29 @@ test('changing appearance replaces old bitmaps for ordinary and primary action i
     const [lightUpload, lightCamera] = icons()
     setTheme('dark')
     await nextTick()
-    assert.deepEqual(names(), ['upload-dark.png', 'camera-inverse.png', 'leaf-white.png'])
+    assert.deepEqual(names(), [
+      'upload-dark.png',
+      'camera-inverse.png',
+      'leaf-white.png',
+      'carrot.png',
+      'radish.png',
+    ])
     assert.equal(lightUpload.isConnected, false)
     assert.equal(lightCamera.isConnected, false)
+    for (const crop of ['carrot', 'radish']) {
+      const png = await readFile(`apps/client/src/static/crops/${crop}.png`)
+      assert.equal(png.subarray(1, 4).toString(), 'PNG')
+      assert.match(
+        await readFile(`apps/client/src/art/crops/${crop}.svg`, 'utf8'),
+        /viewBox="0 0 240 220"/,
+      )
+    }
+    icons()[3].dispatchEvent(new window.Event('error'))
+    await nextTick()
+    assert.equal(names()[3], 'leaf-dark.png')
+    setTheme('light')
+    await nextTick()
+    assert.equal(names()[3], 'leaf-light.png')
   } finally {
     app?.unmount()
     await window.happyDOM.close()

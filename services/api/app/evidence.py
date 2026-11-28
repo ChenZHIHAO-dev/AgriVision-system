@@ -43,6 +43,10 @@ def aggregate_images(case):
                 "quality_issues": image.get("quality", {}).get("issues", []),
             }
         )
+        if prediction.get("prediction_type") == "lesion_detection":
+            results[-1].update({key: prediction[key] for key in (
+                "prediction_type", "detections", "box_format", "image_width", "image_height"
+            ) if key in prediction})
     model_versions = sorted(
         {item["model_version"] for item in results if item["model_version"]}
     )

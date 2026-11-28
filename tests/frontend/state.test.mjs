@@ -382,17 +382,19 @@ test('new crops in preview keep model availability honest and never borrow wheat
   const meta = await app.previewRequest('/api/meta', 'GET')
   assert.deepEqual(
     meta.models.map((model) => model.crop),
-    ['wheat', 'maize', 'peanut', 'cucumber', 'tomato'],
+    ['wheat', 'maize', 'peanut', 'cucumber', 'tomato', 'carrot', 'radish'],
   )
   assert.ok(meta.models.every((model) => !model.ready))
   for (const [crop, name, alias] of [
     ['cucumber', '黄瓜', '胡瓜'],
     ['tomato', '番茄', '西红柿'],
+    ['carrot', '胡萝卜', '胡萝卜'],
+    ['radish', '萝卜（含白萝卜）', '白萝卜'],
   ]) {
     const demo = await app.previewRequest('/api/cases/demo', 'POST', { crop })
     assert.equal(demo.crop_name, name)
     assert.equal(demo.disease_id, null)
-    assert.ok(app.previewImage(demo).endsWith('icons/ui/leaf-light.png'))
+    assert.ok(app.previewImage(demo).endsWith(`crops/${crop}.png`))
     assert.deepEqual(demo.advice.sources, [])
     const empty = await app.previewRequest('/api/consultations', 'POST', {})
     const filled = await app.previewRequest('/api/cases/' + empty.id + '/messages', 'POST', {
@@ -406,7 +408,11 @@ test('new crops in preview keep model availability honest and never borrow wheat
     assert.doesNotMatch(reply.messages.at(-1).text, /小麦条锈病/)
     // 新作物已有真实资料时可以引用，但来源必须属于该作物，不能借小麦卡。
     const cards = JSON.parse(readFileSync(path.join(root, 'knowledge/cards.json'), 'utf8'))
-    const allowed = new Set(cards.filter((card) => card.crop === crop).flatMap((card) => card.sources.map((source) => source.url)))
+    const allowed = new Set(
+      cards
+        .filter((card) => card.crop === crop)
+        .flatMap((card) => card.sources.map((source) => source.url)),
+    )
     assert.ok(reply.messages.at(-1).sources.every((source) => allowed.has(source.url)))
   }
 })

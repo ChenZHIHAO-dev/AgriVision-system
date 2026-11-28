@@ -56,6 +56,12 @@ export interface Product {
   instructions: string
   label_url: string
 }
+export interface LesionDetection {
+  id: string
+  name: string
+  score: number
+  box: [number, number, number, number]
+}
 export interface ImageEvidence {
   image_id: string
   image_index: number
@@ -64,6 +70,11 @@ export interface ImageEvidence {
   model_version: string | null
   candidates: { id: string; name: string; score: number }[]
   quality_issues: string[]
+  prediction_type?: 'lesion_detection'
+  detections?: LesionDetection[]
+  box_format?: 'normalized_xyxy'
+  image_width?: number
+  image_height?: number
 }
 export interface RecognitionReceipt {
   image_received: boolean

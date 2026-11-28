@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.config import Settings
+from app.crops import CROP_NAMES
 from app.knowledge import Knowledge
 from app.models import ModelRegistry
 
@@ -48,14 +49,14 @@ def test_status_reads_each_crop_metadata_once(tmp_path, monkeypatch):
     monkeypatch.setattr(model, "metadata", tracked_metadata)
     states = {state["crop"]: state for state in model.status()}
 
-    assert crops_read == ["wheat", "maize", "peanut", "cucumber", "tomato"]
+    assert crops_read == list(CROP_NAMES)
     assert states["wheat"]["version"] == "test-bundle"
     assert states["wheat"]["classes"] == 3 and states["wheat"]["experimental"]
     assert states["wheat"]["labels"] == ["wheat_stripe_rust", "healthy", "wheat_other"]
     assert states["wheat"]["label_names"]["healthy"] == "健康参考"
     assert all(states[crop]["labels"] == [] and states[crop]["label_names"] == {}
-               for crop in ("maize", "peanut", "cucumber", "tomato"))
-    assert all(not states[crop]["ready"] for crop in ("maize", "peanut", "cucumber", "tomato"))
+               for crop in CROP_NAMES if crop != "wheat")
+    assert all(not states[crop]["ready"] for crop in CROP_NAMES if crop != "wheat")
 
 
 @pytest.mark.parametrize('allowed', [False, True])

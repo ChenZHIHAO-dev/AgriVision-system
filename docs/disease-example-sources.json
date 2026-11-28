@@ -1,6 +1,6 @@
 {
   "checked": "2026-11-28",
-  "scope": "Eight added examples. Existing three tomato PlantVillage records retained in THIRD_PARTY_NOTICES.md.",
+  "scope": "Reviewed real-photo knowledge examples; original tomato files retained. Radish examples use TRAIN only.",
   "images": [
     {
       "card_id": "wheat_stripe_rust",
@@ -237,6 +237,108 @@
       "frontend_bytes": 47455,
       "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
       "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "radish_black_leaf_spot",
+      "crop": "radish",
+      "frontend_path": "apps/client/src/static/diseases/radish_black_leaf_spot.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "source_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "authors": [
+        "Mohammad Rifat Ahmmad Rashid",
+        "Mahamudul Hasan",
+        "Raiyan  Gani",
+        "Taslima Khan  Tarin",
+        "Raka  Kamara",
+        "Sheikh Fajlay  Rabbi"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Radish Black leaf spot",
+      "source_filename": "IMG_20240108_163628_718.jpg",
+      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/c9f29c3f43d33e66d5d507e50047678cd346bce167bb3c0b12abaceb2627d2a3.jpg",
+      "source_sha256": "c9f29c3f43d33e66d5d507e50047678cd346bce167bb3c0b12abaceb2627d2a3",
+      "frontend_sha256": "b1b6974dd60d0ec92e2087a9652bf1e068657f5cc5a4bf351d8e9e6d659849aa",
+      "source_size": [
+        1280,
+        960
+      ],
+      "frontend_size": [
+        480,
+        360
+      ],
+      "frontend_bytes": 23261,
+      "dataset_split": "train",
+      "processing": "EXIF orientation, proportional resize to max480px, JPEG78; no crop, retouching or generated lesions.",
+      "review": "Visible spots/yellowing/holes checked; author-labelled appearance reference, not independent pathogen confirmation. Not validation/test evidence."
+    },
+    {
+      "card_id": "radish_downy_mildew",
+      "crop": "radish",
+      "frontend_path": "apps/client/src/static/diseases/radish_downy_mildew.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "source_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "authors": [
+        "Mohammad Rifat Ahmmad Rashid",
+        "Mahamudul Hasan",
+        "Raiyan  Gani",
+        "Taslima Khan  Tarin",
+        "Raka  Kamara",
+        "Sheikh Fajlay  Rabbi"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Radish Downey mildew",
+      "source_filename": "IMG_20240108_171531_970.jpg",
+      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/b428205b51c520538120d719df8ab5b67affc305f5508e0ad3c238014c597826.jpg",
+      "source_sha256": "b428205b51c520538120d719df8ab5b67affc305f5508e0ad3c238014c597826",
+      "frontend_sha256": "b8019c4bc579809054d7d2449f670e5fbd1d06a0b7992572eb96743d9e19c241",
+      "source_size": [
+        960,
+        1280
+      ],
+      "frontend_size": [
+        360,
+        480
+      ],
+      "frontend_bytes": 20447,
+      "dataset_split": "train",
+      "processing": "EXIF orientation, proportional resize to max480px, JPEG78; no crop, retouching or generated lesions.",
+      "review": "Visible spots/yellowing/holes checked; author-labelled appearance reference, not independent pathogen confirmation. Not validation/test evidence."
+    },
+    {
+      "card_id": "radish_flea_beetle",
+      "crop": "radish",
+      "frontend_path": "apps/client/src/static/diseases/radish_flea_beetle.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "source_url": "https://data.mendeley.com/datasets/s973cz2jcd/1",
+      "authors": [
+        "Mohammad Rifat Ahmmad Rashid",
+        "Mahamudul Hasan",
+        "Raiyan  Gani",
+        "Taslima Khan  Tarin",
+        "Raka  Kamara",
+        "Sheikh Fajlay  Rabbi"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Radish flea beetle",
+      "source_filename": "IMG_20240108_180153_940.jpg",
+      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/0709bcd5b57f99664c26123a525eb7a1b135e45d4eda93c0f9fae870c1f04a95.jpg",
+      "source_sha256": "0709bcd5b57f99664c26123a525eb7a1b135e45d4eda93c0f9fae870c1f04a95",
+      "frontend_sha256": "a27f7d17afb67e391e6a80a620e7e25e8ba48774df2918be9ad387d13965cb0f",
+      "source_size": [
+        1280,
+        960
+      ],
+      "frontend_size": [
+        480,
+        360
+      ],
+      "frontend_bytes": 20125,
+      "dataset_split": "train",
+      "processing": "EXIF orientation, proportional resize to max480px, JPEG78; no crop, retouching or generated lesions.",
+      "review": "Visible spots/yellowing/holes checked; author-labelled appearance reference, not independent pathogen confirmation. Not validation/test evidence."
     }
   ]
 }

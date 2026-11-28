@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from ml.agrivision_ml import architecture_available
+from ml.agrivision_ml.detection import DETECTION_TASK, DetectorPredictor, valid_detection_metadata
 
 from .crops import CROP_NAMES
 
@@ -19,10 +20,11 @@ class ModelRegistry:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
             labels = raw["labels"]
+            detection = raw.get("task") == DETECTION_TASK
             valid = (
                 (raw.get("validated") is True or (self.settings.allow_experimental_models and raw.get('development_ready') is True)) and not raw.get("development_only") and raw.get("crop") == crop
-                and architecture_available(raw.get("architecture"))
-                and len(labels) >= 2 and len(set(labels)) == len(labels)
+                and (valid_detection_metadata(raw) if detection else architecture_available(raw.get("architecture")))
+                and len(labels) >= (1 if detection else 2) and len(set(labels)) == len(labels)
                 and isinstance(raw.get("version"), str) and bool(raw["version"])
                 and isinstance(raw.get("input_size"), int) and 64 <= raw["input_size"] <= 1024
                 and isinstance(raw.get("label_names"), dict) and set(labels) <= set(raw["label_names"])
@@ -34,7 +36,7 @@ class ModelRegistry:
                 )
                 and (path.parent / "weights.pt").is_file()
                 and 0 < raw.get("threshold", 0) < 1
-                and 0 <= raw.get("margin", -1) < 1
+                and (detection or 0 <= raw.get("margin", -1) < 1)
             )
             return raw if valid else None
         except (OSError, ValueError, KeyError, TypeError):
@@ -71,8 +73,18 @@ class ModelRegistry:
             stamp = (weights.stat().st_mtime_ns, (weights.parent / "metadata.json").stat().st_mtime_ns)
             cached = self.cache.get(crop)
             if cached is None or cached[0] != stamp:
-                cached = (stamp, Predictor(weights.parent, self.settings.device))
+                predictor = DetectorPredictor if metadata.get("task") == DETECTION_TASK else Predictor
+                cached = (stamp, predictor(weights.parent, self.settings.device))
                 self.cache[crop] = cached
+            if metadata.get("task") == DETECTION_TASK:
+                result = cached[1].predict(image_path)
+                candidates = result["candidates"]
+                top = candidates[0] if candidates else None
+                return {**result, "status": "identified" if top else "uncertain",
+                    "title": "疑似" + top["name"] if top else "未检出本版支持的病斑，请补充清晰近照",
+                    "disease_id": top["id"] if top else None, "model_version": metadata["version"],
+                    "experimental": metadata.get("validated") is not True,
+                    "validation_scope": "field-verified" if metadata.get("field_verified") is True else "public-dataset-detection-internal-test"}
             candidates = cached[1].predict(image_path)
             top = candidates[0]
             accepted = top["score"] >= metadata["threshold"] and top["score"] - candidates[1]["score"] >= metadata["margin"]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { asset } from '../lib/assets'
 import { crops } from '../lib/crops'
 import { resolvedTheme } from '../lib/theme'
@@ -13,9 +13,10 @@ const props = withDefaults(
   }>(),
   { size: 22, white: false, tone: 'default' },
 )
-const source = computed(() => {
+const requestedSource = computed(() => {
   // 小尺寸作物图标复用原创透明底插画，保持轮廓可辨；大幅图鉴另用真实照片。
-  if (crops.some((crop) => crop.id === props.name)) return asset('crops/' + props.name + '.png')
+  const crop = crops.find((crop) => crop.id === props.name)
+  if (crop) return asset(crop.illustration)
   const name = props.name
   if (props.filled) {
     const tone =
@@ -39,12 +40,26 @@ const source = computed(() => {
         : resolvedTheme.value
   return asset('icons/ui/' + name + '-' + tone + '.png')
 })
+const failedSource = ref('')
+const source = computed(() =>
+  failedSource.value === requestedSource.value
+    ? asset(
+        'icons/ui/leaf-' +
+          (props.tone === 'white' || props.white ? 'white' : resolvedTheme.value) +
+          '.png',
+      )
+    : requestedSource.value,
+)
+function useFallback() {
+  failedSource.value = requestedSource.value
+}
 </script>
 <template>
   <!-- #ifdef H5 -->
   <img
     :key="source"
     :src="source"
+    @error="useFallback"
     :width="size"
     :height="size"
     class="app-icon"
@@ -59,6 +74,7 @@ const source = computed(() => {
     v-for="url in [source]"
     :key="url"
     :src="url"
+    @error="useFallback"
     :style="{ width: size + 'px', height: size + 'px' }"
     mode="aspectFit"
     class="app-icon"

@@ -188,5 +188,97 @@
       "tomato-detail"
     ],
     "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  },
+  {
+    "key": "carrot-plant",
+    "author": "Assianir",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Arancione_verdeIMG_0422.JPG",
+    "title": "Arancione verdeIMG 0422.JPG",
+    "page": "https://commons.wikimedia.org/wiki/File:Arancione_verdeIMG_0422.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Arancione_verdeIMG_0422.JPG/1280px-Arancione_verdeIMG_0422.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "checked": "2026-11-28",
+    "download_sha256": "bf809bf40514af898d7f9b2f81755aec8a1bb36f77d663fd324e827f6ee31c3b",
+    "file": "apps/client/src/static/crop-photos/carrot-plant.jpg",
+    "sha256": "f1a2dece187f08b7642e48d77f3cfd6869a79c046a18999e49ef8bf7765edd71",
+    "processing": "Official source preview; EXIF orientation, square crop, 360x360, JPEG73; no generated edits",
+    "derivative_license": "CC BY-SA 4.0",
+    "original_file_bytes_verified": false
+  },
+  {
+    "key": "carrot-detail",
+    "author": "Susan Slater",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:76_-_CIMG1597.jpg",
+    "title": "76 - CIMG1597.jpg",
+    "page": "https://commons.wikimedia.org/wiki/File:76_-_CIMG1597.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/76_-_CIMG1597.jpg/1280px-76_-_CIMG1597.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "checked": "2026-11-28",
+    "download_sha256": "9756f4311aae7f49f5ebbebbbfe5aa6015a83bbfa13deea95a9f6bd9e9688985",
+    "file": "apps/client/src/static/crop-photos/carrot-detail.jpg",
+    "sha256": "3cd724acb3ab653422e7f0197c185eb7006aa7b70deea39a414b176c1b1f6de1",
+    "processing": "Official source preview; EXIF orientation, square crop, 360x360, JPEG73; no generated edits",
+    "derivative_license": "CC BY-SA 4.0",
+    "original_file_bytes_verified": false
+  },
+  {
+    "key": "carrot-atlas",
+    "file": "apps/client/src/static/crop-photos/carrot-atlas.jpg",
+    "sha256": "10f5f60de05792f1983a11ee8029001e72adcc6428450309fb6d78f68acc3c60",
+    "sources": [
+      "carrot-plant",
+      "carrot-detail"
+    ],
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "processing": "Two real photographs cropped and combined at the existing diagonal seam; no generated content"
+  },
+  {
+    "key": "radish-plant",
+    "author": "Bùi Thụy Đào Nguyên",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:C%E1%BB%A7_c%E1%BA%A3i_tr%E1%BA%AFng.jpg",
+    "title": "Củ cải trắng.jpg",
+    "page": "https://commons.wikimedia.org/wiki/File:C%E1%BB%A7_c%E1%BA%A3i_tr%E1%BA%AFng.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/C%E1%BB%A7_c%E1%BA%A3i_tr%E1%BA%AFng.jpg/1280px-C%E1%BB%A7_c%E1%BA%A3i_tr%E1%BA%AFng.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "checked": "2026-11-28",
+    "download_sha256": "983ee407efb137a55c364671e5f14dbe4b5ee62e5e0932ff027e5ccfc04b32ce",
+    "file": "apps/client/src/static/crop-photos/radish-plant.jpg",
+    "sha256": "971daf03bb1b65aa259435594611c7daaf414c00a0f30093ade8192e22c07c05",
+    "processing": "Official source preview; EXIF orientation, square crop, 360x360, JPEG73; no generated edits",
+    "derivative_license": "CC BY-SA 3.0",
+    "original_file_bytes_verified": false
+  },
+  {
+    "key": "radish-detail",
+    "author": "Daderot",
+    "license": "CC0 1.0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Daikon_-_Harbourside_Market,_Wellington,_New_Zealand_-_DSC09775.jpg",
+    "title": "Daikon - Harbourside Market, Wellington, New Zealand - DSC09775.jpg",
+    "page": "https://commons.wikimedia.org/wiki/File:Daikon_-_Harbourside_Market,_Wellington,_New_Zealand_-_DSC09775.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Daikon_-_Harbourside_Market%2C_Wellington%2C_New_Zealand_-_DSC09775.jpg/1280px-Daikon_-_Harbourside_Market%2C_Wellington%2C_New_Zealand_-_DSC09775.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "checked": "2026-11-28",
+    "download_sha256": "91b2f91e8bdd442466941fcf59efbfae869978c821130fb1bf36e83eaac894fe",
+    "file": "apps/client/src/static/crop-photos/radish-detail.jpg",
+    "sha256": "229a0816551b589402666e4033982c6cb14413a4e6d3a7a3f38315b1554661a4",
+    "processing": "Official source preview; EXIF orientation, square crop, 360x360, JPEG73; no generated edits",
+    "derivative_license": "CC0 1.0",
+    "original_file_bytes_verified": false
+  },
+  {
+    "key": "radish-atlas",
+    "file": "apps/client/src/static/crop-photos/radish-atlas.jpg",
+    "sha256": "efee2c674824c4111d7e4086079eb5ac1f9db2d418ea476fa5f85a09eb98bfd1",
+    "sources": [
+      "radish-plant",
+      "radish-detail"
+    ],
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "processing": "Two real photographs cropped and combined at the existing diagonal seam; no generated content"
   }
 ]

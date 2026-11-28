@@ -89,6 +89,7 @@ import {
   type DataMode,
 } from '../../lib/api'
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
+import { diseaseModelReady } from '../../lib/crops'
 import { auth, user, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
 import { resolvedTheme, observeSystemTheme } from '../../lib/theme'
@@ -132,7 +133,16 @@ function openCropLookup() {
   }
   cropLookup.value = { busy: false, photo: '', result: null, error: '' }
 }
+function requireDiseaseModel(value: Crop) {
+  if (diseaseModelReady(meta.value?.models || [], value)) return true
+  showToast(
+    (crops.find((item) => item.id === value)?.name || '该作物') +
+      '病害模型暂未接入，可先文字提问。',
+  )
+  return false
+}
 function useCropLookup(value: Crop) {
+  if (!requireDiseaseModel(value)) return
   chooseCrop(value)
   cropLookup.value = null
   navigate('identify')
@@ -818,7 +828,8 @@ function choosePhoto(
     (target === 'crop' && (!lookup || lookup.busy || !meta.value?.crop_recognition?.ready))
   )
     return
-  const selectedCrop = crop.value
+  const selectedCrop = target === 'supplement' ? current.value?.crop || crop.value : crop.value
+  if (target !== 'crop' && !requireDiseaseModel(selectedCrop)) return
   if (source === 'camera' && !systemCamera) {
     cameraCrop.value = selectedCrop
     cameraTarget.value = target
@@ -848,6 +859,7 @@ async function startCase() {
   }
   const selected = selectedPhoto.value
   if (!selected?.path || busy.value) return
+  if (!requireDiseaseModel(selected.crop)) return
   // #ifdef H5
   if (mode.value === 'live' && navigator.onLine === false) {
     waitingForNetwork.value = true
@@ -1074,7 +1086,7 @@ function chooseChatPhoto(source: 'album' | 'camera' = 'album') {
       photoCrop.value = context.crop
       photoStage.value = context.stage
       photoVariety.value = context.variety
-      if (current.value?.crop) {
+      if (current.value?.crop && diseaseModelReady(meta.value?.models || [], current.value.crop)) {
         confirmChatPhoto()
       } else {
         photoDialogOpen.value = true
@@ -1091,6 +1103,10 @@ async function confirmChatPhoto(selectedCrop: Crop | null = photoCrop.value) {
     return
   }
   if (!chatPhoto.value || busy.value || !selectedCrop) return
+  if (!requireDiseaseModel(selectedCrop)) {
+    photoDialogOpen.value = true
+    return
+  }
   photoCrop.value = selectedCrop
   if (!current.value || current.value.is_demo) await startConsultation(selectedCrop)
   if (!current.value) return
@@ -1894,6 +1910,7 @@ function newFromDrawer() {
                 @retry-upload="startCase"
                 @result="restoreResult"
                 @crop="chooseCrop"
+                @ask="startConsultation($event)"
                 @capture="choosePhoto"
                 @identify-crop="openCropLookup"
                 @scope="recognitionScope = $event"
@@ -2079,6 +2096,7 @@ function newFromDrawer() {
     />
     <PhotoSourceSheet
       :crop="crop"
+      :models="meta?.models || []"
       :allow-crop="photoTarget === 'identify'"
       @crop="chooseCrop"
       v-if="photoSourceOpen"
@@ -2097,6 +2115,8 @@ function newFromDrawer() {
     <ChatPhotoDialog
       v-if="photoDialogOpen"
       :photo="chatPhoto"
+      :crop="photoCrop"
+      :diagnosis-models="meta?.models || []"
       :busy="busy"
       @close="photoDialogOpen = false"
       @confirm="confirmChatPhoto"
@@ -2339,10 +2359,15 @@ function newFromDrawer() {
   margin-bottom: 14px;
 }
 .filter-tabs {
+  min-width: 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   display: flex;
   gap: 6px;
 }
 .filter-tabs > button {
+  flex-shrink: 0;
   font-size: 12px;
   padding: 7px 13px;
   border-radius: 9px;

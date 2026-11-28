@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .schemas import Product
 
-from .crops import CROP_NAMES, CROP_ALIASES
+from .crops import CROP_NAMES, CROP_ALIASES, named_crops
 
 CROPS_OUTSIDE_LIBRARY = (
     "水稻", "稻谷", "大豆", "油菜",
@@ -22,11 +22,7 @@ CONTEXT_KEYWORDS = {"抽穗", "扬花", "麦穗", "虫子"}
 def query_crop_scope(query: str) -> frozenset[str] | None:
     """Identify named crops, including crops without indexed cards."""
     compact = re.sub(r"\s+", "", query)
-    supported = frozenset(
-        crop
-        for crop, label in CROP_NAMES.items()
-        if label in compact or any(alias in compact for alias in CROP_ALIASES.get(crop, ()))
-    )
+    supported = named_crops(compact)
     outside = frozenset(label for label in CROPS_OUTSIDE_LIBRARY if label in compact)
     return (supported | outside) or None
 
