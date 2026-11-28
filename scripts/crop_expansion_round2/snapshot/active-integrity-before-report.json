@@ -1,0 +1,6 @@
+{
+  "artifacts/models/crop-identification/weights.pt": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+  "artifacts/models/crop-identification/metadata.json": "eeca0f2133c0012cc791241ed5b05449cc74b966af13f5fd9198755082a9182a",
+  "artifacts/models/crop-identification/release-record.json": "66fd92e65933d9ad9b3ceb08bc9491e14539b4765df21c433ac958fd52c1623a",
+  "artifacts/models/crop-identification/evaluation-holdout.json": "7a72e9249d2ea4df1ccfaa49e8335a0877cb238b40304ce9b25fc6b1e240901a"
+}

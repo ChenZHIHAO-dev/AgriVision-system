@@ -1,0 +1,693 @@
+{
+  "as_of": "2026-11-28",
+  "status": "cloud16_admin_internal_preview_active_local14_retained_as_regression_baseline",
+  "current_model_version": "crop-round2-dinov2-padded-retain-ft-internal-preview-20261128071519",
+  "current_labels": [
+    {
+      "id": "wheat",
+      "name": "小麦",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": true
+    },
+    {
+      "id": "maize",
+      "name": "玉米",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": true
+    },
+    {
+      "id": "peanut",
+      "name": "花生",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": true
+    },
+    {
+      "id": "rice",
+      "name": "水稻",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "soybean",
+      "name": "大豆",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "sweet_potato",
+      "name": "红薯",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "rapeseed",
+      "name": "甘蓝型油菜",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "sesame",
+      "name": "芝麻",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "tomato",
+      "name": "番茄",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": true
+    },
+    {
+      "id": "cucumber",
+      "name": "黄瓜",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": true
+    },
+    {
+      "id": "watermelon",
+      "name": "西瓜",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "pepper",
+      "name": "辣椒",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "grape",
+      "name": "葡萄",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "peach",
+      "name": "桃",
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false
+    },
+    {
+      "id": "carrot",
+      "name": "胡萝卜",
+      "scientific_name": "Daucus carota subsp. sativus",
+      "priority": 1,
+      "organ_constraints": "排除野胡萝卜；红萝卜称呼可能另指红皮萝卜，不作无条件别名",
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 26,
+        "inat_captive_collected": 64,
+        "inat_visually_kept": 37,
+        "42class_originals_downloaded": 26
+      },
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false,
+      "status": "cloud_admin_internal_preview_root_species_recognition",
+      "recognition_scope": "clear visible harvested root; species recognition only; no disease or root-skin inference from leaves"
+    },
+    {
+      "id": "radish",
+      "name": "萝卜（含白萝卜）",
+      "scientific_name": "Raphanus sativus / Raphanus raphanistrum subsp. sativus",
+      "priority": 1,
+      "organ_constraints": "先按栽培萝卜类别；白皮/青皮/红皮品种不能仅凭叶片区分",
+      "verified_source_counts": {
+        "leaf_pilot_downloaded": 183,
+        "banglaveg_v4_published": 310,
+        "42class_actual_dataset_inventory": 88,
+        "42class_radish_leaves_inventory": 24,
+        "inat_captive_collected": 197,
+        "inat_visually_kept": 52,
+        "banglaveg_originals_downloaded": 310,
+        "42class_originals_downloaded": 86
+      },
+      "supported_by_current_crop_model": true,
+      "disease_model_available": false,
+      "status": "cloud_admin_internal_preview_root_species_recognition",
+      "recognition_scope": "clear visible harvested root; species recognition only; no disease or root-skin inference from leaves"
+    }
+  ],
+  "pending_targets": [
+    {
+      "id": "chinese_cabbage",
+      "name": "大白菜",
+      "scientific_name": "Brassica rapa subsp. pekinensis",
+      "priority": 1,
+      "organ_constraints": "来源cabbage需逐图区分结球甘蓝/大白菜，不能直接整类改名",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "eggplant",
+      "name": "茄子",
+      "scientific_name": "Solanum melongena",
+      "priority": 1,
+      "verified_source_counts": {
+        "banglaveg_v4_published": 373,
+        "42class_actual_dataset_inventory": 94
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "licensed_originals_staged_not_trained"
+    },
+    {
+      "id": "potato",
+      "name": "马铃薯（土豆）",
+      "scientific_name": "Solanum tuberosum",
+      "priority": 1,
+      "verified_source_counts": {
+        "banglaveg_v4_published": 365,
+        "42class_actual_dataset_inventory": 77
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "licensed_originals_staged_not_trained"
+    },
+    {
+      "id": "garlic",
+      "name": "大蒜",
+      "scientific_name": "Allium sativum",
+      "priority": 1,
+      "verified_source_counts": {
+        "banglaveg_v4_published": 349,
+        "42class_actual_dataset_inventory": 61
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "licensed_originals_staged_not_trained"
+    },
+    {
+      "id": "onion",
+      "name": "洋葱",
+      "scientific_name": "Allium cepa",
+      "priority": 1,
+      "verified_source_counts": {
+        "banglaveg_v4_published": 357,
+        "42class_actual_dataset_inventory": 116
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "licensed_originals_staged_not_trained"
+    },
+    {
+      "id": "scallion",
+      "name": "大葱",
+      "scientific_name": "Allium fistulosum",
+      "priority": 1,
+      "organ_constraints": "不把Chives Onion直接当大葱标签，先核对品种与学名",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "yardlong_bean",
+      "name": "豇豆（长豆角）",
+      "scientific_name": "Vigna unguiculata subsp. sesquipedalis",
+      "priority": 1,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 15
+      },
+      "organ_constraints": "Flat Bean、Bean、豇豆与四季豆分别核对，不统一合并成同物种",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "common_bean",
+      "name": "菜豆（四季豆）",
+      "scientific_name": "Phaseolus vulgaris",
+      "priority": 2,
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "chives",
+      "name": "韭菜",
+      "scientific_name": "Allium tuberosum",
+      "priority": 2,
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "spinach",
+      "name": "菠菜",
+      "scientific_name": "Spinacia oleracea",
+      "priority": 2,
+      "verified_source_counts": {
+        "leaf_pilot_downloaded": 109
+      },
+      "organ_constraints": "Green Spinach来源需区分空心菜等俗名，不按英文直接合并",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "cabbage",
+      "name": "结球甘蓝",
+      "scientific_name": "Brassica oleracea var. capitata",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 47
+      },
+      "organ_constraints": "cabbage叶片小包44张须逐图核对，不预先认定为甘蓝",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "cauliflower",
+      "name": "花椰菜（菜花）",
+      "scientific_name": "Brassica oleracea var. botrytis",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 95
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "broccoli",
+      "name": "西兰花",
+      "scientific_name": "Brassica oleracea var. italica",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 5
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "pumpkin",
+      "name": "南瓜",
+      "scientific_name": "Cucurbita spp.",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 34
+      },
+      "organ_constraints": "多个南瓜种是否统一为产品类需预先定义",
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "zucchini",
+      "name": "西葫芦",
+      "scientific_name": "Cucurbita pepo",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 18
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "celery",
+      "name": "芹菜",
+      "scientific_name": "Apium graveolens",
+      "priority": 2,
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "coriander",
+      "name": "香菜",
+      "scientific_name": "Coriandrum sativum",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 63
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    },
+    {
+      "id": "ginger",
+      "name": "生姜",
+      "scientific_name": "Zingiber officinale",
+      "priority": 2,
+      "verified_source_counts": {
+        "42class_actual_dataset_inventory": 24
+      },
+      "supported_by_current_crop_model": false,
+      "disease_model_available": false,
+      "status": "candidate_not_trained"
+    }
+  ],
+  "source_inventory": {
+    "42class_raw_files": 1877,
+    "42class_raw_bytes": 7761371049,
+    "42class_raw_counts": {
+      "Arum lobe": 13,
+      "Ash Gourd": 10,
+      "Beetroot": 15,
+      "Bitter Melon": 49,
+      "Bottle Gourd": 40,
+      "Broccoli": 5,
+      "Cabbage": 47,
+      "Capsicum": 7,
+      "Carrots": 26,
+      "Cauliflower": 95,
+      "Chili": 51,
+      "Chives Onion": 63,
+      "Coconut": 12,
+      "Coriander": 63,
+      "Cucumber": 28,
+      "Eggplant": 94,
+      "Elephant foot yam": 61,
+      "Flat Bean": 160,
+      "Garlic": 61,
+      "Ginger": 24,
+      "Gooseberry": 28,
+      "Green Papaya": 25,
+      "Green Spinach": 35,
+      "Jicama": 17,
+      "Kohlrabi": 79,
+      "Lime": 80,
+      "Malabar Spinach Seed": 51,
+      "Okra": 56,
+      "Onion": 116,
+      "Plantain": 29,
+      "Pointed Gourd": 39,
+      "Potato": 77,
+      "Pumpkin": 34,
+      "Radish": 88,
+      "Radish Leaves": 24,
+      "Red Amaranth": 43,
+      "Shaluk": 13,
+      "Snake Gourd": 5,
+      "Taro": 5,
+      "Tomato": 76,
+      "Yardlong bean": 15,
+      "Zucchini": 18
+    },
+    "42class_raw_bytes_by_label": {
+      "Arum lobe": 55858892,
+      "Ash Gourd": 44172563,
+      "Beetroot": 71612604,
+      "Bitter Melon": 203307054,
+      "Bottle Gourd": 164311300,
+      "Broccoli": 22206937,
+      "Cabbage": 183837400,
+      "Capsicum": 27159672,
+      "Carrots": 92765293,
+      "Cauliflower": 350477122,
+      "Chili": 223600628,
+      "Chives Onion": 272481012,
+      "Coconut": 56763509,
+      "Coriander": 295969456,
+      "Cucumber": 121898626,
+      "Eggplant": 365362103,
+      "Elephant foot yam": 287186558,
+      "Flat Bean": 758121781,
+      "Garlic": 199330842,
+      "Ginger": 100662608,
+      "Gooseberry": 101814304,
+      "Green Papaya": 101897960,
+      "Green Spinach": 164081431,
+      "Jicama": 65234015,
+      "Kohlrabi": 278464891,
+      "Lime": 297519763,
+      "Malabar Spinach Seed": 200218052,
+      "Okra": 259911150,
+      "Onion": 488630088,
+      "Plantain": 115312872,
+      "Pointed Gourd": 177240468,
+      "Potato": 298138964,
+      "Pumpkin": 150395940,
+      "Radish": 303884408,
+      "Radish Leaves": 114816261,
+      "Red Amaranth": 220327925,
+      "Shaluk": 63014187,
+      "Snake Gourd": 24509165,
+      "Taro": 21555832,
+      "Tomato": 275128471,
+      "Yardlong bean": 62883787,
+      "Zucchini": 79305155
+    }
+  },
+  "downloaded_pilot": {
+    "source": "https://data.mendeley.com/datasets/9c7crxrvmf/1",
+    "license": "CC BY 4.0",
+    "archive_bytes": 8967030,
+    "sha256": "d28f0873250edd565b714fb96bb6f6eafc67ba4c2449d9c5957970505f75d107",
+    "files": 606,
+    "class_counts": {
+      "cabbage": 44,
+      "lettuce": 76,
+      "mustard greens": 110,
+      "radish leaves": 183,
+      "red amaranth": 84,
+      "spinach": 109
+    },
+    "dimensions": {
+      "640x480": 606
+    },
+    "bad": [],
+    "exact_duplicate_groups": [],
+    "review_status": "Round1 external diagnostic25/183, then round2 development_seen training; no longer independent final evidence"
+  },
+  "development_candidate": {
+    "path": "artifacts/experiments/crop-expansion/dinov2-linear-16/bundle",
+    "labels": 16,
+    "active_model_replaced": false,
+    "field_verified": false,
+    "old14_test_accuracy": 0.9216944801026957,
+    "existing14_test_accuracy": 0.9422336328626444,
+    "quality_gate_lowered": false,
+    "new2_internal_correct": 14,
+    "new2_internal_total": 15,
+    "market_root_external": {
+      "carrot_42class": [
+        24,
+        26
+      ],
+      "radish_42class": [
+        84,
+        86
+      ],
+      "radish_banglaveg": [
+        253,
+        310
+      ]
+    },
+    "radish_leaf_external": [
+      25,
+      183
+    ],
+    "weights_sha256": "b2211dc5e2d4f1196180c9f015f6707a94cd01e5fea6093b1a77744fb2cd560d",
+    "bundle_bytes": 343040493,
+    "status": "trained_reviewable_not_accepted",
+    "cloud_test": {
+      "status": "completed_and_temporary_service_stopped",
+      "report": "artifacts/experiments/crop-expansion/dinov2-linear-16/cloud-cpu-http.json",
+      "remote_experiment_directory": "/opt/agrivision/artifacts/experiments/crop-expansion/dinov2-linear-16",
+      "load_seconds": 5.418634556001052,
+      "cpu_latency_ms": {
+        "p50": 1818.5954245273024,
+        "p95": 1886.4061467698775
+      },
+      "http_p50_ms": 2002.1821499831276,
+      "http_p95_ms": 3100.9152099955822,
+      "rss_MiB": 864.71,
+      "peak_MiB": 996.17,
+      "active_14class_unchanged": true,
+      "production_activated": false
+    },
+    "historical_role": "round1 candidate, never activated; historical measurements preserved after round2 cloud release"
+  },
+  "downloaded_additions": {
+    "banglaveg_v4": {
+      "archive_bytes": 2075394149,
+      "archive_sha256": "2bca0d3e00dc4b4b2cdcc8702d3d44ba7a607c84d8b56a0572d2064ae4578bda",
+      "selected_originals": {
+        "Radish": 310,
+        "Potato": 365,
+        "Onion": 357,
+        "Garlic": 349,
+        "Bean": 454,
+        "Brinjal": 373
+      },
+      "decoded": 2208,
+      "exact_duplicates": 0,
+      "invalid": 0
+    },
+    "42class_v2": {
+      "carrot": 26,
+      "radish": 86,
+      "failed": 2
+    },
+    "inat_captive": {
+      "carrot": 64,
+      "radish": 197
+    },
+    "data_entry": "data/README.md",
+    "model_map": "data/MODEL-MAP.md",
+    "inventory": "data/INVENTORY.json"
+  },
+  "round2_data": {
+    "status": "frozen_inputs_evaluated_and_reviewed_root_scope_cloud_admin_preview_released",
+    "entry": "data/crop-identification/expansion/round2/README.md",
+    "teacher_fold_old14": {
+      "train": 2753,
+      "val": 734,
+      "dev_test": 900,
+      "final_regression_separate": 779
+    },
+    "new_development": {
+      "carrot": {
+        "train": 51,
+        "val": 6,
+        "dev_test": 6
+      },
+      "radish": {
+        "train": 612,
+        "val": 9,
+        "dev_test": 9
+      }
+    },
+    "new_general_challenge": {
+      "photos": 801,
+      "pixelcrop_carrot": 409,
+      "pixelcrop_radish": 336,
+      "field_radish": 46,
+      "root_smoke": 10,
+      "manifest_sha256": "3dbbac6aac457d68c1365a1dfd125da662bcf62c2373bbfd52b0d77038c240d8",
+      "source_author_groups": 13
+    },
+    "true_root_v2": {
+      "carrot": 54,
+      "white_pale_radish": 28,
+      "author_groups": 61,
+      "media_variant": "official_resized_1024",
+      "original_bytes_verified": false,
+      "manifest_sha256": "c5113a77dd4c3388171af2e48295fa6d6baa534516181fa5d6841869f4c95929",
+      "sources_sha256": "1714833407ed470b7afb5171c4187dccf3c0d04de7645147574a4382f3c8c27e",
+      "author_groups_are_independent_plants": false,
+      "inputs_frozen_before_predictions": true
+    },
+    "unsupported_stress": {
+      "potato": 100,
+      "onion": 100,
+      "garlic": 100,
+      "eggplant": 100,
+      "groups": 4,
+      "for_selection_or_calibration": false,
+      "manifest_sha256": "b9585ff07cad42e8e1621829c96a93a1c567149fa44b94253bd56223c6c62e2a"
+    },
+    "source_code_provenance": "data/crop-identification/expansion/round2/data-code-provenance.json",
+    "active_model_replaced_by_data_work": false,
+    "cloud_release_is_separate_reviewed_action": true
+  },
+  "current_model_location": "deployed cloud API; local artifacts/models/crop-identification is the old14 regression baseline",
+  "local_regression_baseline": {
+    "metadata": "artifacts/models/crop-identification/metadata.json",
+    "version": "20261127-003606-internal-preview-20261127052504",
+    "classes": 14,
+    "correct_779": 734,
+    "accuracy_779": 0.9422336328626444,
+    "role": "local regression and rollback reference; not current cloud model",
+    "data_index_scope": "data/MODEL-MAP.md and data/INVENTORY.json describe the local filesystem bundles, not live cloud routing"
+  },
+  "current_deployment": {
+    "source_commit": "563259015a87bfa391b16e399ca3290bb7aabd04",
+    "release_stage": "admin_internal_preview",
+    "field_verified": false,
+    "validated": false,
+    "development_ready": true,
+    "species_classes": 16,
+    "root_disease_models_added": false,
+    "disease_model_crops": [
+      "wheat",
+      "maize",
+      "peanut",
+      "tomato",
+      "cucumber"
+    ],
+    "reviewed_source": "artifacts/experiments/crop-expansion/round2/preview-audit/evaluation.json",
+    "combined_old14_and_true_root": {
+      "images": 861,
+      "groups": 437,
+      "correct": 818,
+      "accuracy": 0.9500580720092915,
+      "macro_f1_all16": 0.9519132623580762,
+      "cohorts": [
+        "original14_final779",
+        "true_root_v2_82"
+      ]
+    },
+    "old14_regression": {
+      "correct": 738,
+      "total": 779,
+      "baseline_correct": 734,
+      "accuracy": 0.9473684210526315,
+      "per_class_regressions": {
+        "soybean": {
+          "baseline_correct": 59,
+          "current_correct": 58,
+          "total": 65
+        },
+        "grape": {
+          "baseline_correct": 64,
+          "current_correct": 63,
+          "total": 64
+        }
+      }
+    },
+    "true_root_v2": {
+      "correct": 80,
+      "total": 82,
+      "carrot": [
+        54,
+        54
+      ],
+      "white_or_pale_radish": [
+        26,
+        28
+      ],
+      "author_groups": 61,
+      "download_variant": "official_resized_1024",
+      "accepted_by_fixed_gate": 55,
+      "accepted_correct": 55
+    },
+    "plant_diagnostic_outside_acceptance": {
+      "correct": 482,
+      "total": 791,
+      "groups": 3,
+      "field_radish_correct": 26,
+      "field_radish_total": 46,
+      "scope": "GT-localized plant ROI or original field photo; not complete-phone-photo or Henan field guarantee"
+    },
+    "unsupported_stress_outside_acceptance": {
+      "false_accepts": 1,
+      "images": 400,
+      "groups": 4,
+      "selected_or_calibrated_on_stress": false
+    },
+    "fixed_rejection_settings": {
+      "temperature": 0.9,
+      "threshold": 0.95,
+      "margin": 0.25
+    },
+    "production_browser_verification": {
+      "receipt": "output/playwright/production-root16-verification.json",
+      "passed": true,
+      "root_uploads_http200": 2,
+      "uploaded_samples_role": "training-seen integration smoke; not accuracy estimate",
+      "root_guidance": true,
+      "frame_corners": 4,
+      "camera_source": "fake camera for browser interaction verification"
+    },
+    "limitations": [
+      "New carrot/radish scope is clear visible root species recognition only; no disease models added.",
+      "Plant/leaf generalization remains weak; root accuracy does not validate arbitrary plant parts, cultivars or Henan field photos.",
+      "Old14 aggregate improves by4 correct, but soybean and grape each regress by1.",
+      "Official1024 photographic derivatives with recorded actual SHA; original-size bytes not verified."
+    ]
+  }
+}

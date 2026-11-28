@@ -1,0 +1,45 @@
+--- A/B/run_finetune.py
++++ C/run_padded_finetune.py
+@@ -30,17 +30,15 @@
+ BASE = Path('artifacts/experiments/crop-expansion/round2')
+ ACTIVE = Path('artifacts/models/crop-identification')
+ RECIPES = {
+-    'dinov2-retain-ft': {
++    'dinov2-padded-retain-ft': {
+         'architecture': 'dinov2_vitb14_reg4', 'input_size': 224, 'batch_size': 8,
+         'initial_bundle': str(ACTIVE), 'epochs': 12, 'backbone_lr': 3e-6,
+     },
+-    'convnext-retain-ft': {
+-        'architecture': 'convnext_tiny', 'input_size': 320, 'batch_size': 12,
+-        'initial_bundle': 'artifacts/experiments/crop-identification-finetune/convnext_tiny/fold-1/bundle',
+-        'epochs': 16, 'backbone_lr': 1e-5,
+-    },
+ }
++
+ COMMON = {
++    'distillation_normalization': 'full16 logits, old14 teacher probabilities padded with 2 zero columns; old-class training samples only',
++    'design_origin': 'validation-informed retention ablation; A old-class val errors included 11 new-column predictions at selected epoch3; final779 not viewed',
+     'seed': 42, 'head_warmup_epochs': 1, 'head_warmup_lr': 3e-4,
+     'head_multiplier_after_warmup': 10, 'patience': 4,
+     'optimizer': 'AdamW', 'weight_decay': .01, 'label_smoothing': .03,
+@@ -229,7 +227,7 @@
+         'normalization': 'imagenet', 'resize': 'letterbox', 'augmentation': 'light',
+         'version': 'crop-round2-' + args.candidate, 'threshold': .98, 'margin': .25,
+         'temperature': 1., 'validated': False, 'development_only': True, 'field_verified': False,
+-        'release_stage': 'development', 'method': 'continual_full_backbone_finetune_with_old_class_distillation',
++        'release_stage': 'development', 'method': 'validation_informed_full_backbone_finetune_with_padded16_distillation',
+         'manifest_sha256': identity['manifest_sha256'], 'training_config': identity,
+         'train_counts': dict(Counter(r['label'] for r in train_rows)),
+         'limitations': 'Development sources include previously evaluated root/leaf images. Their fit is not unseen-source accuracy. Frozen 779 is reporting-only, not a fresh new final. No domestic field validation.',
+@@ -269,8 +267,9 @@
+                             teacher_images = F.interpolate(teacher_images, (teacher_meta['input_size'], teacher_meta['input_size']), mode='bilinear', align_corners=False)
+                         reference = teacher(teacher_images)
+                     temperature = COMMON['distillation_temperature']
+-                    kd = F.kl_div(F.log_softmax(logits[old, :14].float() / temperature, dim=1),
+-                                  F.softmax(reference.float() / temperature, dim=1), reduction='batchmean') * temperature ** 2
++                    target_probabilities = F.pad(F.softmax(reference.float() / temperature, dim=1), (0, len(labels) - 14))
++                    kd = F.kl_div(F.log_softmax(logits[old].float() / temperature, dim=1),
++                                  target_probabilities, reduction='batchmean') * temperature ** 2
+                 loss = ce + COMMON['distillation_weight'] * kd
+             if not torch.isfinite(loss):
+                 raise RuntimeError('Non-finite loss; abort without changing recipe')

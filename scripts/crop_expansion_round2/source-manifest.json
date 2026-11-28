@@ -1,0 +1,180 @@
+{
+  "role": "Verbatim successful-run source/config snapshots; no algorithm refactor or new training",
+  "files": [
+    {
+      "runtime_name": "run_finetune.py",
+      "snapshot": "snapshot/run_finetune.py",
+      "sha256": "adc7ae95fc3043d79b0343debb426ba94cbef457ec79114818ab548ee4566cbf",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\run_finetune.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "run_padded_finetune.py",
+      "snapshot": "snapshot/run_padded_finetune.py",
+      "sha256": "e5e5f2f68ab4cde74b801f69b28b376f5bb3e5bd35aa683e0299e377757e1b21",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\run_padded_finetune.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "train_queue.py",
+      "snapshot": "snapshot/train_queue.py",
+      "sha256": "9a3d878b1c90fe7211eb0be9bbfee048eabe63c0117452e841544310ff09c066",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\train_queue.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "train_padded_after_ab.py",
+      "snapshot": "snapshot/train_padded_after_ab.py",
+      "sha256": "0d23130cb3f7574f292a9da810550ca475ca044295319521ec3fd49dd0be0c19",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\train_padded_after_ab.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "prepare_final.py",
+      "snapshot": "snapshot/prepare_final.py",
+      "sha256": "517622d44f473c4f874a4544067a72da29e0eaacfc1ff30dfa431a8ef65ad953",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\prepare_final.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "final_identity.py",
+      "snapshot": "snapshot/final_identity.py",
+      "sha256": "ee029a447a53cb990e92aeca28bab0f90801278977625460a21780155f272213",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\final_identity.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "report_three.py",
+      "snapshot": "snapshot/report_three.py",
+      "sha256": "58ba3a08fe567d23b037561770150ee8236f234835500ab7a58b4db94b9d8143",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\report_three.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "root_v2_report.py",
+      "snapshot": "snapshot/root_v2_report.py",
+      "sha256": "1614a3cc07545a38d8ff0e9a5f8bb05483da148b35d1eeb3edcb8b6401d6e1f9",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\root_v2_report.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "stress_report.py",
+      "snapshot": "snapshot/stress_report.py",
+      "sha256": "8ce05c59fe151bef9cbe354c154f772942ebed8115afd245a0a52cc9f340dcd5",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\stress_report.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "source_baseline.py",
+      "snapshot": "snapshot/source_baseline.py",
+      "sha256": "3d5ae60630f601d44cd20573e2564d66d6878bfa865c65412d5a603c79547004",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\source_baseline.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "selective_report.py",
+      "snapshot": "snapshot/selective_report.py",
+      "sha256": "29d14fe9189d953881375b7ad8eeb051ace3234cba9d89597e552de8883b55a6",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\selective_report.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "summarize_results.py",
+      "snapshot": "snapshot/summarize_results.py",
+      "sha256": "bc0cbfab5ca23c57b05b6830e2af7c8327969b1ef860a8cee314edf37dfd93a9",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\summarize_results.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "benchmark_cpu.py",
+      "snapshot": "snapshot/benchmark_cpu.py",
+      "sha256": "f0e14ea50eb0f5b0d9b50be3bc86ac9f17f3be687b65e005261441ff2e55a325",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\benchmark_cpu.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "final_queue.py",
+      "snapshot": "snapshot/final_queue.py",
+      "sha256": "a93a157afd93e4ada6d4712913609fd7753cfb4f4e037dcc82901f9a6c982798",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\final_queue.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "compose_preview_audit.py",
+      "snapshot": "snapshot/compose_preview_audit.py",
+      "sha256": "2a4586892a88f358f7ac86891c1392ce674c6fb2eb460c97eb1542fbe06c94ef",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\compose_preview_audit.py",
+      "stage_default": false
+    },
+    {
+      "runtime_name": "gpu_budget.py",
+      "snapshot": "snapshot/gpu_budget.py",
+      "sha256": "4ac6878ea3787aeff763bdc936d71ee326dc766669c30f3794d2876fd5753bcf",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\gpu_budget.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "test_round2.py",
+      "snapshot": "snapshot/check_round2.py",
+      "sha256": "ed8f97824da03c2696b8629d297879fb9ca7509003bb5413aeabbaa97873427c",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\test_round2.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "test_padded_retention.py",
+      "snapshot": "snapshot/check_padded_retention.py",
+      "sha256": "cf70b37070c10968a672db5a9796a5077800b79a6e39b153f6965c72db431cc3",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\test_padded_retention.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "test_final_identity.py",
+      "snapshot": "snapshot/check_final_identity.py",
+      "sha256": "7ea09b9e0e5b8db82a01e12d8581f4b3a93b46d12ae9835b6fcf589cb118c3c5",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\test_final_identity.py",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "calibration-policy.json",
+      "snapshot": "snapshot/calibration-policy.json",
+      "sha256": "20a72959771b9c2223ee66ddd7fccb2907ee67fa48fccdfd9aaef4dd4be4e4bd",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\calibration-policy.json",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "final-cohorts-lock.json",
+      "snapshot": "snapshot/final-cohorts-lock.json",
+      "sha256": "e5f2af315fa94cb759b1d7603530c8e27a298a9f39c87a663b9279313fa49619",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\final-cohorts-lock.json",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "root-v2-cohort-lock.json",
+      "snapshot": "snapshot/root-v2-cohort-lock.json",
+      "sha256": "7866cfd5d7d839fa8589101045966902424cfbee69f4d5d6c2f792be2b7e159b",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\root-v2-cohort-lock.json",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "shared-code-identity.json",
+      "snapshot": "snapshot/shared-code-identity.json",
+      "sha256": "ef7512c05d27a607e442febb35b6a10de1fecdf526f6d403fd5d058eb694d16c",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\shared-code-identity.json",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "active-integrity-before-report.json",
+      "snapshot": "snapshot/active-integrity-before-report.json",
+      "sha256": "3603527d4e981b3391aab2ec75c1bca5f689b64c766913d10c6d0a4e346e697a",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\active-integrity-before-report.json",
+      "stage_default": true
+    },
+    {
+      "runtime_name": "frozen16-baseline-identity.json",
+      "snapshot": "snapshot/frozen16-baseline-identity.json",
+      "sha256": "82f08ba7221c32b66494f7f9f2bc6dff5975cc6bf4d8a27a5139da1dbe35918b",
+      "original_path": "artifacts\\experiments\\crop-expansion\\round2\\frozen16-baseline-identity.json",
+      "stage_default": true
+    }
+  ]
+}

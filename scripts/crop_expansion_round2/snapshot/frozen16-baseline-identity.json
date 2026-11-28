@@ -1,0 +1,6 @@
+{
+  "bundle": "artifacts\\experiments\\crop-expansion\\dinov2-linear-16\\bundle",
+  "weights_sha256": "b2211dc5e2d4f1196180c9f015f6707a94cd01e5fea6093b1a77744fb2cd560d",
+  "metadata_sha256": "490704e30d38d9971bed18225ad4d00f158d13be0e2bd92322972ad2cd5e5463",
+  "role": "read-only frozen16 source-only baseline, not a fourth selectable candidate; no recalibration or779 replay"
+}

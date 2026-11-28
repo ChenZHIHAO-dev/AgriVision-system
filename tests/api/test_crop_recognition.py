@@ -120,6 +120,11 @@ def test_wrong_task_and_unreleased_bundles_stay_unavailable(client, overrides):
     assert upload(client).json()["status"] == "model_unavailable"
 
 
+@pytest.mark.parametrize(("recognized_crop", "recognized_name"), [
+    ("rice", "水稻"),
+    ("carrot", "胡萝卜"),
+    ("radish", "萝卜（含白萝卜）"),
+])
 @pytest.mark.parametrize(("scores", "status", "crop_id"), [
     ([("rice", .95), ("wheat", .03), ("unknown", .02)], "recognized", "rice"),
     ([("rice", .60), ("wheat", .39), ("unknown", .01)], "uncertain", None),
@@ -128,13 +133,20 @@ def test_wrong_task_and_unreleased_bundles_stay_unavailable(client, overrides):
     (None, "service_error", None),
 ])
 def test_independent_crop_model_supports_more_taxa_than_disease_models(
-    client, monkeypatch, scores, status, crop_id
+    client, monkeypatch, scores, status, crop_id, recognized_crop, recognized_name
 ):
     pytest.importorskip("torch")
     pytest.importorskip("torchvision")
     from ml.agrivision_ml import inference
 
-    metadata = write_crop_bundle(client)
+    metadata = write_crop_bundle(
+        client, labels=[recognized_crop, "wheat", "unknown"],
+        label_names={recognized_crop: recognized_name, "wheat": "小麦", "unknown": "其他"},
+    )
+    # Keep the same acceptance/rejection cases for each taxon outside the disease catalog.
+    scores = ([(recognized_crop if label == "rice" else label, score) for label, score in scores]
+              if scores is not None else None)
+    crop_id = recognized_crop if crop_id == "rice" else crop_id
 
     class FakePredictor:
         def __init__(self, bundle, _device):
@@ -160,6 +172,8 @@ def test_independent_crop_model_supports_more_taxa_than_disease_models(
         {"id": label, "name": metadata["label_names"][label], "score": score}
         for label, score in (scores or [])
     ]
+    with client.app.state.store.persistent.connection() as db:
+        assert db.execute("SELECT count(*) FROM cases").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize(("enabled", "development_only", "ready"), [

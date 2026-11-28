@@ -1,0 +1,7 @@
+{
+  "ml/agrivision_ml/model.py": "8c44661fdea00298f1a16b29ba91350dd5f10d0d406bea0c22afd923f7a7f9cd",
+  "ml/agrivision_ml/train.py": "c962ec6833fecb749fafcae570f23143fe07386717ab2b9eccae189b1d21e62c",
+  "ml/agrivision_ml/augmentation.py": "e53fb8851107e71c393f75209f85db18f317f3089a178de7b526fa436a4ebb33",
+  "ml/agrivision_ml/preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2",
+  "requirements-ml.txt": "f05dcf722077ed1907c39bd5212c5b472362f3750675f8285a37d0304825bf84"
+}

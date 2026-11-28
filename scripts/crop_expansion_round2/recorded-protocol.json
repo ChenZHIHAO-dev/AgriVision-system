@@ -1,0 +1,401 @@
+{
+  "experiment": "crop-expansion-round2-20261128",
+  "status": "historical completed experiment; private administrator-preview export, no field validation",
+  "git_context_at_archive": "563259015a87bfa391b16e399ca3290bb7aabd04",
+  "git_note": "The actual uncommitted training/source/data hashes below are authoritative; archive HEAD is not claimed as the training commit.",
+  "recipes": {
+    "dinov2-retain-ft": {
+      "candidate": "dinov2-retain-ft",
+      "architecture": "dinov2_vitb14_reg4",
+      "input_size": 224,
+      "batch_size": 8,
+      "initial_bundle": "artifacts\\models\\crop-identification",
+      "epochs": 12,
+      "backbone_lr": 3e-06,
+      "seed": 42,
+      "head_warmup_epochs": 1,
+      "head_warmup_lr": 0.0003,
+      "head_multiplier_after_warmup": 10,
+      "patience": 4,
+      "optimizer": "AdamW",
+      "weight_decay": 0.01,
+      "label_smoothing": 0.03,
+      "precision": "bf16",
+      "resize": "letterbox",
+      "augmentation": "light",
+      "distillation_temperature": 2.0,
+      "distillation_weight": 0.5,
+      "teacher_bundle": "artifacts\\models\\crop-identification",
+      "teacher_resize_for_convnext": "bilinear normalized 320 tensor -> 224; align_corners=False",
+      "sampler": "equal class -> equal source -> equal observation group -> equal image",
+      "samples_per_epoch": "number of train images; replacement=True; no inverse-frequency loss",
+      "selection": "development val 16-class Macro-F1 only; best eligible epoch must unfreeze full backbone",
+      "final_holdout_policy": "original 779 only once per fixed candidate after all training; reporting only, never selection",
+      "release": "development_only; no active weights or registry replacement",
+      "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+      "labels_sha256": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+      "sources_sha256": "10b0993537189e85ea22057135a217dc1822a33086692274267a516219dc48cd",
+      "frozen_sha256": "fb93a45a6ee4dce4982e360f0c4f96f3cd4e786ac81743bd1135643db46be9fd",
+      "initial_weights_sha256": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+      "teacher_weights_sha256": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+      "runner_sha256": "adc7ae95fc3043d79b0343debb426ba94cbef457ec79114818ab548ee4566cbf",
+      "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+      "torch": "2.7.1+cu126"
+    },
+    "convnext-retain-ft": {
+      "candidate": "convnext-retain-ft",
+      "architecture": "convnext_tiny",
+      "input_size": 320,
+      "batch_size": 12,
+      "initial_bundle": "artifacts/experiments/crop-identification-finetune/convnext_tiny/fold-1/bundle",
+      "epochs": 16,
+      "backbone_lr": 1e-05,
+      "seed": 42,
+      "head_warmup_epochs": 1,
+      "head_warmup_lr": 0.0003,
+      "head_multiplier_after_warmup": 10,
+      "patience": 4,
+      "optimizer": "AdamW",
+      "weight_decay": 0.01,
+      "label_smoothing": 0.03,
+      "precision": "bf16",
+      "resize": "letterbox",
+      "augmentation": "light",
+      "distillation_temperature": 2.0,
+      "distillation_weight": 0.5,
+      "teacher_bundle": "artifacts\\models\\crop-identification",
+      "teacher_resize_for_convnext": "bilinear normalized 320 tensor -> 224; align_corners=False",
+      "sampler": "equal class -> equal source -> equal observation group -> equal image",
+      "samples_per_epoch": "number of train images; replacement=True; no inverse-frequency loss",
+      "selection": "development val 16-class Macro-F1 only; best eligible epoch must unfreeze full backbone",
+      "final_holdout_policy": "original 779 only once per fixed candidate after all training; reporting only, never selection",
+      "release": "development_only; no active weights or registry replacement",
+      "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+      "labels_sha256": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+      "sources_sha256": "10b0993537189e85ea22057135a217dc1822a33086692274267a516219dc48cd",
+      "frozen_sha256": "fb93a45a6ee4dce4982e360f0c4f96f3cd4e786ac81743bd1135643db46be9fd",
+      "initial_weights_sha256": "b9c918fc69dcbdf25019db7c658949430901c6362c940f705b1bf921790d77b3",
+      "teacher_weights_sha256": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+      "runner_sha256": "adc7ae95fc3043d79b0343debb426ba94cbef457ec79114818ab548ee4566cbf",
+      "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+      "torch": "2.7.1+cu126"
+    },
+    "dinov2-padded-retain-ft": {
+      "candidate": "dinov2-padded-retain-ft",
+      "architecture": "dinov2_vitb14_reg4",
+      "input_size": 224,
+      "batch_size": 8,
+      "initial_bundle": "artifacts\\models\\crop-identification",
+      "epochs": 12,
+      "backbone_lr": 3e-06,
+      "distillation_normalization": "full16 logits, old14 teacher probabilities padded with 2 zero columns; old-class training samples only",
+      "design_origin": "validation-informed retention ablation; A old-class val errors included 11 new-column predictions at selected epoch3; final779 not viewed",
+      "seed": 42,
+      "head_warmup_epochs": 1,
+      "head_warmup_lr": 0.0003,
+      "head_multiplier_after_warmup": 10,
+      "patience": 4,
+      "optimizer": "AdamW",
+      "weight_decay": 0.01,
+      "label_smoothing": 0.03,
+      "precision": "bf16",
+      "resize": "letterbox",
+      "augmentation": "light",
+      "distillation_temperature": 2.0,
+      "distillation_weight": 0.5,
+      "teacher_bundle": "artifacts\\models\\crop-identification",
+      "teacher_resize_for_convnext": "bilinear normalized 320 tensor -> 224; align_corners=False",
+      "sampler": "equal class -> equal source -> equal observation group -> equal image",
+      "samples_per_epoch": "number of train images; replacement=True; no inverse-frequency loss",
+      "selection": "development val 16-class Macro-F1 only; best eligible epoch must unfreeze full backbone",
+      "final_holdout_policy": "original 779 only once per fixed candidate after all training; reporting only, never selection",
+      "release": "development_only; no active weights or registry replacement",
+      "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+      "labels_sha256": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+      "sources_sha256": "10b0993537189e85ea22057135a217dc1822a33086692274267a516219dc48cd",
+      "frozen_sha256": "fb93a45a6ee4dce4982e360f0c4f96f3cd4e786ac81743bd1135643db46be9fd",
+      "initial_weights_sha256": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+      "teacher_weights_sha256": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+      "runner_sha256": "e5e5f2f68ab4cde74b801f69b28b376f5bb3e5bd35aa683e0299e377757e1b21",
+      "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+      "torch": "2.7.1+cu126"
+    }
+  },
+  "training_shared_code": {
+    "ml/agrivision_ml/model.py": "8c44661fdea00298f1a16b29ba91350dd5f10d0d406bea0c22afd923f7a7f9cd",
+    "ml/agrivision_ml/train.py": "c962ec6833fecb749fafcae570f23143fe07386717ab2b9eccae189b1d21e62c",
+    "ml/agrivision_ml/augmentation.py": "e53fb8851107e71c393f75209f85db18f317f3089a178de7b526fa436a4ebb33",
+    "ml/agrivision_ml/preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2",
+    "requirements-ml.txt": "f05dcf722077ed1907c39bd5212c5b472362f3750675f8285a37d0304825bf84"
+  },
+  "calibration_policy": {
+    "scope": "749 development-validation images only, after all three weights and val selection are fixed; no779/challenge tuning",
+    "calibration_code": "ml/agrivision_ml/calibrate.py",
+    "calibration_code_sha256": "a1dd0eadf3877c3fbd719254f6f63c195a19405e8c3a139bb01c0ce69553d6df",
+    "temperatures": {
+      "start": 0.5,
+      "stop": 3.0,
+      "count": 51,
+      "selection": "minimum unweighted validation cross entropy"
+    },
+    "thresholds": [
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95,
+      0.98
+    ],
+    "margins": [
+      0.05,
+      0.1,
+      0.12,
+      0.15,
+      0.2,
+      0.25
+    ],
+    "gate_selection": {
+      "minimum_accepted_validation_images": 30,
+      "minimum_accepted_validation_accuracy": 0.98,
+      "objective": "maximum accepted count, then accepted accuracy, then threshold, then margin",
+      "fallback_threshold": 0.98,
+      "fallback_margin": 0.25
+    },
+    "limitations": "Only15 new-class val images from10 iNaturalist groups. Global calibration is not a per-new-crop guarantee or open-set validation. Existing export supports/recall/quality gates remain unchanged."
+  },
+  "data_cohorts": {
+    "development": {
+      "images": 5080,
+      "train": 3416,
+      "val": 749,
+      "seen_dev_test": 915
+    },
+    "old14_frozen_regression": {
+      "images": 779,
+      "groups": 376
+    },
+    "plant_and_root_smoke_801": {
+      "images": 801,
+      "groups": 13,
+      "pixel_author_gt_roi": 745,
+      "field_original_images": 46,
+      "old_root_smoke": 10
+    },
+    "true_root_v2": {
+      "images": 82,
+      "carrot": 54,
+      "white_or_pale_radish": 28,
+      "author_groups": 61,
+      "variant": "official_resized_1024",
+      "original_file_bytes_verified": false
+    },
+    "unsupported_stress": {
+      "images": 400,
+      "classes": [
+        "potato",
+        "onion",
+        "garlic",
+        "eggplant"
+      ],
+      "acquisition_groups": 4
+    }
+  },
+  "input_files": {
+    "data\\crop-identification\\expansion\\round2\\prepared\\frozen-final779.csv": "fb93a45a6ee4dce4982e360f0c4f96f3cd4e786ac81743bd1135643db46be9fd",
+    "data\\crop-identification\\expansion\\round2\\challenge\\manifest.csv": "3dbbac6aac457d68c1365a1dfd125da662bcf62c2373bbfd52b0d77038c240d8",
+    "data\\crop-identification\\expansion\\round2\\unsupported-stress\\sources.csv": "dd0477e9fcf29a796360e4c712cb8d388a21d9deaf34de4adce5f12525610d40",
+    "data\\crop-identification\\expansion\\round2\\prepared\\labels.json": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+    "data\\crop-identification\\expansion\\round2\\unsupported-stress\\manifest.csv": "b9585ff07cad42e8e1621829c96a93a1c567149fa44b94253bd56223c6c62e2a",
+    "data\\crop-identification\\expansion\\round2\\challenge\\sources.csv": "1fdabf304334508c5e3a2cd602181daf3a7b9f358d1910a7e6e9932432ffb4a9",
+    "data\\crop-identification\\expansion\\round2\\prepared\\frozen-final779-sources.csv": "f5263c960d77d585e98f68308bece47f2e39013a888dc7ab26fc8e4796ba65b9",
+    "data\\crop-identification\\expansion\\round2\\prepared\\manifest.csv": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+    "data\\crop-identification\\expansion\\round2\\prepared\\sources.csv": "10b0993537189e85ea22057135a217dc1822a33086692274267a516219dc48cd",
+    "data\\crop-identification\\expansion\\round2\\root-challenge-v2\\manifest.csv": "c5113a77dd4c3388171af2e48295fa6d6baa534516181fa5d6841869f4c95929",
+    "data\\crop-identification\\expansion\\round2\\root-challenge-v2\\sources.csv": "1714833407ed470b7afb5171c4187dccf3c0d04de7645147574a4382f3c8c27e",
+    "artifacts/models/crop-identification/weights.pt": "3d84ff79b07c4c2ba08279d1477655bedcac3fcf5666050e295570cb7c173ab7",
+    "artifacts/models/crop-identification/metadata.json": "eeca0f2133c0012cc791241ed5b05449cc74b966af13f5fd9198755082a9182a",
+    "artifacts/models/crop-identification/release-record.json": "66fd92e65933d9ad9b3ceb08bc9491e14539b4765df21c433ac958fd52c1623a",
+    "artifacts/models/crop-identification/evaluation-holdout.json": "7a72e9249d2ea4df1ccfaa49e8335a0877cb238b40304ce9b25fc6b1e240901a",
+    "artifacts/experiments/crop-identification-finetune/convnext_tiny/fold-1/bundle/weights.pt": "b9c918fc69dcbdf25019db7c658949430901c6362c940f705b1bf921790d77b3",
+    "artifacts/experiments/crop-identification-finetune/convnext_tiny/fold-1/bundle/metadata.json": "e71c70d84ad18aa7656e9f6a09cdc8e6a09422c6c6b2c00736fd49dd9bd889b1",
+    "artifacts/experiments/crop-expansion/dinov2-linear-16/bundle/weights.pt": "b2211dc5e2d4f1196180c9f015f6707a94cd01e5fea6093b1a77744fb2cd560d",
+    "artifacts/experiments/crop-expansion/dinov2-linear-16/bundle/metadata.json": "490704e30d38d9971bed18225ad4d00f158d13be0e2bd92322972ad2cd5e5463"
+  },
+  "selection": {
+    "selected_by_development_val_only": "dinov2-padded-retain-ft",
+    "candidate_sha256": {
+      "dinov2-retain-ft": "57382eeccfbf505051d5ac8a0a5b26a34e838de2125860199c2f4bf9ce7b91bd",
+      "convnext-retain-ft": "aba2a9870192c7590376195bded106d32577375c118012b376279b932ee2fc19",
+      "dinov2-padded-retain-ft": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572"
+    },
+    "val_macro_f1": {
+      "dinov2-retain-ft": 0.9198333446869593,
+      "convnext-retain-ft": 0.8535053433801968,
+      "dinov2-padded-retain-ft": 0.9336030172320189
+    },
+    "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+    "calibration_policy_sha256": "20a72959771b9c2223ee66ddd7fccb2907ee67fa48fccdfd9aaef4dd4be4e4bd",
+    "note": "Recorded before val calibration and before any779/challenge predictions. No test-driven reselection."
+  },
+  "calibration_results": {
+    "dinov2-retain-ft": {
+      "candidate": "dinov2-retain-ft",
+      "calibration_policy_sha256": "20a72959771b9c2223ee66ddd7fccb2907ee67fa48fccdfd9aaef4dd4be4e4bd",
+      "metadata_before_sha256": "05d511e8d094c89ff596074a01b9669f431fd1756844aad8b4283976227875d8",
+      "metadata_after_sha256": "0a9f7f458bca929dd09609a33d1b937f5fa5ea94990256155506a46eaead745b",
+      "weights_sha256": "57382eeccfbf505051d5ac8a0a5b26a34e838de2125860199c2f4bf9ce7b91bd",
+      "seconds": 16.976428500027396,
+      "report": {
+        "split": "val",
+        "images": 749,
+        "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+        "temperature": 0.9,
+        "nll_before": 0.32568204402923584,
+        "nll_after": 0.3206058740615845,
+        "threshold": 0.95,
+        "margin": 0.25,
+        "accepted_supported": 609,
+        "accepted_accuracy": 0.9901477832512315,
+        "coverage": 0.8130841121495327,
+        "selection_rule": "maximum validation coverage at >=98% accepted accuracy, at least 30 accepted; other class always rejected"
+      },
+      "779_or_challenge_used": false
+    },
+    "convnext-retain-ft": {
+      "candidate": "convnext-retain-ft",
+      "calibration_policy_sha256": "20a72959771b9c2223ee66ddd7fccb2907ee67fa48fccdfd9aaef4dd4be4e4bd",
+      "metadata_before_sha256": "2209f796f892b5e443d26de6f27f61f1b7911a22333fdbeb8f36cc274b052191",
+      "metadata_after_sha256": "62cd44e04206c7a40a8eb51f3a16042751eacc5e892e80d0a7e7b635c50e6b65",
+      "weights_sha256": "aba2a9870192c7590376195bded106d32577375c118012b376279b932ee2fc19",
+      "seconds": 12.83061910001561,
+      "report": {
+        "split": "val",
+        "images": 749,
+        "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+        "temperature": 1.1,
+        "nll_before": 0.5345939993858337,
+        "nll_after": 0.527734637260437,
+        "threshold": 0.95,
+        "margin": 0.25,
+        "accepted_supported": 157,
+        "accepted_accuracy": 0.9936305732484076,
+        "coverage": 0.2096128170894526,
+        "selection_rule": "maximum validation coverage at >=98% accepted accuracy, at least 30 accepted; other class always rejected"
+      },
+      "779_or_challenge_used": false
+    },
+    "dinov2-padded-retain-ft": {
+      "candidate": "dinov2-padded-retain-ft",
+      "calibration_policy_sha256": "20a72959771b9c2223ee66ddd7fccb2907ee67fa48fccdfd9aaef4dd4be4e4bd",
+      "metadata_before_sha256": "6bb87cf9d616f0f3447c43990567212571283eaac98a2a443ef33c1f1e0e6ab0",
+      "metadata_after_sha256": "75f9d1381cb190258fa9057dca8e3d9b646d55b2e0f0dc563a358a31f04a5a80",
+      "weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+      "seconds": 16.135198000003584,
+      "report": {
+        "split": "val",
+        "images": 749,
+        "manifest_sha256": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+        "temperature": 0.9,
+        "nll_before": 0.30730271339416504,
+        "nll_after": 0.30181416869163513,
+        "threshold": 0.95,
+        "margin": 0.25,
+        "accepted_supported": 613,
+        "accepted_accuracy": 0.9853181076672104,
+        "coverage": 0.8184245660881175,
+        "selection_rule": "maximum validation coverage at >=98% accepted accuracy, at least 30 accepted; other class always rejected"
+      },
+      "779_or_challenge_used": false
+    }
+  },
+  "training_completed": {
+    "dinov2-retain-ft": {
+      "seconds": 1417.1646757000126,
+      "epochs_completed": 12,
+      "best_epoch": 9,
+      "best_val_macro_f1": 0.9198333446869593,
+      "peak_gpu_MiB": 2301.8056640625,
+      "weights_sha256": "57382eeccfbf505051d5ac8a0a5b26a34e838de2125860199c2f4bf9ce7b91bd",
+      "active_weights_unchanged": true,
+      "changed_backbone_tensors": 175,
+      "final_779_evaluated": false
+    },
+    "convnext-retain-ft": {
+      "seconds": 1101.864960099978,
+      "epochs_completed": 11,
+      "best_epoch": 7,
+      "best_val_macro_f1": 0.8535053433801968,
+      "peak_gpu_MiB": 2242.72021484375,
+      "weights_sha256": "aba2a9870192c7590376195bded106d32577375c118012b376279b932ee2fc19",
+      "active_weights_unchanged": true,
+      "changed_backbone_tensors": 178,
+      "final_779_evaluated": false
+    },
+    "dinov2-padded-retain-ft": {
+      "seconds": 785.4322518999688,
+      "epochs_completed": 7,
+      "best_epoch": 3,
+      "best_val_macro_f1": 0.9336030172320189,
+      "peak_gpu_MiB": 2301.80615234375,
+      "weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+      "active_weights_unchanged": true,
+      "changed_backbone_tensors": 175,
+      "final_779_evaluated": false
+    }
+  },
+  "final_export": {
+    "source": "artifacts\\experiments\\crop-expansion\\round2\\dinov2-padded-retain-ft\\bundle",
+    "source_metadata_sha256": "75f9d1381cb190258fa9057dca8e3d9b646d55b2e0f0dc563a358a31f04a5a80",
+    "output": "artifacts\\experiments\\crop-expansion\\round2\\internal-preview",
+    "report_sha256": "f4c5ec9da1ef1f8dd415c77249d6f5b170663ea2c53067c0c842e9b4fa1f98b3",
+    "files": {
+      "weights.pt": {
+        "bytes": 343024221,
+        "sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572"
+      },
+      "metadata.json": {
+        "bytes": 41172,
+        "sha256": "dd0cfba5898d2bf57e39946ee2aa51beaa6efeda38b000fdc8139b9e8985bb18"
+      },
+      "evaluation-holdout.json": {
+        "bytes": 12476,
+        "sha256": "f4c5ec9da1ef1f8dd415c77249d6f5b170663ea2c53067c0c842e9b4fa1f98b3"
+      },
+      "release-record.json": {
+        "bytes": 4584,
+        "sha256": "af8326ff4da349275b48f661d6ecaf1ea7d51a23aefd6ebd34348d8f19cbe29d"
+      }
+    },
+    "full16_accuracy": 0.9500580720092915,
+    "full16_macro_f1": 0.9519132623580762,
+    "old14_regression": {
+      "correct": 738,
+      "images": 779,
+      "required_correct": 734,
+      "correct_floor_passed": true,
+      "accuracy": 0.9473684210526315,
+      "baseline_accuracy": 0.9422336328626444,
+      "present_class_macro_f1": 0.949484853339155,
+      "baseline_14class_macro_f1": 0.9422343301201007,
+      "macro_non_regression_passed": true,
+      "note": "This is the same previously observed779 regression cohort; present-old14 Macro-F1 is reported separately and never substituted for full16 acceptance Macro-F1."
+    },
+    "root_v2": 0.975609756097561,
+    "additional_forward_passes": 0,
+    "source_and_active14_unchanged": true
+  },
+  "gate": {
+    "accuracy": 0.9,
+    "full16_macro_f1": 0.9,
+    "min_images_per_class": 20,
+    "min_recall_per_class": 0.6,
+    "extra_old14_required_correct": 734,
+    "old14_images": 779,
+    "field_verified": false
+  },
+  "initial_weight_provenance": "No new pretrained download in round2. Students start from existing task-trained14-class DINO/ConvNeXt bundles; the same current14-class DINO is teacher. Historical official DINO weights SHA73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71 were Apache-2.0.",
+  "limitations": "801/plant ROI is not phone-photo detection accuracy or801 independent plants. Rootv2 is official1024 derivative data, not original-file SHA1 verification. Training-source663 fit is resubstitution. C was a val-informed single-factor old16-normalization retention ablation. Final results did not change selection or gates."
+}

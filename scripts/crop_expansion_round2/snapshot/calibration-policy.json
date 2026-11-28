@@ -1,0 +1,38 @@
+{
+  "scope": "749 development-validation images only, after all three weights and val selection are fixed; no779/challenge tuning",
+  "calibration_code": "ml/agrivision_ml/calibrate.py",
+  "calibration_code_sha256": "a1dd0eadf3877c3fbd719254f6f63c195a19405e8c3a139bb01c0ce69553d6df",
+  "temperatures": {
+    "start": 0.5,
+    "stop": 3.0,
+    "count": 51,
+    "selection": "minimum unweighted validation cross entropy"
+  },
+  "thresholds": [
+    0.6,
+    0.65,
+    0.7,
+    0.75,
+    0.8,
+    0.85,
+    0.9,
+    0.95,
+    0.98
+  ],
+  "margins": [
+    0.05,
+    0.1,
+    0.12,
+    0.15,
+    0.2,
+    0.25
+  ],
+  "gate_selection": {
+    "minimum_accepted_validation_images": 30,
+    "minimum_accepted_validation_accuracy": 0.98,
+    "objective": "maximum accepted count, then accepted accuracy, then threshold, then margin",
+    "fallback_threshold": 0.98,
+    "fallback_margin": 0.25
+  },
+  "limitations": "Only15 new-class val images from10 iNaturalist groups. Global calibration is not a per-new-crop guarantee or open-set validation. Existing export supports/recall/quality gates remain unchanged."
+}

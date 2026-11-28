@@ -1,0 +1,16 @@
+{
+  "manifest": "data\\crop-identification\\expansion\\round2\\root-challenge-v2\\manifest.csv",
+  "sources": "data\\crop-identification\\expansion\\round2\\root-challenge-v2\\sources.csv",
+  "manifest_sha256": "c5113a77dd4c3388171af2e48295fa6d6baa534516181fa5d6841869f4c95929",
+  "sources_sha256": "1714833407ed470b7afb5171c4187dccf3c0d04de7645147574a4382f3c8c27e",
+  "photos": 82,
+  "label_counts": {
+    "carrot": 54,
+    "radish": 28
+  },
+  "source_author_groups": 61,
+  "download_variant": "official_resized_1024",
+  "original_file_bytes_verified_for_this_cohort": false,
+  "selection_role": "final root-only reporting; not model or threshold selection",
+  "note": "82 real-root official1024 derivatives; original-file SHA1 is metadata only. No mixing4 original-size downloads. All source QC and input choice precede predictions."
+}

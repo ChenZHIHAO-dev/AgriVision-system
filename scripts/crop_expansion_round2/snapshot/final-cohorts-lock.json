@@ -1,0 +1,27 @@
+{
+  "files": {
+    "data\\crop-identification\\expansion\\round2\\prepared\\frozen-final779.csv": "fb93a45a6ee4dce4982e360f0c4f96f3cd4e786ac81743bd1135643db46be9fd",
+    "data\\crop-identification\\expansion\\round2\\challenge\\manifest.csv": "3dbbac6aac457d68c1365a1dfd125da662bcf62c2373bbfd52b0d77038c240d8",
+    "data\\crop-identification\\expansion\\round2\\unsupported-stress\\sources.csv": "dd0477e9fcf29a796360e4c712cb8d388a21d9deaf34de4adce5f12525610d40",
+    "data\\crop-identification\\expansion\\round2\\prepared\\labels.json": "fbec2854ca8840a910f748a43298dce2c11052db177254217b3a581ed88d847d",
+    "data\\crop-identification\\expansion\\round2\\unsupported-stress\\manifest.csv": "b9585ff07cad42e8e1621829c96a93a1c567149fa44b94253bd56223c6c62e2a",
+    "data\\crop-identification\\expansion\\round2\\challenge\\sources.csv": "1fdabf304334508c5e3a2cd602181daf3a7b9f358d1910a7e6e9932432ffb4a9",
+    "data\\crop-identification\\expansion\\round2\\prepared\\frozen-final779-sources.csv": "f5263c960d77d585e98f68308bece47f2e39013a888dc7ab26fc8e4796ba65b9",
+    "data\\crop-identification\\expansion\\round2\\prepared\\manifest.csv": "4680910841580d73213ba7551cb30774829e64cb979168305c804ec33cd89b2a",
+    "data\\crop-identification\\expansion\\round2\\prepared\\sources.csv": "10b0993537189e85ea22057135a217dc1822a33086692274267a516219dc48cd"
+  },
+  "report_arguments": {
+    "--manifest": "data\\crop-identification\\expansion\\round2\\prepared\\manifest.csv",
+    "--labels": "data\\crop-identification\\expansion\\round2\\prepared\\labels.json",
+    "--sources": "data\\crop-identification\\expansion\\round2\\prepared\\sources.csv",
+    "--frozen": "data\\crop-identification\\expansion\\round2\\prepared\\frozen-final779.csv",
+    "--challenge": "data\\crop-identification\\expansion\\round2\\challenge\\manifest.csv",
+    "--challenge-sources": "data\\crop-identification\\expansion\\round2\\challenge\\sources.csv"
+  },
+  "stress_arguments": {
+    "--manifest": "data\\crop-identification\\expansion\\round2\\unsupported-stress\\manifest.csv",
+    "--sources": "data\\crop-identification\\expansion\\round2\\unsupported-stress\\sources.csv"
+  },
+  "data_root": "data",
+  "note": "Input cohorts fixed before any779/challenge/stress predictions. Challenge801 photos represent13 conservative groups:791plant and10Commons root-smoke; no new detached-leaf final. OOD400 are4unsupported classes/4unknown acquisition batches; red/brown onion, not white-onion validation."
+}

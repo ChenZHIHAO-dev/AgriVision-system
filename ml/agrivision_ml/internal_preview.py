@@ -82,6 +82,99 @@ def audit_holdout(source, original_manifest, development_manifest):
     return metadata, heldout, identity
 
 
+def audit_expansion_holdout(source, actual_development_manifest, named_final_cohort_manifests):
+    """Audit a real 16-label expansion without rewriting any development roles.
+
+    All actual train/val/dev-test rows remain in their original manifest. Named
+    final cohorts are independently identified and may each cover a label subset;
+    their union must cover the complete source label order. This function audits
+    manifests only. It neither runs inference nor decides activation metrics.
+    """
+    source = Path(source)
+    actual_development_manifest = Path(actual_development_manifest)
+    metadata = json.loads((source / "metadata.json").read_text(encoding="utf-8"))
+    labels = metadata.get("labels")
+    if (metadata.get("task") != "crop_identification" or not isinstance(labels, list)
+            or len(labels) != 16 or not all(isinstance(label, str) and label.strip() == label and label
+                                            for label in labels)
+            or len(set(labels)) != 16):
+        raise ValueError("Expansion audit requires a crop-identification bundle with 16 distinct labels")
+    development_sha = digest(actual_development_manifest)
+    if metadata.get("manifest_sha256") != development_sha:
+        raise ValueError("Expansion source training manifest SHA differs from actual development manifest")
+    if not isinstance(named_final_cohort_manifests, dict) or not named_final_cohort_manifests:
+        raise ValueError("Expansion audit requires named non-empty final cohorts")
+    development = read_manifest(actual_development_manifest)
+    if {row["label"] for row in development} != set(labels):
+        raise ValueError("Actual development manifest must contain exactly the 16 source labels")
+    check_partition(development, labels)
+
+    def identities(rows, role):
+        result = {key: set() for key in ("path", "sha256", "group")}
+        for row in rows:
+            for key in result:
+                value = row.get(key)
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(role + " has an empty image identity: " + key)
+                result[key].add(value.replace("\\", "/") if key == "path" else value)
+        return result
+
+    development_ids = identities(development, "Actual development manifest")
+    path_splits = {}
+    for row in development:
+        path = row["path"].replace("\\", "/")
+        if path in path_splits and path_splits[path] != row["split"]:
+            raise ValueError("Actual development path crosses train/val/dev-test splits")
+        path_splits[path] = row["split"]
+    owners = {key: {value: "actual development" for value in values}
+              for key, values in development_ids.items()}
+    heldout, cohorts = [], {}
+    for name, manifest in named_final_cohort_manifests.items():
+        if not isinstance(name, str) or not name or name.strip() != name:
+            raise ValueError("Final cohort names must be non-empty and trimmed")
+        manifest = Path(manifest)
+        rows = read_manifest(manifest)
+        if not rows:
+            raise ValueError("Final cohort must be non-empty: " + name)
+        if any(row["split"] != "test" for row in rows):
+            raise ValueError("Final cohort must contain only test rows: " + name)
+        if not {row["label"] for row in rows}.issubset(labels):
+            raise ValueError("Final cohort contains an unknown source label: " + name)
+        cohort_ids = identities(rows, "Final cohort " + name)
+        for key, values in cohort_ids.items():
+            overlap = values.intersection(owners[key])
+            if overlap:
+                owner = owners[key][next(iter(overlap))]
+                raise ValueError("Final cohort " + name + " overlaps " + owner + " by " + key)
+            owners[key].update({value: name for value in values})
+        counts = [sum(row["label"] == label for row in rows) for label in labels]
+        cohorts[name] = {
+            "manifest": str(manifest.resolve()), "manifest_sha256": digest(manifest),
+            "images": len(rows), "groups": len(cohort_ids["group"]),
+            "counts": counts, "counts_by_label": dict(zip(labels, counts)),
+            "present_labels": [label for label, count in zip(labels, counts) if count],
+        }
+        heldout.extend(rows)
+    if {row["label"] for row in heldout} != set(labels):
+        raise ValueError("Combined final cohorts must cover every source label")
+    identity = {
+        "source_bundle": str(source.resolve()),
+        "source_weights_sha256": digest(source / "weights.pt"),
+        "source_metadata_sha256": digest(source / "metadata.json"),
+        "source_development_only": metadata.get("development_only", False),
+        "development_manifest": str(actual_development_manifest.resolve()),
+        "development_manifest_sha256": development_sha,
+        "development_split_counts": {split: sum(row["split"] == split for row in development)
+                                     for split in ("train", "val", "test")},
+        "labels": list(labels), "evaluation_mode": "label_expansion_multicohort",
+        "final_cohorts": cohorts,
+        "holdout_images": len(heldout),
+        "holdout_groups": len({row["group"] for row in heldout}),
+        "overlap_path_sha_group": 0,
+    }
+    return metadata, heldout, identity
+
+
 @torch.inference_mode()
 def evaluate_holdout(args, metadata, rows, identity):
     """固定已有权重、温度与拒识参数，一次完整前向，不依据最终留出改模型。"""
@@ -136,18 +229,53 @@ def evaluate_holdout(args, metadata, rows, identity):
     return result
 
 
+def require_complete_label_report(metadata, result):
+    """A full-label gate needs the source label order and its complete confusion matrix.
+
+    Cohort adapters may supply audited multi-source reports, but a 14-class or
+    present-class-only summary cannot stand in for a 16-class acceptance report.
+    Metric thresholds remain exclusively in require_activation_metrics.
+    """
+    labels = metadata["labels"]
+    if result.get("labels") != labels:
+        raise ValueError("Preview report labels must exactly match source bundle labels")
+    size = len(labels)
+    matrix = np.asarray(result.get("confusion_matrix"))
+    if matrix.shape != (size, size):
+        raise ValueError("Preview report requires a complete confusion matrix for every source label")
+    if (not np.issubdtype(matrix.dtype, np.number) or not np.isfinite(matrix).all()
+            or (matrix < 0).any() or (matrix != np.floor(matrix)).any()):
+        raise ValueError("Preview report confusion counts must be finite non-negative integers")
+    expected = metrics(matrix)
+    for key in ("counts", "recall", "accuracy", "macro_f1", "precision", "f1", "balanced_accuracy"):
+        if key not in result and key in {"precision", "f1", "balanced_accuracy"}:
+            continue
+        try:
+            actual = np.asarray(result.get(key), dtype=float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Preview report contains invalid " + key) from exc
+        reference = np.asarray(expected[key], dtype=float)
+        if (actual.shape != reference.shape or not np.isfinite(actual).all()
+                or not np.allclose(actual, reference, rtol=0., atol=1e-9)):
+            raise ValueError("Preview report " + key + " does not match the full confusion matrix")
+
+
 def export_preview(source, output, result, report_path):
     """新建可追溯的预览发布物，不修改原开发包或伪装成正式田间发布。
 
     仅完整留出通过才默认启用。低于门槛的结果仍保留供讨论，本入口不自动放行。
     先写权重、最后写元数据；复制未完成的目录不会成为 Registry 的可用包。
     """
+    metadata = json.loads((source / "metadata.json").read_text(encoding="utf-8"))
+    require_complete_label_report(metadata, result)
     require_activation_metrics(result)
     identity = result["source_identity"]
     if (digest(source / "metadata.json") != identity["source_metadata_sha256"]
             or digest(source / "weights.pt") != identity["source_weights_sha256"]):
         raise ValueError("评估后源模型改变，拒绝导出")
-    metadata = json.loads((source / "metadata.json").read_text(encoding="utf-8"))
+    saved_report = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    if saved_report != result:
+        raise ValueError("Preview report file does not match the supplied evaluation result")
     record = {"stage": "admin_internal_preview", "source_identity": identity,
               "source_version": metadata["version"], "evaluation_report_sha256": digest(report_path),
               "internal_acceptance_passed": True, "field_verified": False,
