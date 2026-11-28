@@ -280,7 +280,9 @@ onUnmounted(() => {
         ><cover-view class="corner-horizontal" /><cover-view class="corner-vertical" /></cover-view
     ></cover-view>
     <cover-view v-if="!failed" class="camera-instruction">{{
-      purpose === 'crop' ? '让整株、叶片或果实特征完整入框' : '将异常叶片放入框内，靠近病斑拍清楚'
+      purpose === 'crop'
+        ? '让整株或果实入框；胡萝卜、白萝卜拍完整根部'
+        : '将异常叶片放入框内，靠近病斑拍清楚'
     }}</cover-view>
     <view v-if="failed" class="camera-unavailable"
       ><text>可使用系统相机拍摄</text

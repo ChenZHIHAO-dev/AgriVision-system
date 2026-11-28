@@ -36,6 +36,11 @@ const healthy = computed(() => labels.value.find((label) => label.id === 'health
         <text v-if="model.experimental" class="scope-description"
           >测试模型：下列范围来自当前已接入模型，田间效果仍需进一步验证。</text
         >
+        <text
+          v-if="kind === 'crop' && labels.some((label) => ['carrot', 'radish'].includes(label.id))"
+          class="scope-description"
+          >胡萝卜、萝卜（含白萝卜）优先使用清晰根部照片；仅叶片或混植株体的识别效果仍有限。</text
+        >
         <text class="scope-section-title">{{
           kind === 'crop' ? '可识别的作物' : '病虫害与症状标签'
         }}</text>

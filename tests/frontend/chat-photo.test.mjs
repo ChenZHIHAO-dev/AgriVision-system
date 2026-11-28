@@ -254,6 +254,13 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
     })
   }
   const { createApp, h, ref, nextTick, CropIdentificationDialog } = load()
+  const names = {
+    tomato: '番茄',
+    cucumber: '黄瓜',
+    rice: '水稻',
+    carrot: '胡萝卜',
+    radish: '萝卜（含白萝卜）',
+  }
   const crop = ref('tomato'),
     modelReady = ref(false),
     calls = []
@@ -271,7 +278,7 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
         result: {
           status: 'recognized',
           crop_id: crop.value,
-          candidates: [{ id: crop.value, name: crop.value, score: 0.98 }],
+          candidates: [{ id: crop.value, name: names[crop.value], score: 0.98 }],
         },
         onSelect: (value) => calls.push(value),
       }),
@@ -291,9 +298,20 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
     await nextTick()
     host.querySelector('.button.primary').click()
     assert.equal(calls.at(-1), 'cucumber')
-    crop.value = 'rice'
-    await nextTick()
-    assert.equal(host.querySelector('.button.primary'), null)
+    for (const id of ['rice', 'carrot', 'radish']) {
+      crop.value = id
+      await nextTick()
+      assert.match(host.querySelector('.crop-lookup-name').textContent, new RegExp(names[id]))
+      assert.ok(host.querySelector('.crop-lookup-candidates').textContent.includes(names[id]))
+      assert.ok(host.querySelector('.crop-lookup-candidates').textContent.includes('98%'))
+      if (id === 'rice') assert.ok(host.textContent.includes('此作物目前仅可查看作物识别结果。'))
+      else {
+        assert.ok(host.textContent.includes('优先拍清完整根部，单凭叶片仍需复核。'))
+        assert.ok(host.textContent.includes('此作物暂未开放病害诊断。'))
+      }
+      assert.equal(host.querySelector('.button.primary'), null)
+      assert.deepEqual(calls, ['tomato', 'cucumber'])
+    }
   } finally {
     app.unmount()
     await window.happyDOM.close()

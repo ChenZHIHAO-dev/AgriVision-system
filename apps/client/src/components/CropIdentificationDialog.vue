@@ -38,18 +38,20 @@ const status = computed(() => {
   if (props.result?.status === 'service_error') return '作物识别暂时不可用，请重试或手动选择。'
   if (props.result?.status === 'needs_retake')
     return '照片不够清晰，可在光线充足处拍近一些，或换个角度补充整株特征。'
+  if (accepted.value && ['carrot', 'radish'].includes(accepted.value.id))
+    return '优先拍清完整根部，单凭叶片仍需复核。此作物暂未开放病害诊断。'
   if (accepted.value && !diagnosisReady.value) return '此作物目前仅可查看作物识别结果。'
   if (accepted.value) return '确认作物后，再拍摄异常部位识别症状。'
   if (props.result?.status === 'uncertain')
     return '暂未确认作物，可换角度补拍清晰近照，或直接手动选择。'
-  return '拍摄整株，尽量保留叶、茎、穗或果实特征。'
+  return '拍清整株或果实特征；胡萝卜、白萝卜请拍完整根部。'
 })
 </script>
 
 <template>
   <UiDialog
     title="识别作物"
-    subtitle="识别叶、茎、穗和果实特征。病害诊断使用独立入口。"
+    subtitle="识别作物种类。胡萝卜、白萝卜优先拍清完整根部。"
     @close="emit('close')"
   >
     <image v-if="photo" class="crop-lookup-photo" :src="photo" mode="aspectFit" />
@@ -79,10 +81,10 @@ const status = computed(() => {
         :disabled="busy"
         @click="emit('photo', 'camera')"
       >
-        <AppIcon name="camera" :size="18" />拍整株
+        <AppIcon name="camera" :size="18" />拍照识别
       </button>
       <button class="button secondary" :disabled="busy" @click="emit('photo', 'album')">
-        <AppIcon name="upload" :size="18" />{{ desktopWeb ? '上传整株照片' : '从相册上传' }}
+        <AppIcon name="upload" :size="18" />{{ desktopWeb ? '上传作物照片' : '从相册上传' }}
       </button>
     </view>
     <view v-if="!busy" class="crop-lookup-manual">
