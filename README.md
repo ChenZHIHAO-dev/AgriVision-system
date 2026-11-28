@@ -1,80 +1,168 @@
 # 宛田观叶 · AgriVision
 
-为小麦等作物提供照片辅助识别、种植问答和农业资料。网页、微信小程序和 App 资源共用业务组件，通过 FastAPI 请求识别、资料和账户服务。当前属于开发内测，可以离线演练，也可以连接实际后端。
+日常维护只看两个入口：
 
-## 在本机打开
+- 本 README：使用、启动、构建、训练操作与部署指南。
+- [模型与数据现状](docs/model-status.md)：当前病害诊断和作物分类使用的数据、处理、划分、训练、结果与已知限制。
 
-在 PowerShell 进入项目目录。
+历史实验、非现用权重、冻结证据和旧文档集中保存在 `artifacts/history.zip`，内部按项目根相对路径保存。需要追溯时直接在 ZIP 中查阅；要恢复文件，先解到临时位置，核对后再使用，避免覆盖当前 README、模型或数据。旧结果不作为当前已上线能力。
+
+## 1. 本机启动
+
+在 Windows PowerShell 进入项目，复用现有 Python 3.12 `.venv` 和 Node.js 24 环境。
 
 ```powershell
 Set-Location -LiteralPath 'F:\college\AgriVision'
-```
-
-首次安装依赖使用 `.\scripts\Setup.ps1`。更新网页代码后运行 `npm run build`。已有构建时直接启动。
-
-```powershell
 .\scripts\Start.ps1
 ```
 
-打开 [本机网页](http://127.0.0.1:8000/?mode=live)。联网内测登录后使用识别、AI 对话和个人记录；参考资料和农业资讯无需登录，自助注册关闭。离线预览仍可用演示账号体验。联调设置、停止与代码热更新见 [本机开发和检查](docs/development.md)。
+打开 `http://127.0.0.1:8000/?mode=live`，接口说明为 `http://127.0.0.1:8000/docs`。停止使用 `.\scripts\Stop.ps1`。启动脚本记录自己的进程与启动时间，不需要手工结束所有 Python 进程。
 
-## 目前做到哪一步
+首次安装依赖才运行 `.\scripts\Setup.ps1`；需要本机 CUDA 训练时用 `.\scripts\Setup.ps1 -WithCuda`。已有环境不用重复安装。安装源码不会自动获得训练图片或模型权重。
 
-| 功能 | 当前状态 |
+`Start.ps1` 读取 `apps/client/dist/build/h5/index.html`。修改前端后运行 `npm run build` 再启动；修改后端后重启服务。热更新开发使用两个终端：
+
+```powershell
+# 终端一：仅启动 API
+.\scripts\Start.ps1 -ApiOnly
+```
+
+```powershell
+# 终端二：启动网页热更新
+npm run dev
+```
+
+打开 `http://127.0.0.1:5173/?mode=live`；Vite 把 `/api` 代理到本机8000。已有端口被占用时先核对对应服务；不要终止不属于本项目的进程。API 启动脚本还支持 `-Port` 和 `-PythonPath`。
+
+## 2. 模式、账户与设置
+
+- `preview` 为离线演示；示例结果和模拟回复不代表真实模型识别。
+- `live` 请求实际 API。公开资料、资讯和健康状态可匿名读取；照片识别、语音转写、AI 问答和个人记录需要登录。自助注册关闭。
+- 本机 URL 的 `?mode=live` 会明确选择该本机地址的同源 API。若本地网页要测试云端模型，使用下节的 live 构建设置或在「我的 → 设置」选择实际 API 地址，不使用这个强制本机参数。
+- 网页和 App 的已保存连接设置可能优先于构建默认值；微信包的模式与地址由打包配置确定。不能用旧 `preview` 包测试云端模型。
+- 中央拍照入口识别作物种类；诊断入口按确认的作物调用病害模型。知识条目、模型中的类别和已通过验收的能力分别显示。模型是否可调用以 `/api/meta` 的 `ready` 与标签为准。
+- 普通农业问题可直接询问。地区、生育期和补图按需提供，保存选填资料不会自动请求 AI；语音确认后先进入可编辑草稿，发送消息才请求回答。
+
+后端配置模板为项目根 `.env.example`，微信模板为 `.env.wechat.example`。实际 `.env`、`.env.wechat.local` 和 `secrets/` 不提交到 Git、不打包到前端。
+
+| 配置名 | 用途 |
 | --- | --- |
-| 网页、微信、App | beta.8 网页已发布，首页有识别作物、作物诊断、AI 对话三个入口，手机五位导航、桌面历史侧栏分别适配。微信联网包与 App 资源已构建，真机权限与交互继续单独验收 |
-| 图像识别 | 小麦八类、花生四类、玉米四类、番茄10类、黄瓜6类已接入管理员内测；独立作物识别已扩至16类，新增胡萝卜与萝卜。根菜当前提供作物种类识别，病害模型仍为原五种作物 |
-| 问答与资料 | 34 张公开资料卡、7 条官方资讯可查阅。普通农业问题直接回答，照片、作物、地区与生育期按需建议且可跳过；选填资料不自动触发付费回答。联网内测使用管理员账户，离线演示使用演示账号 |
-| 玉米、花生与作物种类 | 玉米/花生两架构五折共20次完整微调已完成，外域效果分别记录。第二轮16类 DINO 通过旧779回归与独立真根82图的多来源审计；保留原14类报告和开发集角色，适用范围见下 |
-| 小麦数据 | `data/wheat/prepared` 已有 6,455 张工作图、8 类标签、1,290 组。固定使用这份工作集，已完成四种架构的七组完整实验；在线增强不另存图片 |
+| `AGRIVISION_MODEL_DIR` | 模型根目录，默认 `artifacts/models`，其下按任务放完整模型包 |
+| `AGRIVISION_RUNTIME_DIR` | SQLite、病例照片等持久化数据，默认 `runtime` |
+| `AGRIVISION_DEVICE` | `auto`、`cpu` 或训练/推理使用的设备 |
+| `AGRIVISION_ALLOW_EXPERIMENTAL_MODELS` | 是否允许已验收的内部预览包；不能绕过包本身的开发隔离标记 |
+| `AGRIVISION_ADMIN_PASSWORD_HASH` | 服务端管理员密码哈希；保留现有配置，不把明文写入文档 |
+| `DEEPSEEK_API_KEY` | 放在服务端环境或 `secrets/deepseek.env`，只由后端使用 |
+| `AGRIVISION_CORS_ORIGINS` | 允许访问 API 的网页来源；本地新增端口需要对应本地配置 |
+| `VITE_DATA_MODE`、`VITE_API_BASE_URL` | 前端构建默认模式与 API 地址，API 地址只填协议和域名，不追加 `/api` |
+| `AGRIVISION_WECHAT_APP_ID` | 微信联网包所属小程序 AppID；不放 AppSecret |
 
-## 16类根部识别内测（2026-11-28）
+需要维护管理员哈希时，在交互终端运行 `.\.venv\Scripts\python.exe scripts/hash_admin_password.py`，按隐藏输入提示操作。仅修改受保护的服务端配置；不要把密码、哈希、令牌或密钥写到普通日志。更改管理员哈希配置会使旧会话失效。
 
-16类包已审核并随源码 `5632590` 切换到云端，保留 `validated=false`、`field_verified=false` 的管理员内测身份。旧14类回归为738/779，原包为734/779；大豆与葡萄各少1个正确，整体增加4个。独立真根图中胡萝卜54/54、白/浅皮萝卜26/28正确；按固定门限接受55/82张，这55张均正确，接受覆盖率67.07%。
+## 3. 网页、小程序和 App 构建
 
-适用证据集中在清晰可见根部。另行株体/叶部来源482/791正确（60.94%），其中745张是作者已定位的GT框加上下文ROI，完整手机照片和河南田间表现仍需独立验证。根菜病害与品种识别未纳入本轮能力。完整16类审计、分项结果与上线验收进度见[验收记录](docs/validation.md)和[训练清单](docs/recognition-training-checklist.md)；可追踪的运行代码在[第二轮脚本归档](scripts/crop_expansion_round2/README.md)，图片许可和官方1024预览身份见[数据来源](docs/data-sources.md)。
+所有命令均在项目根执行。
 
-## 按任务查文档
+| 命令 | 标准产物目录 | 用途 |
+| --- | --- | --- |
+| `npm run build` | `apps/client/dist/build/h5` | 网页；`Start.ps1` 使用此目录 |
+| `npm run build:wechat` | `apps/client/dist/wechat/preview` | 微信离线演示工程 |
+| `npm run build:wechat -- --live` | `apps/client/dist/wechat/live` | 微信实际 API 工程 |
+| `npm run build:app` | `apps/client/dist/build/app` | Uni-app 原生打包资源，不是签名安装包 |
+| `npm run build:pages` | `apps/client/dist/pages` | GitHub Pages 子路径的离线预览 |
 
-| 要做的事 | 文件 |
+实际联网网页/ App 构建示例：
+
+```powershell
+$env:VITE_DATA_MODE = 'live'
+$env:VITE_API_BASE_URL = 'https://agriapi.zchenh.xyz'
+npm run build
+npm run build:app
+```
+
+微信联网构建从 `.env.wechat.local` 读取自己的 `AGRIVISION_WECHAT_APP_ID` 与 `VITE_API_BASE_URL`。使用专用 `build:wechat` 命令，它先校验临时产物，再更新开发者工具已导入的工程。不要同时进行多份 Uni-app 构建。
+
+在微信开发者工具导入对应的 `live` 或 `preview` 目录，重新编译后再扫码。真实联网需在微信后台登记 API 的 request、uploadFile、downloadFile 合法域名，保持域名校验开启。App 通过 HBuilderX 的原生运行/签名流程安装。构建成功不等于微信审核、正式发布或真机相机、麦克风、键盘已验收。
+
+按钮图标的源文件和编译资源保留在 `apps/client/src/art` 与 `apps/client/src/static`。只有修改图标源后才运行 `npm run icons`；重新生成后仍需构建客户端。
+
+## 4. 数据、训练与结果怎么查
+
+| 目录 | 保留内容 |
 | --- | --- |
-| 看前后端职责、主要接口和交互层级 | [系统架构与现行功能](docs/architecture.md) |
-| 启停开发服务、构建三端和运行测试 | [本机开发和检查](docs/development.md) · [验收与历史报告](docs/validation.md) |
-| 筛图、预处理、训练和评价 | [Windows 操作清单](docs/recognition-training-checklist.md) · [数据来源和病名](docs/data-sources.md) |
-| 看当前模型的指标、曲线、局限与复现命令 | [七组实验报告](docs/recognition-training-checklist.md#7-本轮七组实验与历史问题)；[V1 历史模型卡](docs/model-card-wheat-v1.md) |
-| 部署 API 或生成微信预览、联网包 | [微信构建与部署](docs/wechat-deployment.md) |
-| 跟进图像模型、资料检索与问答开发 | [迭代计划](docs/roadmap.md) |
+| `data/<作物>/sources` | 原始图片、作者标签、下载身份与许可 |
+| `data/<作物>/review` | 筛图、近重复与采集组审核决定 |
+| `data/<作物>/prepared` | 本轮固定清单与实际标签；不是每轮复制图片的目录 |
+| `data/crop-identification` | 作物种类识别的清单、扩类及叶片输入资料 |
+| `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |
+| `artifacts/experiments` | 开发模型的配方、权重、校准和结果；是否现用由模型汇总与 API 状态确认 |
+| `runtime` | 用户记录及上传文件；不属于训练集 |
 
+从[模型与数据现状](docs/model-status.md)确认对应任务的 `data_root`、`manifest.csv`、`labels.json` 和模型包。多数病害工作集以 `prepared/images` 为图片根；萝卜和部分物种扩类清单则以项目根为 `data_root`，不能只看文件夹名字猜路径。
 
-## 使用许可
+`data/` 的原始图片、来源与许可、审核身份和固定清单继续保留，不因整理说明而移动或重划。`artifacts/models/` 的本机运行包与 `artifacts/experiments/crop-expansion/round2/internal-preview` 的现用16类预览包继续保留，不能用历史包替换；本地与云端实际版本以报告和 `/api/meta` 核对。机器索引 `data/INVENTORY.json` 可用 `.\.venv\Scripts\python.exe scripts/inventory_training_data.py` 再生，只作路径与身份索引，不再另外生成 `MODEL-MAP.md`。
 
-本项目为**源码公开、非商业许可**项目，自有软件代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)，版权及保留声明见 [NOTICE](NOTICE)。在许可允许的非商业目的下，可学习、研究、修改和分享；分发时须保留许可证及 Required Notice。该标准许可也明确允许慈善、教育、公共研究等列明机构的用途，具体范围以英文正文为准。
+训练流程按以下顺序执行：
 
-超出许可范围的商业使用须事先取得相关权利人的另行书面授权。可通过本仓库联系维护者提出授权请求；公开仓库、Fork 或提出请求本身不等于取得商业授权。项目权利人部署自己的服务不受这份对外授权限制，但使用的第三方资源仍须遵守原许可。
+1. 核来源、许可、标签含义和重复图片；确定同一植株/叶片/拍摄批次的组身份，固定清单与哈希。
+2. 先隔离最终测试，再在开发池中分训练与验证。训练集更新模型；验证集在训练过程中评估、选最佳轮/方案和校准；验证阶段不反向更新网络。最终测试不参与这些选择。
+3. 原清单的 `split` 是实际身份。分组交叉验证的外层训练池另外分内层训练/验证，原最终测试不加入五折。
+4. 每个开发轮次使用一个明确的新实验目录和一份配方。旧实验移入ZIP后，磁盘上路径不存在也不表示实验名没用过；先查ZIP，避免复用归档实验名。保留失败结果，不以覆盖旧结果、随机拆同叶连拍或重复查看最终集制造提升。
+5. 选型和阈值固定后才做最终评估，分别报告总体/逐类指标、来源、组数、接受覆盖率与未知症状误收。已用于排错的最终图不能再次作为全新独立验收。
 
-第三方库、图标、数据集、图片、论文及预训练/派生权重不被改授本项目许可，见[第三方资源说明](THIRD_PARTY_NOTICES.md)。本仓库不分发数据集和模型权重，不能根据代码许可推断这些资源也允许非商业或商业使用。已有第三方许可和依法取得的权利不因本次声明改变。
+分类共用入口已核对存在：
 
+```powershell
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.train --help
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.cross_validation --help
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.calibrate --help
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.experiment_report --help
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.inference --help
+```
 
-## 近期开发记录
+`train` 要求 `--data-root --manifest --labels --output`，具体架构、尺寸、补边、增强和优化参数使用该开发轮次配方。`calibrate` 只读 `val` 并更新包的校准信息；`experiment_report` 默认是 `val`，正式查看某个划分时显式写 `--split val` 或 `--split test`。`inference` 使用 `--bundle --image --device` 查看单张候选，不是新准确率测试。胡萝卜检测器、冻结特征试验与16类保留微调有各自的执行配方，不套用同一个分类命令；当前情况查[模型与数据现状](docs/model-status.md)，旧执行配方和冻结结果在 `artifacts/history.zip` 的原项目路径中追溯，不再另设分散的阅读入口。
 
-- **16类根部识别管理员内测（2026-11-28）**：云端已切换源码 `5632590` 与审核后的16类包，完整多来源验收818/861（95.01%）、Macro-F1 95.19%；801株体挑战与400未知类另报。审计专项51项、合并目标87项通过；前端原104项覆盖中的失败项已在7项针对性用例中复验通过。H5、微信联网1.60MiB及App资源构建完成；生产网页的两张训练已见根图样例上传均HTTP200并返回对应中文种类，根部提示与无根菜病害入口复验通过；手机相机检查使用浏览器模拟设备。
+现用包必须成对保留 `weights.pt` 与 `metadata.json`，并保留标签顺序、输入处理、温度、门槛和版本。`development_only=true` 包不供 API 正常调用；不要手工改状态字段来代替质量验收。内部高分、独立来源结果和田间验证分开解释。
 
-- **1.5.0-beta.8 首次界面发布（2026-11-28）**：已部署验收后的宽窄屏界面、五位手机导航、真实作物/病斑照片及可编辑语音输入。云端源码 `293cac6`，现用五个病害模型与14类独立作物识别包保持。104项前端测试、类型检查与线上登录/上传/语音链路通过；新增根菜模型仍在独立训练评估，不计入当前识别范围。
+## 5. 语音输入
 
-- **1.5.0-beta.7（2026-11-27）**：新增番茄10类、黄瓜6类内部模型与五作物共享配置；识别范围按钮读取已部署模型的真实标签。内部整体目标按用户调整为90%，不改变单图校准阈值。番茄内部98.42%但独立来源26.52%，黄瓜内部97.74%但少数类召回不足，均仅供管理员功能内测。补齐对应资料来源，修复登录字段切换重复抬升；实际发布与验收结果见验收文档。
+依赖和模型均已存在时直接复用。需要在新环境准备可选 ASR 时：
 
-- **四模型内测接通（2026-11-27）**：云端源码 `9c45f05`；保留小麦和花生包，新增玉米及14类DINO作物识别。整体目标按用户调整为93%，原final779图的DINO准确率94.22%。修复上传BytesIO进入Predictor的问题，后端/ML481项、前端75项及类型检查通过；微信联网包启用按需注入，移除未引用旧插画后约0.67MiB。小程序请导入 `apps/client/dist/wechat/live`，`preview`只用于离线演示。
+```powershell
+uv pip install --python .venv/Scripts/python.exe -r requirements-speech.txt
+.\.venv\Scripts\python.exe scripts/prepare_speech_model.py
+```
 
-- **模型开发维护（2026-11-27）**：玉米/花生 20 次分组微调、作物种类 3 项完整微调已结束；最佳作物候选 DINO 为 94.22%，保持未启用。统一训练/推理 EXIF 解码，未来候选启用检查与 95% 门槛一致，来源统计补充实有类别口径；完整 ML 181 项、API 293 项回归通过。维护源码 `4d55ecd` 已同步云机并通过两个 HTTPS 入口联调；网页保持 beta.6，模型包不变。结果与复现命令仍只更新原训练清单。
+默认包在 `artifacts/models/speech/sensevoice-small-int8`，可用 `AGRIVISION_SPEECH_MODEL_DIR` 指定；`AGRIVISION_SPEECH_THREADS` 控制 CPU 线程。准备脚本验证官方包、权重和词表哈希，并保留模型来源与授权文本。
 
-- **1.5.0-beta.6（2026-11-27）**：设置保留浅色、深色和跟随系统，首页新增太阳/月亮快捷切换；拍照区合并为一个有明确反馈的中央主按钮，手机保留相册次入口，电脑缩窄仍上传文件。补齐“我已经拍照给你了”等上下文追问，并约束已有识别时不机械重复补拍；更新小麦条锈病和花生叶病的官方资料依据。
+`GET /api/meta` 的 `speech.ready` 表示接口是否可用。`POST /api/speech/transcriptions` 需要登录，上传字段为 `file`；实际接收16位 PCM WAV、单/双声道、8–48kHz、0.3–60秒、最多8MiB。录音只用于本次转写，不写入病例或训练集；识别文字先留在可编辑草稿。网页麦克风需 HTTPS 或 localhost 及用户权限，微信/App 另需平台权限和真机验证。
 
-- **1.5.0-beta.5（2026-11-27）**：防治方向问题结合照片与资料进入 AI 回答，具体剂量/混配继续核对产品标签；多张清晰照片出现不同线索时不再默认催上传。修正公开资料的登录说明。花生已完成云机与双 HTTPS 接口验收；玉米虽内部留出 98.58%，独立田间仅 40.28%，保持未启用并继续改进。
+## 6. 云端更新与模型接入
 
-- **1.5.0-beta.4（2026-11-27）**：修复“这是什么问题”等照片追问误拦；多张照片按各自病害匹配资料。公开参考资料无需登录，识别/问答/个人记录继续鉴权。中央相机/上传区可点击，电脑缩窄仍使用文件上传；手机标志可返回首页，“我的”直接切换外观，设置只保留一个返回。弹窗键盘单独跟随可视视口，背景画布冻结；真机效果仍需复验。花生候选内部留出准确率 97.50%、Macro-F1 97.74%，完整微调对照继续，未冒充田间效果。
+现用网页为 `https://agrivision.zchenh.xyz`，API为 `https://agriapi.zchenh.xyz`。本机 SSH 别名为 `2v4ali`。服务器采用单进程 CPU API；代码与环境在 `/opt/agrivision`、`/opt/agrivision/.venv`，服务为 `agrivision-api.service`，数据在 `/var/lib/agrivision`，受保护配置在 `/etc/agrivision/api.env`。
 
-- **1.5.0-beta.3（2026-11-27）**：账户接口与会话存储单独成模块，保持登录使用现有 SQLite 保存令牌摘要，服务重启后继续有效；退出、到期或更换密码配置撤销授权。追加真实照片追问后的能力说明与拍摄提示。
-- **1.5.0-beta.2（2026-11-27）**：首页和拍照页使用紧凑移动页头，保留微信胶囊与系统安全区；新对话附图明确确认作物，关闭仍可直接文字提问。平台布局和附图流程分别成模块；登录弹窗只滚动自身正文，避免切换输入框带动页面；回答和识别后增加参考说明。修复识别后自然追问被误判无关、已拍照表述误匹配拍摄教程的问题。后端访问边界独立，记录仍用 SQLite。
-- **1.5.0-beta.1（2026-11-27）**：联网业务统一管理员鉴权，图片链接随会话失效；登录、图片处理和 AI 问答分别限制请求量及并发。回答优先，补充地区等资料和照片均为可选。部署的具体源码提交从 `/api/health` 的 `build_commit` 核对。
-- 小麦 Swin-T 已完成 5 折开发集评估，折平均准确率 97.49%、Macro-F1 96.87%。ConvNeXt 五折也已完成，折平均准确率 97.59%、Macro-F1 97.14%；结果集中维护于 [训练清单](docs/recognition-training-checklist.md#91-已完成的交叉验证结果)。
-- 八类 Swin-T 在实际 2 vCPU / 4 GiB 云机串行 CPU 推理 P50 546 ms、P95 564 ms，测试进程峰值 507 MiB；未计手机上传和 HTTP 排队。候选模型是否已上线以 `/api/meta` 的模型版本为准。
+更新顺序：本地检查并固定提交 → 上传/快进已确认源码 → 在隔离运行目录核对接口与模型状态 → 发布完整 H5 到 `/var/www/agrivision-releases/<提交号>` → 原子切换 `/var/www/agrivision` 软链接 → 重启并检查 API。保留上一版完整网页、源码和受限配置以便回退。网页目录不包含数据集、模型、源码、环境配置或密钥。
+
+模型更新另外处理：在暂存位置校验完整包和 SHA，做 CPU 加载与必要兼容检查，通过独立质量验收后再替换任务目录。网页代码更新不会自动补齐模型；模型包与代码版本分别核对。云机使用 CPU 版框架，不安装训练用 CUDA 包；识别并发和 Torch 线程按已有资源配置，不靠增加 worker 重复加载网络。
+
+每次部署检查两个域名的 `/api/health` 与 `/api/meta`：前者的 `build_commit` 是实际运行源码，后者是各模型真实版本、标签和ready状态。只改业务代码时保留现有模型、数据库、管理员配置与外部服务密钥。
+
+## 7. 日常检查与排障
+
+```powershell
+npm run typecheck
+npm run test:frontend
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe scripts/verify_local_pipeline.py
+```
+
+`verify_local_pipeline.py` 默认只读健康信息并检查匿名访问边界；加 `--username admin` 会隐藏输入密码，创建并清理本次测试记录。只有显式加 `--exercise-provider` 或 `--web` 才请求外部问答服务并消耗用量。用 `--base` 可以指定本地或云端入口，不在命令中放密码。
+
+遇到故障先按入口检查：
+
+- 网页无法打开：检查 `runtime/server-error.log`、8000是否为本项目服务、H5标准产物是否存在。
+- 资料空白或联网失败：检查preview/live、实际API地址、浏览器保存设置、CORS及微信合法域名；本地任意静态端口并不自动拥有云端CORS权限。
+- 显示模型准备中：检查 `/api/meta`、模型根目录、包完整性及依赖；资料卡数量不代表训练类别数量。
+- 401先重新登录；429等待额度/并发释放；语音503检查`speech.reason`。不要将登录或网络错误解释为模型预测结果。
+
+本项目源码使用 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) 声明的非商业许可。数据、图标、照片、预训练/派生权重分别遵守各自来源授权；保留 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、许可、作者署名和必要来源表，不能因整理文档一并删除。
