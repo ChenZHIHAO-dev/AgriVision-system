@@ -20,6 +20,7 @@ const emit = defineEmits<{ back: []; options: []; login: []; profile: [] }>()
     <view class="web-header-leading">
       <template v-if="chat">
         <button
+          hover-class="none"
           class="web-header-button web-header-back"
           :aria-label="backLabel"
           @click="emit('back')"
@@ -33,8 +34,16 @@ const emit = defineEmits<{ back: []; options: []; login: []; profile: [] }>()
     </view>
     <view class="web-header-actions">
       <AppearanceSwitch v-if="showAppearance" />
-      <button v-if="!accountName" class="web-header-button" @click="emit('login')">登录</button>
       <button
+        hover-class="none"
+        v-if="!accountName"
+        class="web-header-button"
+        @click="emit('login')"
+      >
+        登录
+      </button>
+      <button
+        hover-class="none"
         v-else
         class="web-header-button web-header-account"
         aria-label="我的账户"
@@ -73,8 +82,9 @@ const emit = defineEmits<{ back: []; options: []; login: []; profile: [] }>()
 }
 .web-workspace-title {
   color: var(--ink);
+  font-family: var(--brand-font);
   font-size: 17px;
-  font-weight: 650;
+  font-weight: 500;
 }
 .web-header-button {
   display: inline-flex;

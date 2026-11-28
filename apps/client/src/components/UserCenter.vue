@@ -15,7 +15,6 @@ const emit = defineEmits<{
 <template>
   <view class="user-center">
     <!-- #ifndef MP-WEIXIN -->
-    <text class="page-eyebrow">ACCOUNT</text>
     <text class="center-title">我的</text>
     <view class="profile-card panel">
       <view class="profile-avatar">{{ user ? user.name.slice(0, 1) : '我' }}</view>
@@ -110,7 +109,7 @@ const emit = defineEmits<{
   justify-content: center;
   width: 64px;
   height: 64px;
-  border-radius: 23px;
+  border-radius: 16px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 27px;
@@ -303,9 +302,9 @@ const emit = defineEmits<{
 /* #endif */
 /* #ifdef H5 */
 @media (max-width: 760px) {
-  .page-eyebrow,
   .center-title {
-    display: none;
+    font-size: 28px;
+    margin: 0 0 20px;
   }
 }
 /* #endif */

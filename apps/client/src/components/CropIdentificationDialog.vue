@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import UiDialog from './UiDialog.vue'
 import AppIcon from './AppIcon.vue'
 import { crops } from '../lib/options'
@@ -29,6 +29,7 @@ const supportedCrop = computed(() => crops.find((item) => item.id === accepted.v
 const diagnosisReady = computed(() =>
   props.diagnosisModels.some((model) => model.crop === supportedCrop.value?.id && model.ready),
 )
+const manualOpen = ref(false)
 const status = computed(() => {
   if (props.busy) return '正在识别作物…'
   if (props.error) return props.error
@@ -46,7 +47,11 @@ const status = computed(() => {
 </script>
 
 <template>
-  <UiDialog title="识别作物" subtitle="先确认是什么作物，再识别病虫害。" @close="emit('close')">
+  <UiDialog
+    title="识别作物"
+    subtitle="识别叶、茎、穗和果实特征。病害诊断使用独立入口。"
+    @close="emit('close')"
+  >
     <image v-if="photo" class="crop-lookup-photo" :src="photo" mode="aspectFit" />
     <text v-if="accepted" class="crop-lookup-name">可能是{{ accepted.name }}</text>
     <text v-if="result?.experimental" class="crop-lookup-status">
@@ -88,17 +93,25 @@ const status = computed(() => {
       >
         使用{{ supportedCrop.name }}进入症状识别
       </button>
-      <text class="crop-lookup-status">{{ accepted ? '更正作物' : '手动选择' }}</text>
-      <view class="crop-lookup-actions">
-        <button
-          v-for="item in crops"
-          :key="item.id"
-          class="button quiet"
-          @click="emit('select', item.id)"
-        >
-          <AppIcon :name="item.id" :size="20" />{{ item.name }}
-        </button>
-      </view>
+      <button
+        class="crop-manual-toggle"
+        :aria-expanded="manualOpen"
+        @click="manualOpen = !manualOpen"
+      >
+        {{ accepted ? '更正作物' : '手动选择作物' }}<AppIcon name="chevron" :size="16" />
+      </button>
+      <scroll-view v-if="manualOpen" scroll-x class="manual-scroll"
+        ><view class="manual-track">
+          <button
+            v-for="item in crops"
+            :key="item.id"
+            class="button quiet"
+            @click="emit('select', item.id)"
+          >
+            <AppIcon :name="item.id" :size="20" />{{ item.name }}
+          </button>
+        </view></scroll-view
+      >
     </view>
   </UiDialog>
 </template>
@@ -146,5 +159,35 @@ const status = computed(() => {
   background: var(--subtle);
   color: var(--ink);
   font-size: 12px;
+}
+</style>
+
+<style scoped>
+.crop-manual-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+}
+.manual-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.manual-track {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0;
+}
+.manual-track .button {
+  flex: 0 0 auto;
+}
+.crop-lookup-actions .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
 }
 </style>

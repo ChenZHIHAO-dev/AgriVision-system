@@ -44,6 +44,7 @@ function updateSearch(event: unknown) {
         :style="{ width: (search === undefined && !compact ? frame.side : 48) + 'px' }"
       >
         <button
+          hover-class="none"
           v-if="showBack"
           class="wechat-header-button"
           :aria-label="backLabel"
@@ -52,6 +53,7 @@ function updateSearch(event: unknown) {
           <AppIcon name="back" :size="21" />
         </button>
         <button
+          hover-class="none"
           v-if="showHistory"
           class="wechat-header-button"
           aria-label="打开历史记录"
@@ -80,12 +82,13 @@ function updateSearch(event: unknown) {
           @open="emit('options')"
         />
         <button
+          hover-class="none"
           v-else-if="compact"
           class="header-brand-mark"
           aria-label="宛田观叶，返回首页"
           @click="emit('home')"
         >
-          <AppIcon name="leaf" :size="23" />
+          <AppIcon name="leaf" :size="22" tone="green" /><text>宛田观叶</text>
         </button>
         <text v-else-if="!nativeTitle" class="wechat-header-title">{{ title }}</text>
       </view>
@@ -104,10 +107,14 @@ function updateSearch(event: unknown) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  gap: 7px;
+  min-width: 44px;
   height: 44px;
-  border-radius: 11px;
-  background: var(--accent-soft);
+  font-family: var(--brand-font);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 .wechat-header {
   flex-shrink: 0;
@@ -145,9 +152,11 @@ function updateSearch(event: unknown) {
   border-radius: 12px;
   color: var(--ink);
 }
-.wechat-header-button:active,
 .wechat-header-button[aria-expanded='true'] {
-  background: var(--pressed);
+  color: var(--navigation-ink);
+}
+.wechat-header-button:active :deep(.app-icon) {
+  transform: scale(0.9);
 }
 .wechat-header-center {
   display: flex;

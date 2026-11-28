@@ -58,6 +58,7 @@ import RecognitionScopeDialog from '../../components/RecognitionScopeDialog.vue'
 import CropIdentificationDialog from '../../components/CropIdentificationDialog.vue'
 import DashboardHome from '../../components/DashboardHome.vue'
 import NavigationDock from '../../components/NavigationDock.vue'
+import GuidedCamera from '../../components/GuidedCamera.vue'
 import KnowledgeLibrary from '../../components/KnowledgeLibrary.vue'
 import { createDraftStore, type Draft } from '../../lib/drafts'
 import ConversationDrawer from '../../components/ConversationDrawer.vue'
@@ -106,9 +107,6 @@ const { isMobile, nativeWindow, keyboardHeight, keyboardDuration, receiveNativeK
 
 type Tab = MainPage
 let startPage: MainPage = 'home'
-// #ifdef MP-WEIXIN
-startPage = 'identify'
-// #endif
 const viewPath = ref(initialPath(startPage))
 const tab = computed({
   get: () => viewPath.value.page,
@@ -137,6 +135,7 @@ function openCropLookup() {
 function useCropLookup(value: Crop) {
   chooseCrop(value)
   cropLookup.value = null
+  navigate('identify')
 }
 async function lookUpCrop(state: NonNullable<typeof cropLookup.value>, path: string) {
   state.busy = true
@@ -212,12 +211,32 @@ const location = ref(''),
 const editStage = ref('不清楚'),
   editLocation = ref(''),
   editNote = ref('')
-const homeSection = ref<'recent' | 'resources' | 'news'>('recent')
+const homeSection = ref<'resources' | 'news'>('resources')
+const libraryCrop = ref('all')
+const libraryParent = ref<MainPage>('home')
+function openCropLibrary(value: string = 'all') {
+  if (tab.value !== 'knowledge') libraryParent.value = tab.value
+  libraryCrop.value = value
+  navigate('knowledge')
+}
+function captureFromDock() {
+  if (busy.value) return
+  // 作物识别与病害诊断分开：中央相机先确认作物，不默认将所有照片当小麦。
+  if (businessLoginRequired(mode.value, !!user.value)) {
+    requestBusinessLogin('photo', desktopCapture.value ? 'album' : 'camera', 'crop')
+    return
+  }
+  openCropLookup()
+  choosePhoto(desktopCapture.value ? 'album' : 'camera', 'crop')
+}
 const leavingChat = ref(false)
 let backTimer: ReturnType<typeof setTimeout> | undefined
 function mobileBack() {
-  if (chatMode.value) backView()
-  else navigate(tab.value === 'history' ? 'home' : 'profile')
+  if (chatMode.value) {
+    if (viewPath.value.layers.length === 1) navigate('home')
+    else backView()
+  } else if (tab.value === 'knowledge') navigate(libraryParent.value)
+  else navigate(tab.value === 'history' ? 'identify' : 'profile')
 }
 const historyDrawerOpen = ref(false),
   photoSourceOpen = ref(false),
@@ -270,16 +289,21 @@ const inspecting = computed(
   () => viewPath.value.layers[viewPath.value.layers.length - 1] === 'inspector',
 )
 const backLabel = computed(() =>
-  viewPath.value.layers.includes('result')
-    ? '返回结果'
-    : {
-        home: '返回首页',
-        identify: '返回拍照',
-        profile: '返回我的',
-        settings: '返回设置',
-        history: '返回记录',
-        knowledge: '返回资料',
-      }[tab.value],
+  !chatMode.value && tab.value === 'knowledge'
+    ? libraryParent.value === 'identify'
+      ? '返回诊断'
+      : '返回首页'
+    : viewPath.value.layers.includes('result')
+      ? '返回结果'
+      : {
+          home: '返回首页',
+          assistant: '返回 AI 对话',
+          identify: '返回拍照',
+          profile: '返回我的',
+          settings: '返回设置',
+          history: '返回记录',
+          knowledge: '返回资料',
+        }[tab.value],
 )
 const lastPhotoCase = ref<CaseRecord | null>(null)
 let messageAttempt: { id: string; text: string; caseId: string } | null = null
@@ -294,8 +318,9 @@ const title = computed(() =>
   chatMode.value && current.value
     ? conversationTitle(current.value)
     : {
-        home: '工作台',
-        identify: '拍照识别',
+        home: '首页',
+        assistant: 'AI 对话',
+        identify: '作物诊断',
         history: '历史记录',
         knowledge: '参考资料',
         profile: '我的',
@@ -307,14 +332,18 @@ const wechatTitle = computed(() =>
   !chatMode.value && tab.value === 'home' ? '宛田观叶' : title.value,
 )
 const wechatBack = computed(
-  () => chatMode.value || tab.value === 'history' || tab.value === 'settings',
+  () => chatMode.value || ['history', 'settings', 'knowledge'].includes(tab.value),
 )
 const wechatProfile = computed(() => !chatMode.value && tab.value === 'profile')
 const wechatSearch = computed(() =>
   !chatMode.value && tab.value === 'history' && user.value ? query.value : undefined,
 )
 const wechatBackLabel = computed(() =>
-  chatMode.value ? backLabel.value : tab.value === 'settings' ? '返回我的' : '返回首页',
+  chatMode.value || tab.value === 'knowledge'
+    ? backLabel.value
+    : tab.value === 'settings'
+      ? '返回我的'
+      : '返回诊断',
 )
 // #endif
 const emptyChat = computed(
@@ -381,7 +410,7 @@ onMounted(() => {
   stopNativeNavigation = watch(
     [wechatTitle, resolvedTheme, nativeWeChatTitle],
     ([label, theme, nativeTitle]) => {
-      const backgroundColor = theme === 'dark' ? '#111111' : '#e9edeb'
+      const backgroundColor = theme === 'dark' ? '#111111' : '#ffffff'
       if (nativeTitle) uni.setNavigationBarTitle({ title: label })
       uni.setNavigationBarColor({
         frontColor: theme === 'dark' ? '#ffffff' : '#000000',
@@ -465,6 +494,10 @@ async function refresh() {
   }
 }
 function navigate(value: Tab) {
+  if (value === 'assistant') {
+    openConsultation()
+    return
+  }
   if (value === 'history' && !user.value) {
     requestConsultationLogin('history')
     return
@@ -640,7 +673,10 @@ async function signedIn(result: AuthSuccess) {
     } else if (intent.action === 'photo') {
       await refresh()
       if (selectedPhoto.value) await startCase()
-      else choosePhoto(intent.photoSource || 'album', intent.photoTarget || 'identify')
+      else {
+        if (intent.photoTarget === 'crop') openCropLookup()
+        choosePhoto(intent.photoSource || 'album', intent.photoTarget || 'identify')
+      }
     } else if (intent.action === 'crop') {
       await refresh()
       openCropLookup()
@@ -710,9 +746,67 @@ function confirmRegion() {
   if (editOpen.value) editLocation.value = location.value
   regionOpen.value = false
 }
+type PhotoTarget = 'identify' | 'supplement' | 'crop'
+const cameraTarget = ref<PhotoTarget | null>(null)
+const ownedCameraUrls = new Set<string>()
+const activeCameraUploads = new Set<string>()
+const cameraCrop = ref<Crop>(crop.value)
+async function acceptPhoto(path: string, target: PhotoTarget, selectedCrop: Crop) {
+  activeCameraUploads.add(path)
+  try {
+    if (target === 'crop') {
+      const lookup = cropLookup.value
+      if (lookup && !lookup.busy) await lookUpCrop(lookup, path)
+    } else if (target === 'supplement') await addPhoto(path)
+    else {
+      selectedPhoto.value = { path, crop: selectedCrop }
+      error.value = ''
+      await startCase()
+    }
+  } finally {
+    activeCameraUploads.delete(path)
+    releaseCameraUrls()
+  }
+}
+function releaseCameraUrls() {
+  // #ifdef H5
+  for (const path of ownedCameraUrls) {
+    if (
+      activeCameraUploads.has(path) ||
+      path === cropLookup.value?.photo ||
+      path === selectedPhoto.value?.path ||
+      path === scanPhoto.value
+    )
+      continue
+    URL.revokeObjectURL(path)
+    ownedCameraUrls.delete(path)
+  }
+  // #endif
+}
+watch(
+  () => [cropLookup.value?.photo, selectedPhoto.value?.path, scanPhoto.value],
+  releaseCameraUrls,
+)
+onUnmounted(() => {
+  // #ifdef H5
+  for (const path of ownedCameraUrls) URL.revokeObjectURL(path)
+  // #endif
+})
+function cameraPhoto(path: string) {
+  if (path.startsWith('blob:')) ownedCameraUrls.add(path)
+  const target = cameraTarget.value
+  cameraTarget.value = null
+  if (target) acceptPhoto(path, target, cameraCrop.value)
+}
+function cameraAlternative(source: 'camera' | 'album') {
+  const target = cameraTarget.value
+  cameraTarget.value = null
+  if (target) choosePhoto(source, target, true)
+}
 function choosePhoto(
   source: 'album' | 'camera' = 'album',
-  target: 'identify' | 'supplement' | 'crop' = 'identify',
+  target: PhotoTarget = 'identify',
+  systemCamera = false,
 ) {
   if (businessLoginRequired(mode.value, !!user.value)) {
     requestBusinessLogin('photo', source, target)
@@ -725,6 +819,11 @@ function choosePhoto(
   )
     return
   const selectedCrop = crop.value
+  if (source === 'camera' && !systemCamera) {
+    cameraCrop.value = selectedCrop
+    cameraTarget.value = target
+    return
+  }
   uni.chooseImage({
     count: 1,
     sizeType: ['compressed'],
@@ -735,15 +834,7 @@ function choosePhoto(
         showToast('图片不能超过 8MB，请压缩后重试')
         return
       }
-      const path = result.tempFilePaths[0]
-      if (target === 'crop') {
-        if (lookup && lookup === cropLookup.value) await lookUpCrop(lookup, path)
-      } else if (target === 'supplement') await addPhoto(path)
-      else {
-        selectedPhoto.value = { path, crop: selectedCrop }
-        error.value = ''
-        await startCase()
-      }
+      await acceptPhoto(result.tempFilePaths[0], target, selectedCrop)
     },
     fail: (value) => {
       if (!value.errMsg?.includes('cancel')) showToast('未能打开相册或相机，请检查权限后重试')
@@ -1460,6 +1551,14 @@ function newFromDrawer() {
     ]"
     :style="appStyle"
   >
+    <GuidedCamera
+      v-if="cameraTarget"
+      :purpose="cameraTarget === 'crop' ? 'crop' : 'diagnosis'"
+      @close="cameraTarget = null"
+      @photo="cameraPhoto"
+      @album="cameraAlternative('album')"
+      @system="cameraAlternative('camera')"
+    />
     <!-- #ifdef H5 -->
     <GlobalNavigation
       v-if="!isMobile"
@@ -1569,7 +1668,8 @@ function newFromDrawer() {
                   compact
                 />
                 <view v-if="emptyChat" class="chat-welcome"
-                  ><view class="welcome-mark">🌱</view><text class="welcome-title">询问 AI</text
+                  ><view class="welcome-mark"><AppIcon name="leaf" :size="32" /></view
+                  ><text class="welcome-title">询问 AI</text
                   ><text class="muted">描述症状、询问种植管理，或添加照片进行识别。</text
                   ><view class="welcome-topics"
                     ><button
@@ -1589,7 +1689,9 @@ function newFromDrawer() {
                   class="message-row"
                   :class="message.role"
                 >
-                  <view v-if="message.role === 'assistant'" class="assistant-avatar">🌱</view>
+                  <view v-if="message.role === 'assistant'" class="assistant-avatar"
+                    ><AppIcon name="leaf" :size="20"
+                  /></view>
                   <view class="message-content"
                     ><text v-if="message.role === 'assistant'" class="message-author"
                       >观叶助手
@@ -1739,6 +1841,8 @@ function newFromDrawer() {
                   ref="composer"
                   v-model="chatText"
                   :dark="resolvedTheme === 'dark'"
+                  :voice-ready="meta?.speech?.ready || false"
+                  :voice-reason="meta?.speech?.reason || '当前测试后端尚未启用语音识别。'"
                   v-model:model="chatModel"
                   v-model:thinking="chatThinking"
                   v-model:web-search="chatWebSearch"
@@ -1760,21 +1864,26 @@ function newFromDrawer() {
           v-show="!chatMode"
           v-model:section="homeSection"
           :mobile="isMobile"
-          @consult="startConsultation()"
-          :records="records"
+          @consult="openConsultation"
           :cards="cards"
-          :logged-in="!!user"
           @card="selectedCard = $event"
           @source="openSource"
-          @capture="navigate('identify')"
-          @open="openConversation"
-          @history="navigate('history')"
-          @login="requestConsultationLogin('history')"
+          @capture="captureFromDock"
+          @diagnose="navigate('identify')"
+          @library="openCropLibrary"
         />
         <scroll-view v-if="tab !== 'home'" v-show="!chatMode" scroll-y class="page-scroll">
           <view :key="tab" class="page-content" :style="profilePageStyle">
             <template v-if="tab === 'identify'"
               ><PhotoCapture
+                :cards="cards"
+                @card="selectedCard = $event"
+                @source="openSource"
+                :records="records"
+                :logged-in="!!user"
+                @open="openConversation"
+                @history="navigate('history')"
+                @library="openCropLibrary"
                 :crop="crop"
                 :models="meta?.models || []"
                 :busy="busy"
@@ -1872,7 +1981,11 @@ function newFromDrawer() {
               ><UserSettings :show-back="!isMobile" @back="navigate('profile')"
             /></template>
             <template v-else
-              ><KnowledgeLibrary :cards="cards" @open="selectedCard = $event" @source="openSource"
+              ><KnowledgeLibrary
+                :initial-crop="libraryCrop"
+                :cards="cards"
+                @open="selectedCard = $event"
+                @source="openSource"
             /></template>
           </view>
         </scroll-view>
@@ -1881,6 +1994,9 @@ function newFromDrawer() {
         v-if="isMobile && !chatMode"
         :active="tab"
         :keyboard-open="keyboardHeight > 0"
+        :busy="busy"
+        @capture="captureFromDock"
+        @consult="openConsultation"
         @navigate="navigate"
       />
     </view>
@@ -2210,8 +2326,9 @@ function newFromDrawer() {
   width: 100%;
 }
 .page-content {
-  max-width: 1320px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   padding: 30px 34px 20px;
 }
 .list-toolbar {

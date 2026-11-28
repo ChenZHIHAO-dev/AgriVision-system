@@ -1,0 +1,192 @@
+[
+  {
+    "key": "wheat-plant",
+    "title": "field-of-wheat",
+    "author": "Chaos Tyrone",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/field-of-wheat-23391538/",
+    "url": "https://images.pexels.com/photos/23391538/pexels-photo-23391538.jpeg?w=600",
+    "checked": "2026-11-27",
+    "download_sha256": "66fdbc080b7e333870a4f9da8289ae50a4cff1580bf627f6483c720cb0e99967",
+    "file": "apps/client/src/static/crop-photos/wheat-plant.jpg",
+    "sha256": "b8590f570bd78a2b21b8a5821a206bd766944bcedad4828c46c9adc54e269abb",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "wheat-detail",
+    "title": "ripe-wheat-field",
+    "author": "Evgeniya Kuzmina",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/ripe-wheat-field-10924605/",
+    "url": "https://images.pexels.com/photos/10924605/pexels-photo-10924605.jpeg?w=600",
+    "checked": "2026-11-27",
+    "download_sha256": "7c9737bd799a24988c98595c3084cb94ce50eb2362c9090e55839b3821ceedae",
+    "file": "apps/client/src/static/crop-photos/wheat-detail.jpg",
+    "sha256": "5727a16e03763b38519944d6b7684753bbfed5c9efc57bd47d938e9ab6e92d30",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "wheat-atlas",
+    "file": "apps/client/src/static/crop-photos/wheat-atlas.jpg",
+    "sha256": "18c70dbed75f9ffca5ce589805d33b0322bf58575463d3f52a81165556f77c73",
+    "sources": [
+      "wheat-plant",
+      "wheat-detail"
+    ],
+    "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  },
+  {
+    "key": "maize-plant",
+    "title": "lush-green-corn-field-in-summer-light",
+    "author": "#D67 HUNTER",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/lush-green-corn-field-in-summer-light-35067651/",
+    "url": "https://images.pexels.com/photos/35067651/pexels-photo-35067651.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "16a4740a933edb9a1a34cd917853ab828360cfec94242fce5925b9e9b63fad27",
+    "file": "apps/client/src/static/crop-photos/maize-plant.jpg",
+    "sha256": "9d14704ca21ea973428671eae2420cf02cb96d5aaf2e3e5aa0d8408a1c2bdfef",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "maize-detail",
+    "title": "yellow-corn",
+    "author": "mali maeder",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/yellow-corn-547263/",
+    "url": "https://images.pexels.com/photos/547263/pexels-photo-547263.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "52477b4adb40b382c0e02a9bfd0303eb9caf2149b7f210ae30dd9bf38ac60aad",
+    "file": "apps/client/src/static/crop-photos/maize-detail.jpg",
+    "sha256": "cd300f791167d71cdfe03266c4f782600d84e09d26fc180db7a08741bbfd7b7a",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "maize-atlas",
+    "file": "apps/client/src/static/crop-photos/maize-atlas.jpg",
+    "sha256": "a871bf1a08a99642f86c374850ca25657281f0d6f9c611ee5929fa5458769574",
+    "sources": [
+      "maize-plant",
+      "maize-detail"
+    ],
+    "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  },
+  {
+    "key": "peanut-plant",
+    "title": "Healthy leaf IMG_0308.JPG",
+    "author": "Aishwarya Manvikar · A. Padmanabha Reddy",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "page": "https://data.mendeley.com/datasets/22p2vcbxfk/3",
+    "url": "https://huggingface.co/datasets/Project-AgML/groundnut_leaf_disease_classification_2/tree/bc2dda7f693d784900d73bba4a1bf8c4cad868fd",
+    "checked": "2026-11-27",
+    "download_sha256": "31ce33ab56dbfb32499216c6b6b6322cc48b1b9a270477ef37633e2206686d48",
+    "file": "apps/client/src/static/crop-photos/peanut-plant.jpg",
+    "sha256": "672197f3cae4494753e9d52a5a23ca0d1360a8262ec4368c88aa7bcaeedb094a",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "peanut-detail",
+    "title": "close-up-photo-of-peanuts",
+    "author": "shattha pilabut",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/close-up-photo-of-peanuts-135755/",
+    "url": "https://images.pexels.com/photos/135755/pexels-photo-135755.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "ea62da919783c7add8c6f2bd9e0a6ef1e7c11200325ac7955c27ad0c7a1a7540",
+    "file": "apps/client/src/static/crop-photos/peanut-detail.jpg",
+    "sha256": "6190abadfd13828fca3e5f38f2b01675247589cb20486845ce8b8b1eeb1e4926",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "peanut-atlas",
+    "file": "apps/client/src/static/crop-photos/peanut-atlas.jpg",
+    "sha256": "1223ee3040baac063ae7b62b7d883340d1e73d0dbd6ec1f307e2a0e4fc851e5d",
+    "sources": [
+      "peanut-plant",
+      "peanut-detail"
+    ],
+    "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  },
+  {
+    "key": "cucumber-plant",
+    "title": "close-up-photo-of-a-green-cucumber-on-a-stem",
+    "author": "Mariya Muschard",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/close-up-photo-of-a-green-cucumber-on-a-stem-9020085/",
+    "url": "https://images.pexels.com/photos/9020085/pexels-photo-9020085.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "3527b3f9731d2a2d645b8eb2d8688e93e9df621fcbd48391a9e3c2c69447ed95",
+    "file": "apps/client/src/static/crop-photos/cucumber-plant.jpg",
+    "sha256": "30eee196a1fdb158f289c2890a2ebdcbecb5c1903f1ea564311d1ae24b4cd0b3",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "cucumber-detail",
+    "title": "cucumber",
+    "author": "Lo",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/cucumber-2329440/",
+    "url": "https://images.pexels.com/photos/2329440/pexels-photo-2329440.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "07ad198e07775b39fbeb2fc75155e2a6c72491afcee91eb8dac978876eb45d1f",
+    "file": "apps/client/src/static/crop-photos/cucumber-detail.jpg",
+    "sha256": "a3f62d23d76aa0830a78739d2803e517143732b99815af6a8f726cf517a3bc88",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "cucumber-atlas",
+    "file": "apps/client/src/static/crop-photos/cucumber-atlas.jpg",
+    "sha256": "044391f435a39186516b7108463ec4d1dea9b31078d54f67d966187006693a8f",
+    "sources": [
+      "cucumber-plant",
+      "cucumber-detail"
+    ],
+    "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  },
+  {
+    "key": "tomato-plant",
+    "title": "potted-green-tomato-plant-growing-in-room-on-windowsill",
+    "author": "bacho nadiradze",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/potted-green-tomato-plant-growing-in-room-on-windowsill-7208483/",
+    "url": "https://images.pexels.com/photos/7208483/pexels-photo-7208483.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "942b219762df41dc32925f89b62b4b6290fb80fd4ef353d4d985c23a54f37306",
+    "file": "apps/client/src/static/crop-photos/tomato-plant.jpg",
+    "sha256": "3fa5aebcd31874badf8f87d96b0a6ff147236ffd45941cc5fc6d26968d71da7a",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "tomato-detail",
+    "title": "close-up-shot-of-a-tomatoes",
+    "author": "Eric Nixon",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "page": "https://www.pexels.com/photo/close-up-shot-of-a-tomatoes-9889794/",
+    "url": "https://images.pexels.com/photos/9889794/pexels-photo-9889794.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "checked": "2026-11-27",
+    "download_sha256": "e2849c95000720e74dcdba3fb8a3126b790017b0dd48ecf75162544726e2235e",
+    "file": "apps/client/src/static/crop-photos/tomato-detail.jpg",
+    "sha256": "7d79acc57d93c206a7a8ccab94575c7ad803eba11d956f91dc6f8d10dad93748",
+    "processing": "EXIF orientation, square crop, resize to 360x360, JPEG quality 73; no generative edits"
+  },
+  {
+    "key": "tomato-atlas",
+    "file": "apps/client/src/static/crop-photos/tomato-atlas.jpg",
+    "sha256": "81a5f11c8d9d7f29f436651030ccfe505da9f2b3eefa26ce6bcd0717b0b85d9e",
+    "sources": [
+      "tomato-plant",
+      "tomato-detail"
+    ],
+    "processing": "Two real photographs cropped, resized and combined at diagonal seam; no generated content"
+  }
+]

@@ -1,0 +1,242 @@
+{
+  "checked": "2026-11-28",
+  "scope": "Eight added examples. Existing three tomato PlantVillage records retained in THIRD_PARTY_NOTICES.md.",
+  "images": [
+    {
+      "card_id": "wheat_stripe_rust",
+      "crop": "wheat",
+      "frontend_path": "apps/client/src/static/diseases/wheat_stripe_rust.jpg",
+      "dataset_url": "https://zenodo.org/records/15621359",
+      "source_url": "https://zenodo.org/records/15621359",
+      "authors": [
+        "Chaowei Ma"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Stripe Rust",
+      "source_local_path": "data/wheat/reference/images/wheat_stripe_rust/henan-yuanyang-15621359/StripeRust 0000024.jpg",
+      "source_sha256": "2371cca370f9b54cf5be5bd2cb8e3adc9b1e1919735d3bece204d5da7cf159f8",
+      "frontend_sha256": "f847ee606ba02fa07a0e4bc9f1b2d18a397d3e3f50a99972a868de7287130374",
+      "source_size": [
+        768,
+        1024
+      ],
+      "frontend_size": [
+        480,
+        640
+      ],
+      "frontend_bytes": 24583,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "maize_common_rust",
+      "crop": "maize",
+      "frontend_path": "apps/client/src/static/diseases/maize_common_rust.jpg",
+      "dataset_url": "https://github.com/spMohanty/PlantVillage-Dataset/tree/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color",
+      "source_url": "https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Corn_%28maize%29___Common_rust_/RS_Rust%201566.JPG",
+      "authors": [
+        "Sharada P. Mohanty",
+        "David P. Hughes",
+        "Marcel Salathé"
+      ],
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_label": "Corn_(maize)___Common_rust_",
+      "source_local_path": "data/maize/sources/plantvillage-maize-color/raw/Corn_(maize)___Common_rust_/RS_Rust 1566.JPG",
+      "source_sha256": "5519f4601bd314f1dcb9a80155f90c3ca9b93b5b2de07ebc17fa8eccf5181b18",
+      "frontend_sha256": "4e845174556a50cde084daf603925a0cb75ec7584e8591dd52d1bafe5a0be2b6",
+      "source_size": [
+        256,
+        256
+      ],
+      "frontend_size": [
+        256,
+        256
+      ],
+      "frontend_bytes": 17862,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "peanut_leaf_spot",
+      "crop": "peanut",
+      "frontend_path": "apps/client/src/static/diseases/peanut_leaf_spot.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/x6x5jkk873/2",
+      "source_url": "https://data.mendeley.com/datasets/x6x5jkk873/2",
+      "authors": [
+        "Buddhadev Sasmal",
+        "Arunita Das",
+        "Krishna Gopal Dhal",
+        "Belal Saheb",
+        "Ruba Abu Khurma",
+        "Pedro A. Castillo-Valdivieso"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "LEAF SPOT (EARLY AND LATE)",
+      "source_local_path": "data/peanut/sources/mendeley-x6x5jkk873-v2/raw/LEAF SPOT (EARLY AND LATE)/Leaf Spot (10).jpg",
+      "source_sha256": "4a5047d1625f97cd43304dd82b186c02681653d86be5d97aef7d8b87817930a2",
+      "frontend_sha256": "463eaed5bd78724c3bcf128daabb8f980504e39c89eb4efaeb6c7e3610a41c9e",
+      "source_size": [
+        4624,
+        3472
+      ],
+      "frontend_size": [
+        640,
+        481
+      ],
+      "frontend_bytes": 56186,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "cucumber_downy_mildew",
+      "crop": "cucumber",
+      "frontend_path": "apps/client/src/static/diseases/cucumber_downy_mildew.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/y6d3z6f8z9/1",
+      "source_url": "https://data.mendeley.com/datasets/y6d3z6f8z9/1",
+      "authors": [
+        "Nusrat Sultana",
+        "Sumaita Binte Shorif",
+        "Morium Akter",
+        "Mohammad Shorif Uddin"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Downy Mildew",
+      "source_local_path": "data/cucumber/sources/mendeley-y6d3z6f8z9-v1/raw/Original Image/Downy Mildew/Downy Mildew (10).jpg",
+      "source_sha256": "2895110e065510eee7f1e15c70ede07a95a0ca58ed83a313f03fb5b95ed5ad37",
+      "frontend_sha256": "df7fd5642a15b703303b965b188f1bb93d52327cdb9f6ac0cde74a82596e3e47",
+      "source_size": [
+        2296,
+        1724
+      ],
+      "frontend_size": [
+        640,
+        481
+      ],
+      "frontend_bytes": 53667,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "wheat_leaf_rust",
+      "crop": "wheat",
+      "frontend_path": "apps/client/src/static/diseases/wheat_leaf_rust.jpg",
+      "dataset_url": "https://zenodo.org/records/15621359",
+      "source_url": "https://zenodo.org/records/15621359",
+      "authors": [
+        "Chaowei Ma"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Leaf Rust",
+      "source_local_path": "data/wheat/reference/images/wheat_leaf_rust/henan-yuanyang-15621359/LeafRust 0000018.jpg",
+      "source_sha256": "8466772bd28619be2da38ad39303d86c18e5d73118a284d8cb4bcf5bc99ff76e",
+      "frontend_sha256": "babf3a0798c4b168befc72acbcc9f952ef522ad9df7de6358ed8dda16ec96018",
+      "source_size": [
+        1024,
+        765
+      ],
+      "frontend_size": [
+        640,
+        478
+      ],
+      "frontend_bytes": 53899,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "maize_northern_blight",
+      "crop": "maize",
+      "frontend_path": "apps/client/src/static/diseases/maize_northern_blight.jpg",
+      "dataset_url": "https://github.com/spMohanty/PlantVillage-Dataset/tree/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color",
+      "source_url": "https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Corn_%28maize%29___Northern_Leaf_Blight/0079c731-80f5-4fea-b6a2-4ff23a7ce139___RS_NLB%204121.JPG",
+      "authors": [
+        "Sharada P. Mohanty",
+        "David P. Hughes",
+        "Marcel Salathé"
+      ],
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_label": "Corn_(maize)___Northern_Leaf_Blight",
+      "source_local_path": "data/maize/sources/plantvillage-maize-color/raw/Corn_(maize)___Northern_Leaf_Blight/0079c731-80f5-4fea-b6a2-4ff23a7ce139___RS_NLB 4121.JPG",
+      "source_sha256": "83603f7ebab40769cea0148d0ec2cc3d478df8e85dcd77147a624ad02c14c5ed",
+      "frontend_sha256": "c56ca2d6051860decc5a61500aa2df91b84c9bdcd9bc80cc34871182a2ab4713",
+      "source_size": [
+        256,
+        256
+      ],
+      "frontend_size": [
+        256,
+        256
+      ],
+      "frontend_bytes": 16897,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "peanut_rust",
+      "crop": "peanut",
+      "frontend_path": "apps/client/src/static/diseases/peanut_rust.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/x6x5jkk873/2",
+      "source_url": "https://data.mendeley.com/datasets/x6x5jkk873/2",
+      "authors": [
+        "Buddhadev Sasmal",
+        "Arunita Das",
+        "Krishna Gopal Dhal",
+        "Belal Saheb",
+        "Ruba Abu Khurma",
+        "Pedro A. Castillo-Valdivieso"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "RUST",
+      "source_local_path": "data/peanut/sources/mendeley-x6x5jkk873-v2/raw/RUST/Rust (100).jpg",
+      "source_sha256": "c36a9126b4173eb506e46cdfba84ecced5ef6604cdfd56c885485638e9f2f382",
+      "frontend_sha256": "9cd18086e1a325f41ca47e94755102ae80c7cec204f7bb10cd6c7abb3a630f6f",
+      "source_size": [
+        4624,
+        3472
+      ],
+      "frontend_size": [
+        640,
+        481
+      ],
+      "frontend_bytes": 52436,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    },
+    {
+      "card_id": "cucumber_anthracnose",
+      "crop": "cucumber",
+      "frontend_path": "apps/client/src/static/diseases/cucumber_anthracnose.jpg",
+      "dataset_url": "https://data.mendeley.com/datasets/y6d3z6f8z9/1",
+      "source_url": "https://data.mendeley.com/datasets/y6d3z6f8z9/1",
+      "authors": [
+        "Nusrat Sultana",
+        "Sumaita Binte Shorif",
+        "Morium Akter",
+        "Mohammad Shorif Uddin"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_label": "Anthracnose",
+      "source_local_path": "data/cucumber/sources/mendeley-y6d3z6f8z9-v1/raw/Original Image/Anthracnose/Anthracnose (101).jpg",
+      "source_sha256": "123aac389550bcfd2facdd33ac6cb96dd66aa0322e78b400b07a52a4f133fa7d",
+      "frontend_sha256": "9111aee9877d58ada1b1bc3646babdfa39b463ec5493c49c42baeee1124792c5",
+      "source_size": [
+        2296,
+        1724
+      ],
+      "frontend_size": [
+        640,
+        481
+      ],
+      "frontend_bytes": 47455,
+      "processing": "EXIF direction normalization, whole-image proportional resize to max 640px, JPEG quality84. No crop, retouching, sharpening or generated lesions.",
+      "review": "Selected from original-source files; visible subject/label match reviewed, no evident watermark or face. Dataset disease label is not independent diagnosis."
+    }
+  ]
+}

@@ -168,6 +168,11 @@ async function usePreview() {
 <style scoped>
 /* #ifdef H5 */
 @media (max-width: 760px) {
+  /* The keyboard can have different toolbar heights for username and password.
+     Keep the form's top edge fixed; only the body gives up space and scrolls. */
+  .auth-dialog :deep(.dialog-frame) {
+    align-items: flex-start;
+  }
   /* 登录布局始终紧凑，不在 focus/blur 时切换高度，给小屏键盘留出输入区。 */
   .auth-dialog :deep(.dialog-heading) {
     padding: 12px 20px 8px;
@@ -181,6 +186,11 @@ async function usePreview() {
   .auth-dialog :deep(.dialog-footer) {
     padding: 10px 20px;
   }
+}
+/* #endif */
+/* #ifndef H5 */
+.auth-dialog :deep(.dialog-frame) {
+  align-items: flex-start;
 }
 /* #endif */
 .preview-account-note {

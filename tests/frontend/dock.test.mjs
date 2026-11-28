@@ -121,7 +121,8 @@ async function mounted(run) {
   const { Dock, createApp, h, ref, nextTick } = module.exports
   const active = ref('identify'),
     hidden = ref(false),
-    changes = []
+    changes = [],
+    actions = []
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
@@ -129,6 +130,8 @@ async function mounted(run) {
       h(Dock, {
         active: active.value,
         keyboardOpen: hidden.value,
+        onCapture: () => actions.push('capture'),
+        onConsult: () => actions.push('consult'),
         onNavigate: (page) => {
           changes.push(page)
           active.value = page
@@ -170,6 +173,8 @@ async function mounted(run) {
       bar,
       buttons: [...bar.querySelectorAll('button')],
       changes,
+      actions,
+      active,
       clock,
       tick: nextTick,
       point,
@@ -185,87 +190,48 @@ async function mounted(run) {
   }
 }
 
-test('actual dock renders held glass and commits one release destination, ignoring the trailing click', () =>
-  mounted(async ({ window, host, bar, buttons, changes, clock, tick, point }) => {
-    point(buttons[0], 'down')
-    clock.advance(279)
-    await tick()
-    assert.equal(host.querySelector('.dock-glass'), null)
-    clock.advance(1)
-    await tick()
-    assert.ok(host.querySelector('.dock-glass'))
-    assert.equal(bar.classList.contains('is-dragging'), true)
-    point(window, 'move', 317, 795)
-    await tick()
-    assert.equal(buttons[2].classList.contains('drag-preview'), true)
+test('five-slot navigation separates camera action from diagnosis and AI destinations', async () => {
+  await mounted(async ({ buttons, changes, actions, active, tick }) => {
+    assert.equal(buttons.length, 5)
+    assert.deepEqual(
+      buttons.map((button) => button.getAttribute('aria-label')),
+      ['首页', '诊断', '拍照识别作物', 'AI 对话', '我的'],
+    )
+    assert.equal(buttons[1].getAttribute('aria-current'), 'page')
+    buttons[2].click()
+    assert.deepEqual(actions, ['capture'])
     assert.deepEqual(changes, [])
-    point(window, 'up', 317, 795)
+    buttons[3].click()
+    assert.deepEqual(actions, ['capture', 'consult'])
+    active.value = 'assistant'
+    await tick()
+    assert.equal(buttons[3].getAttribute('aria-current'), 'page')
+    buttons[4].click()
     await tick()
     assert.deepEqual(changes, ['profile'])
-    assert.equal(buttons[2].getAttribute('aria-current'), 'page')
-    assert.ok(host.querySelector('.dock-glass.settling'))
+    assert.equal(buttons[4].getAttribute('aria-current'), 'page')
     buttons[0].click()
     await tick()
-    assert.deepEqual(changes, ['profile'])
-    clock.advance(460)
-    await tick()
-    assert.equal(host.querySelector('.dock-glass'), null)
-  }))
-
-test('actual dock cancels a vertical swipe or a held pointer leaving the page without navigation', () =>
-  mounted(async ({ window, host, buttons, changes, clock, tick, point }) => {
-    point(buttons[0], 'down')
-    clock.advance(100)
-    point(window, 'move', 74, 754)
-    clock.advance(300)
-    point(window, 'up', 195, 795)
-    buttons[0].click()
-    await tick()
-    assert.deepEqual(changes, [])
-    assert.equal(host.querySelector('.dock-glass'), null)
-    // A genuinely new press must not inherit the previous click suppression.
-    point(buttons[0], 'down')
-    clock.advance(280)
-    await tick()
-    assert.ok(host.querySelector('.dock-glass'))
-    document.dispatchEvent(new window.MouseEvent('mouseleave'))
-    point(window, 'up', 317, 795)
-    buttons[0].click()
-    await tick()
-    assert.deepEqual(changes, [])
-    clock.advance(460)
-    await tick()
-    assert.equal(host.querySelector('.dock-glass'), null)
-  }))
-
-test('actual dock ordinary mouse tap still switches immediately once', () =>
-  mounted(async ({ window, buttons, changes, clock, tick, point }) => {
-    point(buttons[0], 'down')
-    clock.advance(50)
-    point(window, 'up')
-    buttons[0].click()
-    await tick()
-    assert.deepEqual(changes, ['home'])
     assert.equal(buttons[0].getAttribute('aria-current'), 'page')
-  }))
-
-test('an intentional touch drag follows the finger across the three tabs before the hold timer', () =>
-  mounted(async ({ window, host, buttons, changes, clock, tick, point }) => {
-    point(buttons[1].querySelector('span'), 'down', 240, 795, 'touch')
-    clock.advance(60)
-    point(window, 'move', 260, 795, 'touch')
+    active.value = 'history'
     await tick()
-    assert.ok(host.querySelector('.dock-glass'))
-    assert.equal(buttons[2].classList.contains('drag-preview'), true)
+    assert.equal(buttons[1].getAttribute('aria-current'), 'page')
+  })
+})
+test('keyboard hides and disables all navigation actions without moving the current page', async () => {
+  await mounted(async ({ buttons, hidden, bar, changes, actions, tick }) => {
+    hidden.value = true
+    await tick()
+    assert.equal(bar.getAttribute('aria-hidden'), 'true')
+    for (const button of buttons) {
+      assert.equal(button.disabled, true)
+      button.click()
+    }
     assert.deepEqual(changes, [])
-    point(window, 'move', 110, 795, 'touch')
+    assert.deepEqual(actions, [])
+    hidden.value = false
     await tick()
-    assert.equal(buttons[0].classList.contains('drag-preview'), true)
-    point(window, 'up', 110, 795, 'touch')
-    await tick()
-    assert.deepEqual(changes, ['home'])
-    assert.equal(buttons[0].getAttribute('aria-current'), 'page')
-    clock.advance(320)
-    await tick()
-    assert.equal(host.querySelector('.dock-glass'), null)
-  }))
+    buttons[2].click()
+    assert.deepEqual(actions, ['capture'])
+  })
+})

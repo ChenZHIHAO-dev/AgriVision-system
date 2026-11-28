@@ -16,8 +16,8 @@ const html = computed(() => renderMarkdown(props.content))
 </template>
 <style scoped>
 .markdown-message {
-  font-size: 14px;
-  line-height: 1.95;
+  font-size: 15px;
+  line-height: 1.85;
   color: var(--ink);
   min-width: 0;
   max-width: 100%;
@@ -26,7 +26,7 @@ const html = computed(() => renderMarkdown(props.content))
   white-space: normal;
 }
 .markdown-message :deep(.md-p) {
-  margin: 0 0 13px;
+  margin: 0 0 16px;
 }
 .markdown-message :deep(.md-p:last-child) {
   margin-bottom: 0;
@@ -37,7 +37,7 @@ const html = computed(() => renderMarkdown(props.content))
 .markdown-message :deep(.md-h4) {
   font-size: 16px;
   line-height: 1.7;
-  margin: 21px 0 10px;
+  margin: 26px 0 12px;
   font-weight: 650;
   color: var(--ink);
 }

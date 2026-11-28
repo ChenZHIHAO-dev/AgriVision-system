@@ -18,7 +18,7 @@ const compiled = await build({
   write: false,
   platform: 'node',
   format: 'cjs',
-  define: { 'process.env.NODE_ENV': '"test"' },
+  define: { 'process.env.NODE_ENV': '"test"', 'import.meta.env.BASE_URL': '"/"' },
   plugins: [
     {
       name: 'photo-context-components',
@@ -43,7 +43,7 @@ const compiled = await build({
               inlineTemplate: true,
               templateOptions: {
                 compilerOptions: {
-                  isCustomElement: (tag) => ['view', 'text', 'image'].includes(tag),
+                  isCustomElement: (tag) => ['view', 'text', 'image', 'scroll-view'].includes(tag),
                 },
               },
             }).content,
@@ -173,7 +173,7 @@ test('computer photo upload stays a file picker even when its window becomes nar
   for (const platform of ['ios', 'android']) assert.equal(desktopPhotoUpload(platform), false)
 })
 
-test('the central photo area and icon activate upload; phone keeps camera and album choices', async () => {
+test('only explicit photo controls activate upload; phone keeps camera and album choices', async () => {
   const window = new Window(),
     originals = new Map()
   for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
@@ -205,32 +205,36 @@ test('the central photo area and icon activate upload; phone keeps camera and al
   try {
     app.mount(host)
     const area = host.querySelector('.capture-upload-area')
+    assert.equal(host.querySelector('.crop-choices'), null)
+    host.querySelector('.crop-picker').click()
+    await nextTick()
+    assert.equal(host.querySelectorAll('.crop-choices button').length, 5)
+    host.querySelector('.crop-choices button').click()
+    await nextTick()
+    assert.equal(host.querySelector('.crop-choices'), null)
     host.querySelector('[aria-label="查看小麦识别范围"]').click()
     host.querySelector('[aria-label="查看作物识别范围"]').click()
     assert.deepEqual(scopes, ['disease', 'crop'])
     assert.deepEqual(calls, [])
-    assert.equal(area.tagName, 'BUTTON')
-    assert.ok(area.getAttribute('aria-label').includes('电脑'))
-    area.querySelector('.capture-guide-icon').click()
+    assert.notEqual(area.tagName, 'BUTTON')
+    const capture = host.querySelector('.capture-primary')
+    assert.ok(capture.getAttribute('aria-label').includes('电脑'))
     area.querySelector('.camera-description').click()
-    assert.deepEqual(calls, ['album', 'album'])
+    assert.deepEqual(calls, [], 'descriptive artwork does not trigger file picking')
+    capture.click()
+    assert.deepEqual(calls, ['album'])
     assert.equal(host.querySelector('.album-button'), null)
-    assert.equal(
-      host.querySelector('.capture-main'),
-      null,
-      'the main upload action is not duplicated below its card',
-    )
-    assert.ok(area.textContent.includes('点击选择照片'))
     busy.value = true
     await nextTick()
-    assert.equal(area.disabled, true)
+    assert.equal(capture.disabled, true)
     busy.value = false
     desktop.value = false
     await nextTick()
-    area.click()
+    capture.click()
     host.querySelector('.album-button').click()
-    assert.deepEqual(calls, ['album', 'album', 'camera', 'album'])
-    assert.equal(area.querySelector('button'), null)
+    assert.deepEqual(calls, ['album', 'camera', 'album'])
+    for (const button of area.querySelectorAll('button'))
+      assert.equal(button.querySelector('button'), null)
   } finally {
     app.unmount()
     await window.happyDOM.close()
@@ -275,6 +279,9 @@ test('confirmed tomato and cucumber enter disease flow only when their own model
   try {
     app.mount(host)
     assert.equal(host.querySelector('.button.primary'), null)
+    assert.equal(host.querySelectorAll('.crop-lookup-manual .button.quiet').length, 0)
+    host.querySelector('.crop-manual-toggle').click()
+    await nextTick()
     assert.equal(host.querySelectorAll('.crop-lookup-manual .button.quiet').length, 5)
     modelReady.value = true
     await nextTick()

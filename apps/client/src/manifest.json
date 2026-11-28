@@ -16,19 +16,31 @@
     }
   },
   "app-plus": {
-    "modules": { "Camera": {} },
+    "modules": {
+      "Camera": {},
+      "Record": {}
+    },
     "distribute": {
       "ios": {
         "privacyDescription": {
           "NSCameraUsageDescription": "用于拍摄作物照片并获取辅助识别结果。",
-          "NSPhotoLibraryUsageDescription": "用于选择作物照片并获取辅助识别结果。"
+          "NSPhotoLibraryUsageDescription": "用于选择作物照片并获取辅助识别结果。",
+          "NSMicrophoneUsageDescription": "用于将您主动录制的语音转成可编辑的文字。"
         }
+      },
+      "android": {
+        "permissions": [
+          "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+          "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />"
+        ]
       }
     },
     "safearea": {
-      "background": "#e9edeb",
+      "background": "#ffffff",
       "backgroundDark": "#111111",
-      "bottom": { "offset": "none" }
+      "bottom": {
+        "offset": "none"
+      }
     }
   },
   "mp-weixin": {

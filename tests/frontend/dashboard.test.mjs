@@ -19,7 +19,7 @@ const compiled = await build({
   write: false,
   format: 'cjs',
   platform: 'node',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '"/"' },
   plugins: [
     {
       name: 'dashboard-test-components',
@@ -59,10 +59,9 @@ const compiled = await build({
   ],
 })
 
-test('mobile dashboard searches recent records without exposing guest history', async () => {
-  const window = new Window()
-  window.happyDOM.setWindowSize({ width: 320, height: 640 })
-  const environment = new Map()
+test('home has public crop atlas and knowledge instead of private diagnosis history', async () => {
+  const window = new Window(),
+    environment = new Map()
   for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
     environment.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
     Object.defineProperty(globalThis, name, {
@@ -70,101 +69,48 @@ test('mobile dashboard searches recent records without exposing guest history', 
       configurable: true,
     })
   }
-
-  const proxyQuery = {
-    in() {
-      return this
-    },
-    select() {
-      return this
-    },
-    boundingClientRect() {
-      return this
-    },
-    exec(callback) {
-      callback([{ height: 540, top: 0 }, { top: 244 }])
-    },
-  }
-  const uni = { getStorageSync: () => '', createSelectorQuery: () => proxyQuery }
   const module = { exports: {} }
-  new Function('module', 'exports', 'require', 'uni', compiled.outputFiles[0].text)(
+  new Function('module', 'exports', 'require', compiled.outputFiles[0].text)(
     module,
     module.exports,
     createRequire(import.meta.url),
-    uni,
   )
-  const { createApp, Dashboard, h, nextTick, ref } = module.exports
+  const { createApp, Dashboard, h, ref, nextTick } = module.exports
+  const section = ref('resources'),
+    actions = []
   const host = document.createElement('div')
   document.body.append(host)
-  const loggedIn = ref(true)
-  const section = ref('recent')
-  const opened = []
-  const records = Array.from({ length: 6 }, (_, index) => ({
-    id: String(index),
-    title: '叶片识别记录 ' + index,
-    conversation_title: index === 5 ? '长期田间观察' : '田间记录 ' + index,
-    crop_name: index === 5 ? '花生' : '小麦',
-    note: index === 5 ? '北侧试验地' : '',
-    updated_at: '2026-11-18T07:00:00Z',
-    status: 'identified',
-    messages: [],
-    images: [],
-  }))
   const app = createApp({
     render: () =>
       h(Dashboard, {
-        records,
         cards: [],
-        loggedIn: loggedIn.value,
-        section: section.value,
         mobile: true,
+        section: section.value,
         'onUpdate:section': (value) => (section.value = value),
-        onOpen: (id) => opened.push(id),
+        onCapture: () => actions.push('capture'),
+        onDiagnose: () => actions.push('diagnose'),
+        onConsult: () => actions.push('consult'),
+        onLibrary: (crop) => actions.push(crop),
       }),
   })
-  const input = () => host.querySelector('input[aria-label="搜索最近记录"]')
-  const rowTitles = () =>
-    [...host.querySelectorAll('.dashboard-record-title')].map((el) => el.textContent)
-  const search = async (value) => {
-    input().value = value
-    input().dispatchEvent(new window.Event('input', { bubbles: true }))
-    await nextTick()
-  }
-
   try {
     app.mount(host)
-    assert.equal(rowTitles().length, 5)
-    assert.match(host.textContent, /拍照识别/)
-    assert.match(host.textContent, /询问 AI/)
-    for (const term of ['花生', '长期田间观察', '北侧试验地']) {
-      await search(term)
-      assert.deepEqual(rowTitles(), ['长期田间观察'])
-    }
-    host.querySelector('.dashboard-record').click()
-    assert.deepEqual(opened, ['5'])
-    window.happyDOM.setWindowSize({ width: 430, height: 820 })
+    assert.doesNotMatch(host.textContent, /最近记录|登录后查看记录/)
+    assert.equal(host.querySelectorAll('.home-action').length, 3)
+    for (const button of host.querySelectorAll('.home-action')) button.click()
+    assert.deepEqual(actions, ['capture', 'diagnose', 'consult'])
+    assert.equal(host.querySelectorAll('.atlas-card').length, 5)
+    host.querySelector('[aria-label="查看番茄病害与种植资料"]').click()
+    assert.equal(actions.at(-1), 'tomato')
+    host.querySelectorAll('.atlas-filters button')[2].click()
+    await nextTick()
+    assert.equal(host.querySelectorAll('.atlas-card').length, 2)
     host.querySelectorAll('[role="tab"]')[1].click()
     await nextTick()
-    assert.equal(input(), null)
     assert.equal(
       host.querySelector('[data-library-section]').getAttribute('data-library-section'),
-      'library',
+      'news',
     )
-    host.querySelectorAll('[role="tab"]')[0].click()
-    await nextTick()
-    assert.deepEqual(rowTitles(), ['长期田间观察'])
-
-    await search('不存在')
-    assert.match(host.querySelector('.dashboard-empty').textContent, /没有匹配记录/)
-    loggedIn.value = false
-    await nextTick()
-    assert.deepEqual(rowTitles(), [])
-    assert.equal(input(), null)
-    assert.match(host.querySelector('.dashboard-empty').textContent, /登录后查看记录/)
-    loggedIn.value = true
-    await nextTick()
-    assert.equal(input().value, '')
-    assert.equal(rowTitles().length, 5)
   } finally {
     app.unmount()
     await window.happyDOM.close()

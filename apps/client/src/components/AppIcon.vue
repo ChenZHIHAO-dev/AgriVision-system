@@ -4,13 +4,31 @@ import { asset } from '../lib/assets'
 import { crops } from '../lib/crops'
 import { resolvedTheme } from '../lib/theme'
 const props = withDefaults(
-  defineProps<{ name: string; size?: number; white?: boolean; tone?: 'default' | 'white' }>(),
+  defineProps<{
+    name: string
+    size?: number
+    filled?: boolean
+    white?: boolean
+    tone?: 'default' | 'white' | 'green' | 'amber' | 'teal'
+  }>(),
   { size: 22, white: false, tone: 'default' },
 )
 const source = computed(() => {
-  const name = crops.find((crop) => crop.id === props.name)?.icon || props.name
-  // 旧的三张作物位图保留；新增作物复用随主题切换的植物图标。
-  if (['wheat', 'maize', 'peanut'].includes(name)) return asset('icons/' + name + '.png')
+  // 小尺寸作物图标复用原创透明底插画，保持轮廓可辨；大幅图鉴另用真实照片。
+  if (crops.some((crop) => crop.id === props.name)) return asset('crops/' + props.name + '.png')
+  const name = props.name
+  if (props.filled) {
+    const tone =
+      props.tone === 'white'
+        ? 'white'
+        : props.tone === 'default'
+          ? resolvedTheme.value
+          : props.tone + '-' + resolvedTheme.value
+    return asset('icons/solid/' + name + '-' + tone + '.png')
+  }
+  if (['green', 'amber', 'teal'].includes(props.tone)) {
+    return asset('icons/ui/' + name + '-' + props.tone + '-' + resolvedTheme.value + '.png')
+  }
   const tone =
     props.tone === 'white'
       ? 'white'

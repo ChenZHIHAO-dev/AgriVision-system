@@ -6,6 +6,7 @@ import { crops } from '../lib/options'
 import newsData from '../../../../knowledge/news.json'
 const props = defineProps<{
   cards: KnowledgeCard[]
+  initialCrop?: string
   embedded?: boolean
   section?: 'library' | 'news'
   reading?: boolean
@@ -18,7 +19,12 @@ const emit = defineEmits<{
 }>()
 const localSection = ref<'library' | 'news'>('library')
 const section = computed(() => props.section ?? localSection.value)
-const filter = ref('all'),
+// 图鉴或识别页可指定进入时的作物；用户仍能在资料页自由切换。
+const filter = ref<string>(
+    props.initialCrop && crops.some((crop) => crop.id === props.initialCrop)
+      ? props.initialCrop
+      : 'all',
+  ),
   query = ref('')
 const layout = ref(uni.getStorageSync('agrivision.knowledge.layout') === 'list' ? 'list' : 'grid')
 function setLayout(value: 'grid' | 'list') {
@@ -38,6 +44,31 @@ const news = computed(() =>
       (filter.value === 'all' || item.crop === filter.value || item.crop === 'general') &&
       (item.title + item.summary + item.source).includes(query.value.trim()),
   ),
+)
+const compactPreview = computed(() => props.embedded && !props.reading)
+const shownCards = computed(() =>
+  compactPreview.value ? filtered.value.slice(0, 4) : filtered.value,
+)
+const shownNews = computed(() => (compactPreview.value ? news.value.slice(0, 4) : news.value))
+const resultCount = computed(() =>
+  section.value === 'library' ? filtered.value.length : news.value.length,
+)
+function cropName(id: string) {
+  return crops.find((crop) => crop.id === id)?.name || '通用指南'
+}
+function sourceLabel(card: KnowledgeCard) {
+  return card.sources[0]?.title.split(' · ')[0] || '拍摄与操作指南'
+}
+function clearFilters() {
+  query.value = ''
+  filter.value = 'all'
+}
+watch(
+  () => props.initialCrop,
+  (crop) => {
+    filter.value = crop && crops.some((item) => item.id === crop) ? crop : 'all'
+    query.value = ''
+  },
 )
 const TOOLS_HEIGHT = 46
 const TOP_MARGIN = 24
@@ -106,7 +137,7 @@ onBeforeUnmount(() => clearTimeout(idle))
 </script>
 <template>
   <view class="library" :class="{ embedded, reading }">
-    <view class="library-pin" :style="pinStyle">
+    <view v-if="!compactPreview" class="library-pin" :style="pinStyle">
       <view v-if="reading" class="reading-search">
         <view class="library-search">
           <AppIcon name="search" :size="17" />
@@ -118,6 +149,7 @@ onBeforeUnmount(() => clearTimeout(idle))
           />
         </view>
         <button
+          hover-class="none"
           v-if="showFilterToggle"
           class="reading-toggle"
           :class="{ 'native-filter-toggle': nativeSticky }"
@@ -144,11 +176,12 @@ onBeforeUnmount(() => clearTimeout(idle))
         >
           <view class="library-heading">
             <view v-if="!embedded && !reading">
-              <text class="library-title">植保知识</text>
-              <text class="library-subtitle">病虫害资料、种植管理与公开资讯</text>
+              <text class="library-title">作物资料库</text>
+              <text class="library-subtitle">按作物查阅症状、观察方法与管理资料</text>
             </view>
             <view class="layout-switch" aria-label="资料显示方式">
               <button
+                hover-class="none"
                 aria-label="网格视图"
                 :aria-pressed="layout === 'grid'"
                 :class="{ active: layout === 'grid' }"
@@ -157,6 +190,7 @@ onBeforeUnmount(() => clearTimeout(idle))
                 <AppIcon name="grid" :size="17" />
               </button>
               <button
+                hover-class="none"
                 aria-label="列表视图"
                 :aria-pressed="layout === 'list'"
                 :class="{ active: layout === 'list' }"
@@ -168,14 +202,16 @@ onBeforeUnmount(() => clearTimeout(idle))
           </view>
           <view v-if="!embedded" class="library-tabs" role="tablist" aria-label="知识栏目">
             <button
+              hover-class="none"
               role="tab"
               :aria-selected="section === 'library'"
               :class="{ active: section === 'library' }"
               @click="localSection = 'library'"
             >
-              知识库<text v-if="!reading">{{ cards.length }}</text>
+              参考资料<text v-if="!reading">{{ cards.length }}</text>
             </button>
             <button
+              hover-class="none"
               role="tab"
               :aria-selected="section === 'news'"
               :class="{ active: section === 'news' }"
@@ -187,6 +223,7 @@ onBeforeUnmount(() => clearTimeout(idle))
           <view class="library-tools">
             <view class="library-filters" aria-label="按作物筛选">
               <button
+                hover-class="none"
                 :class="{ active: filter === 'all' }"
                 :aria-pressed="filter === 'all'"
                 @click="filter = 'all'"
@@ -194,6 +231,7 @@ onBeforeUnmount(() => clearTimeout(idle))
                 全部
               </button>
               <button
+                hover-class="none"
                 v-for="crop in crops"
                 :key="crop.id"
                 :class="{ active: filter === crop.id }"
@@ -216,9 +254,20 @@ onBeforeUnmount(() => clearTimeout(idle))
       </view>
     </view>
     <view class="library-results">
-      <view v-if="section === 'library'" class="library-items" :class="layout">
+      <view v-if="!compactPreview" class="library-result-heading" aria-live="polite">
+        <text class="library-result-title">{{
+          filter === 'all' ? '全部作物' : cropName(filter)
+        }}</text>
+        <text>{{ resultCount }} {{ section === 'library' ? '份资料' : '条资讯' }}</text>
+      </view>
+      <view
+        v-if="section === 'library'"
+        class="library-items"
+        :class="compactPreview ? 'grid' : layout"
+      >
         <button
-          v-for="card in filtered"
+          hover-class="none"
+          v-for="card in shownCards"
           :key="card.id"
           class="library-card"
           @click="emit('open', card)"
@@ -226,21 +275,25 @@ onBeforeUnmount(() => clearTimeout(idle))
           <view class="library-card-top"
             ><view class="library-card-icon"
               ><AppIcon :name="card.crop === 'general' ? 'camera' : card.crop" :size="23" /></view
-            ><text>{{ card.category }}</text></view
+            ><text>{{ cropName(card.crop) }} · {{ card.category }}</text></view
           ><view class="library-copy"
             ><text class="library-card-title">{{ card.title }}</text
-            ><text class="library-card-summary">{{ card.summary }}</text></view
+            ><text class="library-card-summary">{{ card.summary }}</text>
+            <text class="library-source-name">{{ sourceLabel(card) }}</text></view
           ><view class="library-card-footer"
-            ><text>{{ card.sources.length ? '附参考来源' : '拍摄与操作指南' }}</text
-            ><text>↗</text></view
-          >
+            ><text>{{
+              card.sources.length ? card.sources.length + ' 个参考来源' : '实用指南'
+            }}</text
+            ><AppIcon name="chevron" :size="16"
+          /></view>
         </button>
       </view>
       <template v-else
         ><text class="news-note">精选公开资讯，点击查看原文。请按原文发布时间和本地农时参考。</text
-        ><view class="library-items" :class="layout"
+        ><view class="library-items" :class="compactPreview ? 'grid' : layout"
           ><button
-            v-for="item in news"
+            hover-class="none"
+            v-for="item in shownNews"
             :key="item.id"
             class="library-card news-card"
             @click="emit('source', { title: item.title, url: item.url, date: item.date })"
@@ -250,23 +303,27 @@ onBeforeUnmount(() => clearTimeout(idle))
               ><text>{{ item.date }}</text></view
             ><view class="library-copy"
               ><text class="library-card-title">{{ item.title }}</text
-              ><text class="library-card-summary">{{ item.summary }}</text></view
+              ><text class="library-card-summary">{{ item.summary }}</text>
+              <text class="library-source-name">{{ item.source }}</text></view
             ><view class="library-card-footer"
-              ><text>{{ item.source }}</text
-              ><text>↗</text></view
-            >
-          </button></view
-        ></template
-      >
+              ><text>阅读原文</text><AppIcon name="chevron" :size="16"
+            /></view></button></view
+      ></template>
       <view v-if="section === 'library' ? !filtered.length : !news.length" class="library-empty"
-        ><text>没有找到相关内容</text><text>试试其他关键词，或切换作物分类。</text></view
+        ><AppIcon name="search" :size="26" /><text>没有找到相关内容</text
+        ><text>试试其他关键词，或切换作物分类。</text>
+        <button hover-class="none" class="library-reset" @click="clearFilters">
+          查看全部资料
+        </button></view
       >
     </view>
   </view>
 </template>
 <style scoped>
 .library {
-  max-width: 1050px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   margin: 7px auto 0;
 }
 .library-heading {
@@ -307,30 +364,8 @@ onBeforeUnmount(() => clearTimeout(idle))
   color: var(--muted);
 }
 .layout-switch > button.active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 4px #0000000c;
-}
-.grid-symbol {
-  display: grid;
-  grid-template-columns: repeat(2, 6px);
-  gap: 3px;
-}
-.grid-symbol > view {
-  height: 6px;
-  border: 1.4px solid currentColor;
-  border-radius: 1.5px;
-}
-.list-symbol {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 16px;
-}
-.list-symbol > view {
-  height: 1.5px;
-  background: currentColor;
-  border-radius: 1px;
+  color: var(--navigation-ink);
+  border-bottom: 2px solid var(--navigation-ink);
 }
 .library-tabs {
   display: flex;
@@ -370,17 +405,21 @@ onBeforeUnmount(() => clearTimeout(idle))
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
 }
 .library-filters > button {
   padding: 7px 13px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 12px;
   min-height: 34px;
   color: var(--muted);
   border-radius: 9px;
 }
 .library-filters > button.active {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--navigation-ink);
+  font-weight: 600;
 }
 .library-search {
   display: flex;
@@ -401,7 +440,7 @@ onBeforeUnmount(() => clearTimeout(idle))
 }
 .library-items.grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
   align-content: start;
   gap: 17px;
 }
@@ -410,8 +449,9 @@ onBeforeUnmount(() => clearTimeout(idle))
   flex-direction: column;
   align-items: stretch;
   text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 17px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
   background: var(--surface);
   padding: 22px;
   min-width: 0;
@@ -420,9 +460,8 @@ onBeforeUnmount(() => clearTimeout(idle))
     border-color 0.15s ease,
     background 0.15s ease;
 }
-.library-card:hover {
-  border-color: var(--muted);
-  background: var(--elevated);
+.library-card:hover .library-card-title {
+  color: var(--navigation-ink);
 }
 .library-card-top {
   display: flex;
@@ -430,7 +469,7 @@ onBeforeUnmount(() => clearTimeout(idle))
   justify-content: space-between;
   gap: 12px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .library-card-icon {
   width: 36px;
@@ -439,22 +478,24 @@ onBeforeUnmount(() => clearTimeout(idle))
   align-items: center;
   justify-content: center;
   border-radius: 11px;
-  background: var(--subtle);
+  flex-shrink: 0;
+  background: var(--accent-soft);
 }
 .library-card-title {
   display: block;
   font-size: 17px;
   font-weight: 600;
-  line-height: 1.6;
-  margin: 17px 0 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  margin: 18px 0 10px;
 }
 .library-card-summary {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12px;
-  line-height: 1.9;
+  font-size: 14px;
+  line-height: 1.8;
   color: var(--muted);
 }
 .library-card-footer {
@@ -462,7 +503,7 @@ onBeforeUnmount(() => clearTimeout(idle))
   align-items: center;
   justify-content: space-between;
   gap: 17px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 20px;
   padding-top: 14px;
@@ -544,7 +585,7 @@ onBeforeUnmount(() => clearTimeout(idle))
   padding: 65px 15px;
   font-size: 14px;
 }
-.library-empty > text:last-child {
+.library-empty > text:nth-of-type(2) {
   font-size: 12px;
 }
 @media (max-width: 760px) {
@@ -571,7 +612,7 @@ onBeforeUnmount(() => clearTimeout(idle))
     justify-content: space-between;
   }
   .library-filters > button {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 36px;
   }
   .library-search {
@@ -584,10 +625,11 @@ onBeforeUnmount(() => clearTimeout(idle))
     font-size: 13px;
   }
   .library-items.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 11px;
   }
   .library-card {
-    padding: 15px 13px;
+    padding: 18px 14px;
     border-radius: 14px;
   }
   .library-card-title {
@@ -595,12 +637,12 @@ onBeforeUnmount(() => clearTimeout(idle))
     margin-top: 13px;
   }
   .library-card-summary {
-    font-size: 11px;
-    line-height: 1.9;
+    font-size: 13px;
+    line-height: 1.8;
     -webkit-line-clamp: 3;
   }
   .library-card-top {
-    font-size: 9px;
+    font-size: 12px;
     gap: 5px;
   }
   .library-card-icon {
@@ -608,7 +650,7 @@ onBeforeUnmount(() => clearTimeout(idle))
     height: 31px;
   }
   .library-card-footer {
-    font-size: 9px;
+    font-size: 12px;
     margin-top: 14px;
     padding-top: 10px;
     gap: 6px;
@@ -746,9 +788,9 @@ onBeforeUnmount(() => clearTimeout(idle))
   gap: 2px;
 }
 .reading .library-filters > button {
-  min-width: 0;
+  min-width: 38px;
   min-height: 36px;
-  padding: 4px 2px;
+  padding: 4px 5px;
   white-space: nowrap;
 }
 .reading .library-results {
@@ -759,6 +801,58 @@ onBeforeUnmount(() => clearTimeout(idle))
 }
 @media (prefers-reduced-motion: reduce) {
   .reading .library-toolbar.settling {
+    transition: none;
+  }
+}
+/* 资料使用文字与作物图标呈现，避免把装饰图误当作病症照片。 */
+.library-result-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.library-result-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.library-source-name {
+  display: block;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.list .library-source-name {
+  margin-top: 7px;
+}
+.library-card-footer :deep(.app-icon) {
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+.library-reset {
+  margin-top: 10px;
+  padding: 10px 18px;
+  min-height: 44px;
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.library button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 380px) {
+  .library-items.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .library-card {
     transition: none;
   }
 }

@@ -11,7 +11,7 @@
 - 构建工具：@resvg/resvg-js 2.6.2（仅开发依赖，不进入客户端运行时）
 - 重建：npm ci 后运行 npm run icons。仅打包本项目使用的图标。
 
-作物插图由项目脚本 scripts/generate_assets.py 生成。数据集和模型权重不随前端发布。
+作物插图由项目脚本 scripts/generate_assets.py 生成。完整数据集和模型权重不随前端发布；经授权展示的病害示例图见下方独立声明和逐图来源清单。
 
 
 ## 软件与模型的数据来源
@@ -22,7 +22,7 @@
 
 本地数据来源、版本和署名记录在 `data/<作物>/sources/<来源>/source.json`，公开来源说明见 [docs/data-sources.md](docs/data-sources.md)。包括 CC BY、CC BY-SA、仅研究用途或待确认等不同条件，不能统一覆盖为“禁止商用”。尤其 PlantVillage 的发布方使用 CC BY-SA 3.0 并在原论文中提出训练模型的许可要求，应在发布由它训练的权重前专门核对，不能直接套用根目录的非商业许可。
 
-数据集、下载照片、个人记录及模型权重继续留在本地忽略目录，GitHub 只发布已检查的项目代码、文档和实验统计。
+完整数据集、个人记录及模型权重继续留在本地忽略目录；仅下方列明并保留许可的病害示例图片与作物图鉴缩略图随前端分发。
 
 ## DINOv2 实验权重
 
@@ -41,6 +41,23 @@ Tyr Wiesner-Hanks、Ethan L. Stewart、Nicholas Kaczmar、Chad DeChant、Harvey 
 本轮仅取得 1,787 张手持原图的原始归档及专家标注，下载地址、发布方 MD5、本地 SHA-256、标注与数量差异保存在 `data/maize/sources/cornell-nlb-handheld-osf-p67rz/source.json`。原包不随公开仓库分发；统计、EXIF 方向和适用边界见[数据来源说明](docs/data-sources.md)。Purdue CD&S 目前只核验公开清单，数据许可尚未明确，未下载图像，不借用 Cornell 的许可。
 
 
+## PlantVillage 病害标签示例图片
+
+`apps/client/src/static/diseases/` 中下列三张图来自 PlantVillage 作者仓库的 `raw/color`，版本 `7f7ecc7e1eaca78107e3affe7cb5abd9427e139a`。署名：PlantVillage，Sharada P. Mohanty、David P. Hughes、Marcel Salathé（数据发布及论文作者；不推定每张照片的个人拍摄者）。
+
+许可依据：[作者数据卡](https://huggingface.co/datasets/mohanty/PlantVillage/blob/main/README.md?code=true)明确标注 `cc-by-sa-3.0`，2026-11-27 核验；对应[作者仓库数据卡](https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/README_HF.md)。三张图片按 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)分发，参见[完整条款](https://creativecommons.org/licenses/by-sa/3.0/legalcode)。图片不受项目自有代码的非商业限制替代；再次分发或修改图片时保留署名、来源和许可，并遵守相同方式共享条件，不暗示作者认可本项目。
+
+处理说明：原图均为 256×256 JPEG，总计 48,620 字节，每张小于 100 KB，因此直接复制原字节，无二次压缩、裁剪、颜色调整、去水印或生成修改。已逐张目检，无可见水印或人像。文件名仅作本地重命名，原图链接与 SHA-256 如下。
+
+| 前端文件 | 原始标签及固定版本原图 | SHA-256 |
+| --- | --- | --- |
+| `tomato_early_blight.jpg` | [Tomato___Early_blight](https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Early_blight/0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B%208389.JPG) | 29b79036b67724f6a76895d17ef1b863ad7a7134e03141b1feb601a591336123 |
+| `tomato_late_blight.jpg` | [Tomato___Late_blight](https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Late_blight/0003faa8-4b27-4c65-bf42-6d9e352ca1a5___RS_Late.B%204946.JPG) | 355d9ed5d0212dfc72eeda78118c55966febe086b60ff46fd7702766e92827d3 |
+| `tomato_leaf_mold.jpg` | [Tomato___Leaf_Mold](https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Leaf_Mold/0185befe-f0b5-4848-9677-f33c2237f4e9___Crnl_L.Mold%208729.JPG) | d8e929982f75d3bb6b8e0789073634619e3596084a05980597005369552f78dc |
+
+展示边界：这些是离体叶片、受控背景的数据集标签示例，不是本地田间确诊图，也不是模型效果证明。`diseaseExamples.ts` 将来源标签与可见外观描述分开；叶霉病示例的黄绿斑不能替代叶背霉层检查。页面使用者应提供图片署名及来源入口；具体病害知识另据资料卡来源核对。
+
+
 ## 作物图鉴的真实照片
 
 `apps/client/src/static/crop-photos/` 使用真实摄影：九张来自 Pexels，花生植株叶片来自 Aishwarya Manvikar、A. Padmanabha Reddy 的 Mendeley Data V3（原图 `healthy leaf/IMG_0308.JPG`，CC BY 4.0）。Pexels 图片按 [Pexels License](https://www.pexels.com/license/) 用于本项目网页与 App 内容：允许下载、使用和修改，不代表作者认可本项目；不将这些图片作为图库或壁纸素材单独出售或再分发。该许可不由项目代码许可替代。
@@ -56,3 +73,12 @@ Tyr Wiesner-Hanks、Ethan L. Stewart、Nicholas Kaczmar、Chad DeChant、Harvey 
 - Weights: SenseVoiceSmall by FunAudioLLM / Alibaba, converted to int8 ONNX by the sherpa-onnx project / Fangjun Kuang. The weights follow the [FunASR model license](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), **not** the runtime's Apache license or SenseVoice code's MIT license. The official model card explicitly links that model license. The local bundle retains the publisher's LICENSE pointer, full model-license snapshot, model name, source URLs and hashes.
 - Publisher bundle: [SenseVoice int8 2024-07-17](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html). Model SHA256 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`; tokens SHA256 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`.
 - The downloaded bundle and official Mandarin compatibility-test audio remain in ignored local `artifacts/`; they are not distributed in the client. This integration performs audio transcription only and does not identify speakers.
+
+
+## 多作物病斑示例补充（2026-11-28）
+
+`static/diseases` 新增八张真实数据集照片：小麦条锈/叶锈、玉米普通锈/大斑、花生叶斑组/锈、黄瓜霜霉/炭疽。原有三张番茄示例继续保留原文件、原署名和CC BY-SA 3.0许可。
+
+新增照片的来源、原始标签、作者、许可、原文件名、处理和SHA256详见 [逐图清单](docs/disease-example-sources.json) 与 [中文说明](docs/disease-example-sources.md)。小麦来源作者为Zenodo记录中的 **Chaowei Ma**，不能以引用论文的作者表替代数据记录署名；玉米延续PlantVillage作者署名及CC BY-SA3.0；花生Buddhadev Sasmal等、黄瓜Nusrat Sultana等使用各自Mendeley数据集的CC BY4.0。页面对每张图片单独提供署名/来源和许可入口，不把不同来源统一记为PlantVillage。
+
+处理仅为EXIF方向校正、原图等比缩小至最长边640px、JPEG质量84压缩，无裁剪、病斑修补、去水印、锐化或AI生成。展示使用完整缩略图，未把锈斑、黄化、孔洞等外观直接等同确诊；病名沿用作者数据集标签，对应科普另由知识卡来源支持。新增图片的原许可不受项目代码许可替代，不暗示作者认可本产品。
