@@ -7,6 +7,24 @@
 
 历史实验、非现用权重、冻结证据和旧文档集中保存在 `artifacts/history.zip`，内部按项目根相对路径保存。需要追溯时直接在 ZIP 中查阅；要恢复文件，先解到临时位置，核对后再使用，避免覆盖当前 README、模型或数据。旧结果不作为当前已上线能力。
 
+## 代码与协作入口
+
+```text
+AGENTS.md                    全局协作与 Git 边界
+apps/client/src/             Web、App、微信共享的 Uni-app 源码
+apps/client/AGENTS.md         共享前端规则，按任务读取 platforms 下的三端专项
+services/api/                Python API；专项规则见本目录 AGENTS.md
+ml/                          模型、训练与预处理；专项规则见本目录 AGENTS.md
+scripts/                     安装、构建与数据脚本；专项规则见本目录 AGENTS.md
+configs/                     数据来源与标签配置
+knowledge/                   产品使用的知识、作物与资料 JSON
+tests/                       frontend / api / ml 检查
+```
+
+三端共用源码以同步 UI；`apps/client/platforms/{web,app,wechat}` 只保存各平台专项约定，不是三套独立工程。共享改动同时核对三端，平台能力通过现有条件编译处理。根约定与路径上的嵌套约定共同生效；平台专项由客户端约定明确要求读取。
+
+Git 保留源码、锁文件、必要配置、协作约定、模型现状和第三方许可/来源记录。开发进展、聊天摘录、截图、临时检查及服务器整理报告统一放本地 `docs/local/`，不提交 GitHub。`docs/` 的三个 JSON 有机器索引或素材署名用途，继续保留；数据、权重、数据库和实际环境配置沿用忽略规则。
+
 ## 1. 本机启动
 
 在 Windows PowerShell 进入项目，复用现有 Python 3.12 `.venv` 和 Node.js 24 环境。
@@ -84,6 +102,8 @@ npm run build:app
 
 在微信开发者工具导入对应的 `live` 或 `preview` 目录，重新编译后再扫码。真实联网需在微信后台登记 API 的 request、uploadFile、downloadFile 合法域名，保持域名校验开启。App 通过 HBuilderX 的原生运行/签名流程安装。构建成功不等于微信审核、正式发布或真机相机、麦克风、键盘已验收。
 
+`live` 和 `preview` 都是由共享源码生成的微信工程，不在其中修改业务代码。改 `apps/client/src` 后重建目标模式，并核对开发者工具实际打开的完整目录；只更新 `live` 不会更新工具里已打开的 `preview`。首次安装脚本默认生成离线 `preview`；底层 `npm run build:mp` 仅供构建包装器使用，不作为开发者工具的标准导入入口。
+
 按钮图标的源文件和编译资源保留在 `apps/client/src/art` 与 `apps/client/src/static`。只有修改图标源后才运行 `npm run icons`；重新生成后仍需构建客户端。
 
 ## 4. 数据、训练与结果怎么查
@@ -146,6 +166,8 @@ uv pip install --python .venv/Scripts/python.exe -r requirements-speech.txt
 模型更新另外处理：在暂存位置校验完整包和 SHA，做 CPU 加载与必要兼容检查，通过独立质量验收后再替换任务目录。网页代码更新不会自动补齐模型；模型包与代码版本分别核对。云机使用 CPU 版框架，不安装训练用 CUDA 包；识别并发和 Torch 线程按已有资源配置，不靠增加 worker 重复加载网络。
 
 每次部署检查两个域名的 `/api/health` 与 `/api/meta`：前者的 `build_commit` 是实际运行源码，后者是各模型真实版本、标签和ready状态。只改业务代码时保留现有模型、数据库、管理员配置与外部服务密钥。
+
+服务器保留现用代码、模型、持久数据及必要回滚版本。完成部署的传输包、一次性脚本和临时报告不长期散放在服务器家目录；确认无引用后，把有追溯价值的内容下载到本机被忽略的 `artifacts/`，核对归档完整性与远端内容身份后再清理副本。可复用的部署规则整理进源码仓库；历史包、配置备份和候选权重不直接上传 GitHub。清单与处理记录留在本机 `docs/local/`。
 
 ## 7. 日常检查与排障
 

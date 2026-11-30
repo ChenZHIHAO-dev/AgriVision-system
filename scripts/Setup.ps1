@@ -32,7 +32,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed' }
     npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'Web build failed' }
-    npm.cmd run build:mp
+    npm.cmd run build:wechat
     if ($LASTEXITCODE -ne 0) { throw 'Mini-program build failed' }
     Write-Output 'Ready. Run .\scripts\Start.ps1 to open the local application.'
 } finally { Pop-Location }

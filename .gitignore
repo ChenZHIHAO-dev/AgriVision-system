@@ -38,6 +38,7 @@ venv/
 node_modules/
 dist/
 unpackage/
+project.private.config.json
 
 # Temporary files
 /.cache/
@@ -49,3 +50,6 @@ Thumbs.db
 
 # Local browser verification traces
 /.playwright-cli/
+
+# Local development notes, screenshots and maintenance reports
+/docs/local/

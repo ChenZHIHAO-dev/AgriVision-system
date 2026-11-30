@@ -154,9 +154,7 @@
 - 例如萝卜结果原路径 `artifacts/experiments/radish-disease/frozen-pilot-20261128/result.json`、胡萝卜 `artifacts/experiments/carrot-disease/comparison-validation-only.json`、叶片候选 `artifacts/experiments/crop-leaf/retention-20261128/final-comparison.json` 现为同名ZIP条目。完整选型配方、指标与权重仍可追溯。
 - 本地网页与App最新产物集中在 `apps/client/dist/build/{h5,app}`，微信包在 `apps/client/dist/wechat/{live,preview}`；不再靠几十份cache中的UI构建目录查版本。真机验收与正式小程序发布仍与本机构建分开。
 
-本次实际整理：原44份项目文档/验收文件收敛为本报告及3份构建/署名所需JSON，使用指南统一为根README。历史ZIP保留1446项原始字节记录（约12.21GiB），校验后移除1381份散落副本和229个空目录；另清理26706份可重建缓存、日志、截图与字节码，以及1929个目录。缓存字节可能与venv硬链接，不能把名义字节数当作实际释放空间。仍在运行的预览服务及其两个占用日志、npm守护进程依赖、预训练Torch缓存保留，未强制停止用户服务。原始训练图和冻结划分未删，32项模型/用户原改动保护记录通过前后SHA核对。
-
-归档后的真实目录已重生机器索引，确认线上16类对应包、旧14类基线及历史失败状态可追溯；模型注册、萝卜知识及训练/检测模块相关50项检查通过。验证脚本仅在显式传入 `--report` 时写报告，数据索引脚本停止生成重复的人读MODEL-MAP文件。
+开发进展、整理数量和临时验收记录仅保存在本地 `docs/local/`。模型事实继续维护在本文件；数据索引脚本只再生 `data/INVENTORY.json`，不再另生人读 MODEL-MAP 文件。`scripts/verify_local_pipeline.py` 仅在显式传入 `--report` 时写报告。
 
 ## 8. 许可与来源
 
