@@ -19,6 +19,7 @@ from .security import RequestLimits, business_category
 PUBLIC_ENDPOINTS = frozenset({
     ("GET", "/api/health"), ("GET", "/api/meta"), ("GET", "/api/knowledge"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
+    ("GET", "/api/auth/wechat/status"), ("POST", "/api/auth/wechat"),
 })
 
 
@@ -54,6 +55,8 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
             image_owner = self.auth.image_owner(
                 request.query_params.get("access_token", ""), *image_match.groups()
             )
+        if method == "GET" and path == "/api/auth/me/avatar":
+            image_owner = self.auth.image_owner(request.query_params.get("access_token", ""), "avatar", "profile")
         # 登录和启动元信息允许失效的旧 token；全部业务入口默认拒绝匿名访问。
         if not public and viewer is None and image_owner is None:
             return JSONResponse(
@@ -71,14 +74,22 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
             headers.append((b"x-client-id", scope.encode()))
         request.scope["headers"] = headers
         try:
-            if method == "POST" and path == "/api/auth/login":
+            if method == "POST" and path in {"/api/auth/login", "/api/auth/wechat"}:
                 # 只信任 ASGI 服务器给出的地址，不接受客户端伪造 X-Forwarded-For。
                 address = request.client.host if request.client else "unknown"
                 key = ("login", address)
                 with self.limits.slot("login", 2):
                     ticket = self.limits.reserve(key, self.settings.login_attempts, self.settings.login_window_seconds)
+                    request.state.verified_wechat_phone_challenge = False
                     response = await business_response()
-                    if response.status_code < 400:
+                    # Only the account route can mark this after OpenID verification.
+                    # Other 409s (including replayed credentials) remain failed attempts.
+                    phone_challenge = (
+                        path == "/api/auth/wechat"
+                        and response.status_code == 409
+                        and request.state.verified_wechat_phone_challenge is True
+                    )
+                    if response.status_code < 400 or phone_challenge:
                         self.limits.discard(key, ticket)
                     return response
             category = business_category(method, path)

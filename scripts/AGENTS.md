@@ -13,6 +13,7 @@
 ## 数据与模型脚本
 
 - 先读 [../ml/AGENTS.md](../ml/AGENTS.md)。采集、预处理、审核、训练、校准、评估、发布各有副作用，不把它们当作无害的检查命令。
+- 数据相关任务同时读 [../data/AGENTS.md](../data/AGENTS.md)，优先引用唯一原图/工作图；不创建多份处理版本图片树。
 - 修改 `crop_expansion_round2` 前再读其嵌套约定；冻结源码和哈希清单不参与例行格式化、重构或清理。
 - `cloud_root_crop_candidate.py` 只用于隔离候选服务，不是生产部署入口。候选测试不得覆盖现用包或复用生产数据库。
 - `inventory_training_data.py` 再生本地数据索引；不要另外生成与 README、模型现状重复的目录说明。

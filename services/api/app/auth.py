@@ -1,4 +1,4 @@
-"""校验单管理员密码、签发令牌和图片短链；会话生命周期交给 SessionStore。"""
+"""解析管理员与成员身份，签发会话和单图授权；各账户存储独立管理。"""
 
 import base64
 import hashlib
@@ -10,6 +10,7 @@ import time
 
 from .session_store import SessionStore
 from .store import Store
+from .member_store import MemberStore
 
 ACCOUNT_PROVIDER = "configured-admin"
 ADMIN_USER = {"id": "dev-admin", "username": "admin", "name": "Admin", "role": "admin"}
@@ -36,6 +37,7 @@ class AuthManager:
         configured_hash = admin_password_hash.strip()
         self.sessions = SessionStore(database, hashlib.sha256(configured_hash.encode()).hexdigest())
         self.signing_key = self.sessions.signing_key
+        self.members = MemberStore(database)
         # Accept an explicitly configured second password for the same account.
         # A single-hash configuration keeps its original session fingerprint.
         configured_hashes = configured_hash.split(",")
@@ -67,10 +69,30 @@ class AuthManager:
 
     def verify(self, token):
         key = hashlib.sha256(token.encode()).hexdigest()
-        return dict(ADMIN_USER) if self.sessions.active(key) else None
+        return dict(ADMIN_USER) if self.sessions.active(key) else self.members.active_user(key)
 
     def logout(self, token):
-        self.sessions.revoke(hashlib.sha256(token.encode()).hexdigest())
+        key = hashlib.sha256(token.encode()).hexdigest()
+        self.sessions.revoke(key)
+        self.members.revoke(key)
+
+    def member_login(self, user, remember=False):
+        token = secrets.token_urlsafe(40)
+        expires = time.time() + (7 * 86400 if remember else 8 * 3600)
+        self.members.issue(user["id"], hashlib.sha256(token.encode()).hexdigest(), expires, remember)
+        return {"user": self.format_user(user, token), "access_token": token,
+                "expires_at": expires, "account_provider": "wechat-mini-program"}
+
+    @staticmethod
+    def account_provider(user):
+        return "wechat-mini-program" if user["role"] == "member" else ACCOUNT_PROVIDER
+
+    def format_user(self, user, token):
+        result = dict(user)
+        if result.get("avatar_url") and result["role"] == "member":
+            grant = self.image_token("u_" + user["id"], "avatar", "profile", token)
+            result["avatar_url"] = "/api/auth/me/avatar?access_token=" + grant
+        return result
 
     def guest_owner(self, client_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", client_id):
@@ -103,11 +125,11 @@ class AuthManager:
             owner, stored_case, stored_image, expires, session_key = json.loads(
                 base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
             )
-            session_active = self.sessions.active(session_key)
+            user = dict(ADMIN_USER) if self.sessions.active(session_key) else self.members.active_user(session_key)
             return (
                 owner
-                if session_active
-                and owner == "u_" + ADMIN_USER["id"]
+                if user is not None
+                and owner == "u_" + user["id"]
                 and stored_case == case_id
                 and stored_image == image_id
                 and expires > time.time()

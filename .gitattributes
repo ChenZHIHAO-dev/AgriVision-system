@@ -3,3 +3,12 @@
 *.jpg binary
 scripts/crop_expansion_round2/snapshot/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 scripts/crop_leaf_recognition/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Preserve the exact historical detector sources used by recorded SHA identities.
+scripts/carrot_disease/train_optima*_detector.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+scripts/carrot_disease/detection_metrics.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Shared files referenced by the frozen round2 protocol must keep their byte identity.
+ml/agrivision_ml/model.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+ml/agrivision_ml/train.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+ml/agrivision_ml/augmentation.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+ml/agrivision_ml/preprocessing/images.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+requirements-ml.txt -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

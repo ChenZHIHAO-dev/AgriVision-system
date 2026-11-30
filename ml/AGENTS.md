@@ -6,6 +6,8 @@
 
 ## 任务与代码边界
 
+- 作物/任务专属实现见 [agrivision_ml/tasks/AGENTS.md](agrivision_ml/tasks/AGENTS.md)：种类识别与病害分开，病害来源适配再按作物归类。旧路径只作兼容入口，不新增第二份实现。
+- 共用训练器保留一个，通过明确作物/任务、清单与标签区分；共享代码须有真实复用且易理解，不能为了统一接口隐藏作物特有标签和输入要求。
 - 作物种类识别、作物病害分类和病斑检测是不同任务，不混用标签或指标。
 - 分类共用 `train`、`cross_validation`、`calibrate`、`experiment_report`、`inference`。
 - 检测、冻结特征和特定扩类实验有专用脚本，执行前核对对应配方。
@@ -14,6 +16,7 @@
 
 ## 数据身份
 
+- 新增/处理数据前显式读取 [../data/AGENTS.md](../data/AGENTS.md)，通过清单表达派生关系，不按实验轮次复制图片。
 - 从配方核对 `data_root`、manifest 和 labels；不同任务的图片根可能不同。
 - 分类清单保留 `path,label,group,sha256,split`，标签集合与配置必须一致。
 - 同一采集组、相同字节及人工确认的同叶或近重复关系不能跨划分。

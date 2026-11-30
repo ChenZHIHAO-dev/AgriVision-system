@@ -6,7 +6,9 @@ export function conversationTitle(record: CaseRecord) {
     (message) =>
       message.role === 'user' &&
       message.provider !== 'photo' &&
-      !/^(这次咨询的作物|这次的作物|这次要问的作物|目前处于|请结合刚刚|照片已上传)/.test(message.text),
+      !/^(这次咨询的作物|这次的作物|这次要问的作物|目前处于|请结合刚刚|照片已上传)/.test(
+        message.text,
+      ),
   )
   if (question) {
     const words = Array.from(question.text.trim().replace(/\s+/g, ' '))

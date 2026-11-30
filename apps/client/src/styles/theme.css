@@ -530,7 +530,15 @@ body {
   height: 100%;
   pointer-events: none;
 }
+/* 登录默认居中；键盘出现后才将弹窗放到可用区域上沿。
+   账号/密码工具栏高度变化只改变正文可滚动高度，不再反复居中整张卡片。 */
 /* #ifdef H5 */
+.auth-dialog .dialog-frame {
+  align-items: center;
+}
+html.keyboard-visible .auth-dialog .dialog-frame {
+  align-items: flex-start;
+}
 .dialog-scrim {
   backdrop-filter: blur(7px);
 }
@@ -935,6 +943,15 @@ html.dialog-viewport-locked body {
   background: var(--accent);
   color: var(--accent-ink);
 }
+@media (max-width: 760px) {
+  /* iOS 会自动放大字号不足 16px 的输入框；保留用户主动缩放能力。 */
+  .av-app input,
+  .av-app textarea,
+  .av-app .uni-input-input,
+  .av-app .uni-textarea-textarea {
+    font-size: 16px !important;
+  }
+}
 /* #endif */
 
 .dialog-footer .auth-submit {
@@ -971,13 +988,7 @@ html.dialog-viewport-locked body {
     gap: 7px;
   }
   .keyboard-open .av-dock {
-    max-height: 0;
-    min-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-width: 0;
     opacity: 0;
-    transform: translateY(15px);
     pointer-events: none;
   }
 }

@@ -52,6 +52,19 @@ class GuestEndRequest(BaseModel):
     client_id: str = Field(default="", max_length=80)
 
 
+class WechatLoginRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    code: str = Field(min_length=1, max_length=256, repr=False)
+    phone_code: str | None = Field(default=None, min_length=1, max_length=256, repr=False)
+    remember: bool = False
+    continue_case_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+class ProfileRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=32)
+
+
 class ConsultationRequest(BaseModel):
     crop: Crop | None = None
     location: str = Field(default="", max_length=120)

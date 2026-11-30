@@ -1,23 +1,48 @@
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
+import { computed, ref, watch } from 'vue'
 import type { User } from '../lib/auth'
 import { appVersion } from '../lib/appInfo'
-withDefaults(defineProps<{ user: User | null; admin: boolean; capsuleInset?: number }>(), {
-  capsuleInset: 0,
-})
+const props = withDefaults(
+  defineProps<{
+    user: User | null
+    admin: boolean
+    capsuleInset?: number
+    avatarSource?: string
+  }>(),
+  {
+    capsuleInset: 0,
+    avatarSource: '',
+  },
+)
 const emit = defineEmits<{
   login: []
   settings: []
   admin: []
   logout: []
+  profile: []
 }>()
+const avatarFailed = ref(false)
+watch(
+  () => props.avatarSource,
+  () => {
+    avatarFailed.value = false
+  },
+)
+const avatar = computed(() => (avatarFailed.value ? '' : props.avatarSource))
+const initial = computed(() => Array.from(props.user?.name || '我')[0])
 </script>
 <template>
   <view class="user-center">
     <!-- #ifndef MP-WEIXIN -->
     <text class="center-title">我的</text>
     <view class="profile-card panel">
-      <view class="profile-avatar">{{ user ? user.name.slice(0, 1) : '我' }}</view>
+      <view class="profile-avatar"
+        ><image v-if="avatar" :src="avatar" mode="aspectFill" @error="avatarFailed = true" /><text
+          v-else
+          >{{ initial }}</text
+        ></view
+      >
       <view class="profile-copy">
         <text class="profile-name">{{ user ? user.name : '未登录' }}</text>
         <text class="profile-description">{{
@@ -37,13 +62,14 @@ const emit = defineEmits<{
     <!-- #ifdef MP-WEIXIN -->
     <view class="mini-profile-identity" :style="{ paddingRight: capsuleInset + 'px' }">
       <view class="mini-profile-avatar">
-        <text v-if="user">{{ user.name.slice(0, 1) }}</text>
+        <image v-if="avatar" :src="avatar" mode="aspectFill" @error="avatarFailed = true" />
+        <text v-else-if="user">{{ initial }}</text>
         <AppIcon v-else name="user" :size="24" />
       </view>
       <view v-if="user" class="mini-profile-copy">
         <text class="mini-profile-name">{{ user.name }}</text>
         <text class="mini-profile-status">{{
-          user.preview ? '演示账号' : '@' + user.username
+          user.preview ? '演示账号' : user.phone_masked || '@' + user.username
         }}</text>
       </view>
       <button
@@ -58,6 +84,13 @@ const emit = defineEmits<{
     </view>
     <!-- #endif -->
     <view class="panel profile-menu">
+      <!-- #ifdef MP-WEIXIN -->
+      <button v-if="user && !user.preview && user.role === 'member'" @click="emit('profile')">
+        <AppIcon name="user" :size="22" /><view
+          ><text>个人资料</text><text>头像与昵称（选填）</text></view
+        ><AppIcon name="right" :size="17" />
+      </button>
+      <!-- #endif -->
       <button @click="emit('settings')">
         <AppIcon name="settings" :size="22" />
         <view><text>设置</text><text>外观、记录与隐私、关于</text></view>
@@ -114,6 +147,12 @@ const emit = defineEmits<{
   color: var(--accent);
   font-size: 27px;
   font-weight: 600;
+  overflow: hidden;
+}
+.profile-avatar image,
+.mini-profile-avatar image {
+  width: 100%;
+  height: 100%;
 }
 .profile-copy {
   flex: 1;
@@ -258,6 +297,7 @@ const emit = defineEmits<{
   color: var(--ink);
   font-size: 19px;
   font-weight: 600;
+  overflow: hidden;
 }
 .mini-profile-copy {
   flex: 1 1 auto;

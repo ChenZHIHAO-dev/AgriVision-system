@@ -13,6 +13,7 @@
 | 共享前端、Web、App、微信 | [apps/client/AGENTS.md](apps/client/AGENTS.md)，再按其路由读取平台专项 |
 | API、鉴权、在线推理；`tests/api` | [services/api/AGENTS.md](services/api/AGENTS.md) |
 | 模型、训练、预处理；`tests/ml`、`configs/datasets`、`configs/labels` | [ml/AGENTS.md](ml/AGENTS.md) |
+| 数据来源、审核、工作集、数据清单与血缘 | [data/AGENTS.md](data/AGENTS.md)；处理脚本同时读取 |
 | 安装、构建、数据与实验脚本 | [scripts/AGENTS.md](scripts/AGENTS.md)；模型脚本同时读 `ml/AGENTS.md` |
 | round2 冻结执行源码 | [scripts/crop_expansion_round2/AGENTS.md](scripts/crop_expansion_round2/AGENTS.md) |
 

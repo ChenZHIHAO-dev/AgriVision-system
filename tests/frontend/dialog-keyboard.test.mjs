@@ -16,8 +16,8 @@ function browserSource(source, native = false) {
       if (!directive) return enabled.at(-1)
       if (directive[1] === 'endif') enabled.pop()
       else {
-        const h5 = native ? !directive[2].includes('H5') : directive[2].includes('H5')
-        enabled.push(enabled.at(-1) && (directive[1] === 'ifdef' ? h5 : !h5))
+        const matches = directive[2].split(/\s*\|\|\s*|\s+/).includes(native ? 'APP-PLUS' : 'H5')
+        enabled.push(enabled.at(-1) && (directive[1] === 'ifdef' ? matches : !matches))
       }
       return false
     })
@@ -27,7 +27,7 @@ async function compileTarget(native = false) {
   return build({
     stdin: {
       contents:
-        "export {default as UiDialog} from './apps/client/src/components/UiDialog.vue'; export {default as AuthDialog} from './apps/client/src/components/AuthDialog.vue'; export {default as ContentReference} from './apps/client/src/components/ContentReference.vue'; export {useWorkspaceViewport} from './apps/client/src/lib/viewport.ts'; export {createBrowserViewportTracker,createDialogViewportTracker} from './apps/client/src/lib/mobileChrome.ts'; export {createApp,h,nextTick} from 'vue'",
+        "export {default as UiDialog} from './apps/client/src/components/UiDialog.vue'; export {default as AuthDialog} from './apps/client/src/components/AuthDialog.vue'; export {default as ContentReference} from './apps/client/src/components/ContentReference.vue'; export {useWorkspaceViewport} from './apps/client/src/lib/viewport.ts'; export {revealWorkspaceInput} from './apps/client/src/lib/dialogFocus.ts'; export {createBrowserViewportTracker,createDialogViewportTracker} from './apps/client/src/lib/mobileChrome.ts'; export {createApp,h,nextTick} from 'vue'",
       resolveDir: process.cwd(),
     },
     bundle: true,
@@ -109,7 +109,9 @@ test('browser keyboard preserves its canvas through focus switches and the dismi
     assert.equal(frame(width, height - 280, 0, false, true).height, height)
     assert.equal(frame(width, height - 260, 0, true, true).height, height)
     for (const visible of [height - 160, height - 105, height - 60, height - 20, height]) {
-      assert.equal(frame(width, visible, 0, false, true).height, height)
+      const value = frame(width, visible, 0, false, true)
+      assert.equal(value.height, height)
+      assert.equal(value.inset, height - visible)
     }
     assert.equal(frame(width, height, 0, false, true).inset, 0)
     assert.equal(frame(1440, 900, 0, false, false).height, 900)
@@ -128,6 +130,25 @@ test('iOS viewport pan is consumed once without subtracting the keyboard twice',
   })
   assert.equal(frame(375, 720, 0, false, true).height, 812)
   assert.equal(frame(375, 812, 0, false, true).inset, 0)
+})
+
+test('a keyboard pan keeps a non-modal canvas stationary and lifts only the composer to the visible edge', () => {
+  const { createBrowserViewportTracker, createDialogViewportTracker } = load()
+  const browser = createBrowserViewportTracker()
+  const workspace = createDialogViewportTracker()
+  workspace(browser(375, 812, 0, false, true), 375, false, true)
+  for (const [visible, pan] of [
+    [480, 0],
+    [440, 60],
+    [430, 72],
+    [470, 40],
+  ]) {
+    const frame = workspace(browser(375, visible, pan, true, true), 375, false, true)
+    assert.equal(frame.height, 812)
+    assert.equal(frame.backgroundTop - pan, 0)
+    // Layout bottom + pan compensation - browser pan - local composer translation.
+    assert.equal(frame.backgroundTop + frame.height - pan - frame.inset, visible)
+  }
 })
 
 async function mounted(run) {
@@ -244,6 +265,69 @@ test('account switching only scrolls modal contents and does not refocus after b
     assert.equal(pageScrolls, 0)
     assert.ok(host.querySelector('.dialog-close'))
     assert.ok(host.querySelector('.dialog-footer .auth-submit'))
+  })
+})
+
+test('ordinary inputs scroll only their own content when covered and leave already-visible searches alone', async () => {
+  await mounted(async ({ window, host, revealWorkspaceInput }) => {
+    const scroller = document.createElement('div')
+    scroller.className = 'uni-scroll-view'
+    const input = document.createElement('input')
+    scroller.append(input)
+    host.append(scroller)
+    Object.defineProperty(scroller, 'clientHeight', { value: 700 })
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1400 })
+    scroller.getBoundingClientRect = () => ({ top: 60, bottom: 760 })
+    let bottom = 200
+    input.getBoundingClientRect = () => ({ top: bottom - 46, bottom })
+    let pageScrolls = 0
+    window.scrollTo = () => pageScrolls++
+    window.HTMLElement.prototype.scrollIntoView = () => pageScrolls++
+    revealWorkspaceInput(input, 60, 500)
+    assert.equal(scroller.scrollTop, 0)
+    bottom = 620
+    revealWorkspaceInput(input, 60, 500)
+    assert.equal(scroller.scrollTop, 120)
+    scroller.classList.add('composer-dock')
+    revealWorkspaceInput(input, 60, 500)
+    assert.equal(scroller.scrollTop, 120)
+    assert.equal(pageScrolls, 0)
+  })
+})
+
+test('native resize arriving before keyboard height cannot shrink the background canvas', async () => {
+  await mounted(async ({ host }) => {
+    const callbacks = new Map()
+    let system = { windowWidth: 375, windowHeight: 812, screenHeight: 812, platform: 'ios' }
+    Object.assign(uni, {
+      getSystemInfoSync: () => system,
+      onKeyboardHeightChange: (fn) => callbacks.set('keyboard', fn),
+      onWindowResize: (fn) => callbacks.set('resize', fn),
+      offKeyboardHeightChange: () => {},
+      offWindowResize: () => {},
+    })
+    const api = load(true)
+    let viewport
+    const target = document.createElement('div')
+    host.append(target)
+    const app = api.createApp({
+      setup() {
+        viewport = api.useWorkspaceViewport()
+        return () => api.h('div')
+      },
+    })
+    app.mount(target)
+    system = { ...system, windowHeight: 500 }
+    callbacks.get('resize')()
+    assert.equal(viewport.nativeWindow.value.windowHeight, 812)
+    callbacks.get('keyboard')({ height: 312, duration: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(viewport.keyboardHeight.value, 312)
+    assert.equal(viewport.nativeWindow.value.windowHeight, 812)
+    system = { ...system, windowWidth: 812, windowHeight: 375, screenHeight: 375 }
+    callbacks.get('resize')()
+    assert.equal(viewport.nativeWindow.value.windowHeight, 375)
+    app.unmount()
   })
 })
 test('answer notices identify AI, recognition and offline reference content honestly', async () => {

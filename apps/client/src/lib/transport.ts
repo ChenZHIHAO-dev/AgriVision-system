@@ -104,18 +104,48 @@ export function storedSession(): StoredSession | null {
 export function accessToken() {
   return storedSession()?.accessToken || ''
 }
+/** 更新资料时保留原会话的期限与“保持登录”选择；晚到响应不能写入另一个账户。 */
+export function updateSessionUser(user: unknown, expectedToken: string) {
+  const current = storedSession()
+  if (!current || current.accessToken !== expectedToken) return false
+  const updated = { ...current, user }
+  if (inMemorySession?.accessToken === expectedToken) inMemorySession = updated
+  if (uni.getStorageSync(SESSION)?.accessToken === expectedToken)
+    uni.setStorageSync(SESSION, updated)
+  // #ifdef H5
+  try {
+    if (JSON.parse(sessionStorage.getItem(SESSION) || 'null')?.accessToken === expectedToken)
+      sessionStorage.setItem(SESSION, JSON.stringify(updated))
+  } catch {}
+  // #endif
+  return true
+}
 export function sessionHeaders(token = accessToken()): Record<string, string> {
   return { 'X-Client-ID': clientId(), ...(token ? { Authorization: 'Bearer ' + token } : {}) }
 }
 export function errorText(data: unknown, fallback: string) {
-  return typeof data === 'object' && data && 'detail' in data && typeof data.detail === 'string'
-    ? data.detail
+  if (typeof data !== 'object' || !data || !('detail' in data)) return fallback
+  const detail = data.detail
+  if (typeof detail === 'string') return detail
+  return typeof detail === 'object' &&
+    detail &&
+    'message' in detail &&
+    typeof detail.message === 'string'
+    ? detail.message
     : fallback
+}
+function errorCode(data: unknown) {
+  if (typeof data !== 'object' || !data || !('detail' in data)) return undefined
+  const detail = data.detail
+  return typeof detail === 'object' && detail && 'code' in detail && typeof detail.code === 'string'
+    ? detail.code
+    : undefined
 }
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code?: string,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -142,7 +172,7 @@ export function serverRequest<T>(
       success: ({ statusCode, data }) =>
         statusCode >= 200 && statusCode < 300
           ? resolve(data as T)
-          : reject(new ApiError(errorText(data, fallback), statusCode)),
+          : reject(new ApiError(errorText(data, fallback), statusCode, errorCode(data))),
       fail: () => reject(new Error(networkError)),
     }),
   )

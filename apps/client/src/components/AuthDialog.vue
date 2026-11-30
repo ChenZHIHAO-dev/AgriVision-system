@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import UiDialog from './UiDialog.vue'
+// #ifdef MP-WEIXIN
+import WechatLogin from './WechatLogin.vue'
+// #endif
 import { auth, type AuthSuccess } from '../lib/auth'
 import { dataMode } from '../lib/api'
 const props = withDefaults(defineProps<{ reason?: string; continueCaseId?: string }>(), {
@@ -9,6 +12,7 @@ const props = withDefaults(defineProps<{ reason?: string; continueCaseId?: strin
 })
 const emit = defineEmits<{ close: []; success: [result: AuthSuccess] }>()
 const preview = dataMode() === 'preview'
+const maintenanceLogin = ref(false)
 const focusTarget = ref('')
 // 被动记录实际焦点与主动“下一项”请求分开；点击输入不能再回写 focus=true，
 // 否则原生输入组件会重复聚焦/避让，账号与密码切换时键盘和弹层一起跳动。
@@ -89,6 +93,16 @@ async function usePreview() {
       </button>
     </template>
   </UiDialog>
+  <!-- #ifdef MP-WEIXIN -->
+  <WechatLogin
+    v-else-if="!maintenanceLogin"
+    :reason="reason"
+    :continue-case-id="continueCaseId"
+    @close="close"
+    @success="emit('success', $event)"
+    @maintenance="maintenanceLogin = true"
+  />
+  <!-- #endif -->
   <UiDialog
     v-else
     class="auth-dialog"
@@ -160,19 +174,19 @@ async function usePreview() {
         {{ busy ? '正在处理…' : '登录' }}</button
       ><button class="text-button guest-link" :disabled="busy" @click="close">
         {{ continueCaseId ? '暂不登录，返回识别结果' : '暂不登录，返回页面' }}
-      </button></template
-    >
+      </button>
+      <!-- #ifdef MP-WEIXIN -->
+      <button class="text-button guest-link" :disabled="busy" @click="maintenanceLogin = false">
+        返回微信登录
+      </button>
+      <!-- #endif -->
+    </template>
   </UiDialog>
 </template>
 
 <style scoped>
 /* #ifdef H5 */
 @media (max-width: 760px) {
-  /* The keyboard can have different toolbar heights for username and password.
-     Keep the form's top edge fixed; only the body gives up space and scrolls. */
-  .auth-dialog :deep(.dialog-frame) {
-    align-items: flex-start;
-  }
   /* 登录布局始终紧凑，不在 focus/blur 时切换高度，给小屏键盘留出输入区。 */
   .auth-dialog :deep(.dialog-heading) {
     padding: 12px 20px 8px;

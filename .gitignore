@@ -8,7 +8,8 @@
 !.env.*.example
 
 # Local images, knowledge sources and private records
-/data/
+/data/*
+!/data/AGENTS.md
 /runtime/
 /knowledge/private/
 /uploads/

@@ -55,7 +55,7 @@ npm run dev
 ## 2. 模式、账户与设置
 
 - `preview` 为离线演示；示例结果和模拟回复不代表真实模型识别。
-- `live` 请求实际 API。公开资料、资讯和健康状态可匿名读取；照片识别、语音转写、AI 问答和个人记录需要登录。自助注册关闭。
+- `live` 请求实际 API。公开资料、资讯和健康状态可匿名读取；照片识别、语音转写、AI 问答和个人记录需要登录。网页/App继续使用管理员账户，密码自助注册关闭；微信手机号登录为预留Demo能力，默认不启用。
 - 本机 URL 的 `?mode=live` 会明确选择该本机地址的同源 API。若本地网页要测试云端模型，使用下节的 live 构建设置或在「我的 → 设置」选择实际 API 地址，不使用这个强制本机参数。
 - 网页和 App 的已保存连接设置可能优先于构建默认值；微信包的模式与地址由打包配置确定。不能用旧 `preview` 包测试云端模型。
 - 中央拍照入口识别作物种类；诊断入口按确认的作物调用病害模型。知识条目、模型中的类别和已通过验收的能力分别显示。模型是否可调用以 `/api/meta` 的 `ready` 与标签为准。
@@ -74,8 +74,14 @@ npm run dev
 | `AGRIVISION_CORS_ORIGINS` | 允许访问 API 的网页来源；本地新增端口需要对应本地配置 |
 | `VITE_DATA_MODE`、`VITE_API_BASE_URL` | 前端构建默认模式与 API 地址，API 地址只填协议和域名，不追加 `/api` |
 | `AGRIVISION_WECHAT_APP_ID` | 微信联网包所属小程序 AppID；不放 AppSecret |
+| `AGRIVISION_WECHAT_LOGIN_ENABLED` | 后端微信成员登录开关，默认 `0`；当前测试阶段保持关闭 |
+| `AGRIVISION_WECHAT_APP_SECRET` | 后端专用微信密钥，仅放受保护环境或 `secrets/wechat.env`，绝不进入客户端 |
 
 需要维护管理员哈希时，在交互终端运行 `.\.venv\Scripts\python.exe scripts/hash_admin_password.py`，按隐藏输入提示操作。仅修改受保护的服务端配置；不要把密码、哈希、令牌或密钥写到普通日志。更改管理员哈希配置会使旧会话失效。
+
+微信当前未开通手机号能力、未上线，离线包仍使用明确标记的演示账号。真实接口保持关闭，联网包提示未开放并保留维护人员入口，不模拟已取得手机号。后续由用户主动触发手机号授权；已绑定用户可用新的微信凭证回登，不重复索取手机号。成员用稳定内部ID关联 `(AppID, OpenID)`，不按手机号自动合并账号；手机号只保留身份摘要及脱敏展示。昵称/头像在“我的”选填，未填写时使用编号昵称和默认头像。
+
+预留接口为 `GET /api/auth/wechat/status`、`POST /api/auth/wechat`，头像昵称接口只对成员本人开放；状态的 `ready` 仅表示服务端开关和配置齐全，不代表微信后台能力或真机验收已通过。新用户需要手机号授权码；首次微信凭证返回需授权提示后，在用户同意手机号时再取新的 `uni.login` 凭证。昵称更新提供 POST 兼容微信请求方法，服务端同时保留 PATCH。接入真实能力前另行完成微信后台配置与真机联调；不因构建或mock测试通过而启用。
 
 ## 3. 网页、小程序和 App 构建
 
@@ -122,6 +128,30 @@ npm run build:app
 
 `data/` 的原始图片、来源与许可、审核身份和固定清单继续保留，不因整理说明而移动或重划。`artifacts/models/` 的本机运行包与 `artifacts/experiments/crop-expansion/round2/internal-preview` 的现用16类预览包继续保留，不能用历史包替换；本地与云端实际版本以报告和 `/api/meta` 核对。机器索引 `data/INVENTORY.json` 可用 `.\.venv\Scripts\python.exe scripts/inventory_training_data.py` 再生，只作路径与身份索引，不再另外生成 `MODEL-MAP.md`。
 
+数据集规则见 [data/AGENTS.md](data/AGENTS.md)：每个原始来源/版本保留一份身份，审核和处理结果用清单表达父子关系；新实验引用已有原图或唯一工作图，不复制整套图片。`data/` 仅这份协作规则入 Git。只读核对工作集引用、共享图片与跨工作集划分关系：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_dataset_layout.py
+# 需要本地明细时才写报告
+.\.venv\Scripts\python.exe scripts/audit_dataset_layout.py --report docs/local/dataset-layout-audit.json
+```
+
+同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。
+
+模型代码按职责查找，入口约定见 [tasks/AGENTS.md](ml/agrivision_ml/tasks/AGENTS.md)：
+
+| 任务或作物 | 唯一实现位置（相对 `ml/agrivision_ml`） |
+| --- | --- |
+| 作物种类审核 | `tasks/crop_identification/review.py` |
+| 跨作物病害审核 | `tasks/disease/review.py`；原 `crop_review` 实际属于病害 |
+| 小麦专属准备 | `tasks/disease/wheat/prepare.py` |
+| 黄瓜、花生来源适配 | `tasks/disease/{cucumber,peanut}/sources.py` |
+| 番茄来源与台湾外源审核 | `tasks/disease/tomato/{sources,taiwan}.py` |
+| 真正共用的读图、分组、划分与来源传输 | `preprocessing/` |
+| 通用分类训练、校准、推理 | `train.py`、`calibrate.py`、`inference.py`，以明确清单/标签区分任务与作物 |
+
+旧模块路径保留兼容入口，实际实现只有一份。玉米等复用通用算法，通过作物配置区分，不另外复制训练器；萝卜、胡萝卜、叶片改进和 round2 已记录源码身份的历史脚本保持原路径，按其配方执行。审核命令可能写筛选表，即使参数名是 `--check` 也要先读帮助；无参数解析的花生来源和台湾审核入口不通过附加 `--help` 试探。
+
 训练流程按以下顺序执行：
 
 1. 核来源、许可、标签含义和重复图片；确定同一植株/叶片/拍摄批次的组身份，固定清单与哈希。
@@ -143,6 +173,14 @@ npm run build:app
 `train` 要求 `--data-root --manifest --labels --output`，具体架构、尺寸、补边、增强和优化参数使用该开发轮次配方。`calibrate` 只读 `val` 并更新包的校准信息；`experiment_report` 默认是 `val`，正式查看某个划分时显式写 `--split val` 或 `--split test`。`inference` 使用 `--bundle --image --device` 查看单张候选，不是新准确率测试。胡萝卜检测器、冻结特征试验与16类保留微调有各自的执行配方，不套用同一个分类命令；当前情况查[模型与数据现状](docs/model-status.md)，旧执行配方和冻结结果在 `artifacts/history.zip` 的原项目路径中追溯，不再另设分散的阅读入口。
 
 现用包必须成对保留 `weights.pt` 与 `metadata.json`，并保留标签顺序、输入处理、温度、门槛和版本。`development_only=true` 包不供 API 正常调用；不要手工改状态字段来代替质量验收。内部高分、独立来源结果和田间验证分开解释。
+
+胡萝卜新增开发入口 `scripts/carrot_disease/develop_optima.py`，配方为 `configs/experiments/carrot-lr-earlystop.json`。它仅使用固定 train/val，保留最终日期；先只读查看计划：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/carrot_disease/develop_optima.py --stage plan --output artifacts/experiments/carrot-disease/my-new-experiment
+```
+
+实际开发按 `preflight → lock → train` 使用同一个新输出目录，实验名先查历史记录，不复用已开始/完成的目录。预检只用训练批次并丢弃权重；锁定输入、源码和配方后训练。当前候选在第4、8轮结束降低学习率，第12轮起才允许早停，最多20轮；记录四项检测损失、实际学习率及原图面积分桶验证指标。入口没有 final 阶段，输出始终隔离为开发候选，不新增健康或其他病种能力，也不自动发布。旧两份检测训练脚本保留原字节，继续用于追溯历史实验。
 
 ## 5. 语音输入
 

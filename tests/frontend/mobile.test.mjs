@@ -12,7 +12,7 @@ const output = await build({
 })
 const module = { exports: {} }
 new Function('module', 'exports', output.outputFiles[0].text)(module, module.exports)
-const { viewportFrame, wechatHeaderFrame } = module.exports
+const { viewportFrame, wechatHeaderFrame, nativeComposerFrame } = module.exports
 test('WeChat header leaves room for two left controls and centers titles clear of the capsule', () => {
   for (const [width, status, capsule] of [
     [430, 54, { left: 337, top: 60, width: 86, height: 32 }],
@@ -47,6 +47,24 @@ test('keyboard moves input surfaces without reducing the phone app canvas', () =
   })
   assert.equal(viewportFrame(844, 844, 0, false, true).inset, 0)
   assert.equal(viewportFrame(844, 600, 0, true, false).height, 600)
+})
+
+test('native keyboard movement preserves composer size and absorbs the safe area continuously', () => {
+  const screen = 844
+  for (const safeBottom of [0, 20, 34]) {
+    let previousControlBottom = screen - safeBottom
+    for (let keyboardHeight = 0; keyboardHeight <= 360; keyboardHeight++) {
+      const frame = nativeComposerFrame(keyboardHeight, safeBottom)
+      assert.equal(frame.safeBottom, safeBottom, 'keyboard must not resize the input surface')
+      const controlBottom = screen - frame.inset - frame.safeBottom
+      assert.ok(controlBottom <= screen - keyboardHeight, 'input must clear the keyboard')
+      assert.ok(
+        Math.abs(controlBottom - previousControlBottom) <= 1,
+        'safe-area boundary cannot jump',
+      )
+      previousControlBottom = controlBottom
+    }
+  }
 })
 
 test('WeChat long-dialog scroll area stays between a left-side close control and the footer', async () => {

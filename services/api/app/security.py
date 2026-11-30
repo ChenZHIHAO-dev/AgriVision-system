@@ -63,7 +63,7 @@ def business_category(method, path):
         return None
     if re.fullmatch(r"/api/cases/[^/]+/(messages|resume)", path):
         return "chat"
-    if path in {"/api/cases", "/api/crop-recognition", "/api/speech/transcriptions"} or re.fullmatch(
+    if path in {"/api/cases", "/api/crop-recognition", "/api/speech/transcriptions", "/api/auth/me/avatar"} or re.fullmatch(
         r"/api/cases/[^/]+/(images|retry|attachments)", path
     ):
         return "recognition"
@@ -83,6 +83,8 @@ class RequestBodyLimit:
         # multipart 允许少量表单开销；普通 JSON（含登录）无需大请求体。
         category = business_category(scope["method"], scope["path"])
         limit = self.max_upload + 64 * 1024 if category == "recognition" else 256 * 1024
+        if scope["method"] == "POST" and scope["path"] == "/api/auth/me/avatar":
+            limit = min(self.max_upload, 2 * 1024 * 1024) + 64 * 1024
         headers = dict(scope["headers"])
         declared = headers.get(b"content-length", b"")
         if declared.isdigit() and int(declared) > limit:

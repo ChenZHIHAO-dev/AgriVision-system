@@ -20,6 +20,7 @@ import WeChatHeader from '../../components/WeChatHeader.vue'
 // #endif
 import { conversationTitle } from '../../lib/conversationTitle'
 import { useWorkspaceViewport } from '../../lib/viewport'
+import { nativeComposerFrame } from '../../lib/mobileChrome'
 import { usePlatformChrome } from '../../lib/platformChrome'
 import { chatPhotoContext } from '../../lib/chatPhoto'
 import ChatPhotoDialog from '../../components/ChatPhotoDialog.vue'
@@ -42,6 +43,9 @@ import {
 } from '../../lib/navigation'
 import UiDialog from '../../components/UiDialog.vue'
 import AuthDialog from '../../components/AuthDialog.vue'
+// #ifdef MP-WEIXIN
+import ProfileEditor from '../../components/ProfileEditor.vue'
+// #endif
 import SelectField from '../../components/SelectField.vue'
 import ChatComposer from '../../components/ChatComposer.vue'
 import ChatSuggestions from '../../components/ChatSuggestions.vue'
@@ -91,7 +95,7 @@ import {
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
 import { diseaseModelReady } from '../../lib/crops'
 import { knowledgeModelSupported } from '../../lib/knowledgeGroups'
-import { auth, user, type AuthSuccess } from '../../lib/auth'
+import { auth, user, accountAvatarSource, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
 import { resolvedTheme, observeSystemTheme } from '../../lib/theme'
 import type { ChatModel, DocumentAttachment, ContextSuggestion, ContextField } from '../../lib/api'
@@ -212,6 +216,13 @@ const pendingCaseRecovery = ref<ContinuedCaseRecovery | null>(null)
 const authIntent = ref<ConsultationLoginIntent | null>(null)
 const authOpen = ref(false),
   authReason = ref('')
+const profileEditorOpen = ref(false)
+watch(
+  () => user.value?.id,
+  () => {
+    profileEditorOpen.value = false
+  },
+)
 const mode = ref<DataMode>(dataMode())
 const location = ref(''),
   province = ref('河南省'),
@@ -405,10 +416,11 @@ watch(current, (value) => {
 })
 const chatWorkspaceStyle = computed(() => {
   // #ifndef H5
+  const frame = nativeComposerFrame(keyboardHeight.value, nativeBottomInset.value)
   return {
-    paddingBottom: keyboardHeight.value + 'px',
+    '--keyboard-inset': frame.inset + 'px',
     '--chat-keyboard-duration': keyboardDuration.value + 'ms',
-    '--chat-safe-bottom': (keyboardHeight.value ? 0 : nativeBottomInset.value) + 'px',
+    '--chat-safe-bottom': frame.safeBottom + 'px',
   }
   // #endif
 })
@@ -1992,12 +2004,14 @@ function newFromDrawer() {
             <template v-else-if="tab === 'profile'"
               ><UserCenter
                 :user="user"
+                :avatar-source="accountAvatarSource(user)"
                 :admin="isAdmin"
                 :capsule-inset="wechatCapsuleInset"
                 @login="openAuth()"
                 @settings="openSettings"
                 @admin="openAdmin"
                 @logout="signOut"
+                @profile="profileEditorOpen = true"
             /></template>
             <template v-else-if="tab === 'settings'"
               ><UserSettings :show-back="!isMobile" @back="navigate('profile')"
@@ -2120,6 +2134,13 @@ function newFromDrawer() {
       @close="cancelAuth"
       @success="signedIn"
     />
+    <!-- #ifdef MP-WEIXIN -->
+    <ProfileEditor
+      v-if="profileEditorOpen && user && !user.preview"
+      :user="user"
+      @close="profileEditorOpen = false"
+    />
+    <!-- #endif -->
 
     <ChatPhotoDialog
       v-if="photoDialogOpen"
@@ -2763,7 +2784,6 @@ function newFromDrawer() {
   z-index: 10;
   background: var(--bg);
   padding: 12px 25px max(13px, env(safe-area-inset-bottom));
-  border-top: 1px solid transparent;
 }
 .composer-wrap {
   max-width: 790px;
@@ -2952,7 +2972,6 @@ function newFromDrawer() {
   }
   .composer-dock {
     padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
-    border-top-color: var(--line);
   }
   .action-row {
     font-size: 13px;
@@ -3059,15 +3078,17 @@ function newFromDrawer() {
   .drawer-open > .main-shell {
     transform: translateX(24px);
   }
-  /* #ifdef H5 */
   .keyboard-open .composer-dock {
     transform: translateY(calc(-1 * var(--keyboard-inset, 0px)));
   }
-  /* #endif */
   .composer-dock {
     padding: 8px 12px max(8px, env(safe-area-inset-bottom));
   }
   /* #ifdef H5 */
+  .composer-dock {
+    /* visualViewport已逐帧给出位置，不在系统动画之后再追加一次CSS动画。 */
+    transition: none;
+  }
   .message-stream {
     padding-bottom: calc(14px + var(--keyboard-inset, 0px));
   }
@@ -3118,15 +3139,10 @@ function newFromDrawer() {
   position: relative;
   padding-bottom: calc(8px + var(--chat-safe-bottom, 0px));
 }
-.chat-workspace,
 .composer-dock {
-  transition: padding-bottom var(--chat-keyboard-duration, 0ms) ease-out;
-}
-.keyboard-open .composer-dock {
-  padding-bottom: 8px;
+  transition: transform var(--chat-keyboard-duration, 0ms) ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-workspace,
   .composer-dock {
     transition: none;
   }

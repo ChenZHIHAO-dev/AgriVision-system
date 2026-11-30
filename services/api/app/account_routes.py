@@ -12,7 +12,8 @@ from fastapi import APIRouter, HTTPException, Request
 
 from .auth import ACCOUNT_PROVIDER, AuthManager
 from .repository import CaseRepository
-from .schemas import GuestEndRequest, LoginRequest
+from .schemas import GuestEndRequest, LoginRequest, WechatLoginRequest
+from .wechat_auth import WechatError, WechatLogin
 
 
 def create_account_router(
@@ -23,6 +24,7 @@ def create_account_router(
     version: str,
     model_status: Callable[[], Any],
     deepseek_configured: Callable[[], bool],
+    wechat: WechatLogin | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
 
@@ -57,11 +59,30 @@ def create_account_router(
     def register():
         raise HTTPException(403, "当前仅开放管理员登录")
 
+    @router.get("/auth/wechat/status")
+    def wechat_status():
+        return {"ready": bool(wechat and wechat.ready), "phone_required": True}
+
+    @router.post("/auth/wechat")
+    def wechat_login(request: Request, body: WechatLoginRequest):
+        try:
+            if wechat is None:
+                raise WechatError(503, "wechat_not_configured", "微信登录尚未配置，请联系维护人员")
+            result = wechat.login(body.code, body.phone_code, body.remember)
+        except WechatError as exc:
+            if exc.status == 409 and exc.code == "phone_required":
+                # WechatLogin produces this challenge only after verifying OpenID;
+                # requesting phone consent is not a failed credential attempt.
+                request.state.verified_wechat_phone_challenge = True
+            raise HTTPException(exc.status, {"code": exc.code, "message": exc.message}) from None
+        return finish_sign_in(request, result, body.continue_case_id)
+
     @router.get("/auth/me")
     def account(request: Request):
         if not request.state.viewer:
             raise HTTPException(401, "请先登录")
-        return {"user": request.state.viewer, "account_provider": ACCOUNT_PROVIDER}
+        return {"user": auth.format_user(request.state.viewer, request.state.token),
+                "account_provider": auth.account_provider(request.state.viewer)}
 
     @router.post("/auth/logout", status_code=204)
     def logout(request: Request):

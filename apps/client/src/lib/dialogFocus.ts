@@ -23,3 +23,26 @@ export function revealDialogInput(root: HTMLElement | null, target: Element | nu
       Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + delta),
     )
 }
+
+/** 普通搜索/表单只滚动自身内容区；聊天输入层有独立避让，不滚动背景页面。 */
+export function revealWorkspaceInput(
+  target: Element | null,
+  visibleTop: number,
+  visibleBottom: number,
+) {
+  if (!(target instanceof HTMLElement) || !target.matches('input,textarea,select')) return
+  if (target.closest('.composer-dock,.dialog-backdrop')) return
+  const scroller = target.closest<HTMLElement>('.uni-scroll-view')
+  if (!scroller || scroller.clientHeight <= 0) return
+  const bounds = scroller.getBoundingClientRect()
+  const field = target.getBoundingClientRect()
+  const top = Math.max(visibleTop, bounds.top)
+  const bottom = Math.min(visibleBottom, bounds.bottom)
+  const delta =
+    field.bottom > bottom ? field.bottom - bottom : field.top < top ? field.top - top : 0
+  if (delta)
+    scroller.scrollTop = Math.max(
+      0,
+      Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + delta),
+    )
+}

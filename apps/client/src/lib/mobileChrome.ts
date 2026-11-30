@@ -55,7 +55,11 @@ export function createBrowserViewportTracker() {
     baseline = Math.max(baseline, extent)
     if (mobile && editing && baseline - extent > 110) keyboardSession = true
     if (!mobile || extent >= baseline - 1) keyboardSession = false
-    return viewportFrame(baseline, visible, top, editing || keyboardSession, mobile)
+    const frame = viewportFrame(baseline, visible, top, editing || keyboardSession, mobile)
+    // 110px 只用于识别键盘打开。已进入会话后跟完整关闭动画，
+    // 不能在剩余遮挡小于阈值时提前放下输入层或重新居中登录弹窗。
+    if (keyboardSession) frame.inset = Math.max(0, baseline - extent)
+    return frame
   }
 }
 
@@ -65,13 +69,19 @@ export interface NativeKeyboardEvent {
   duration?: number
 }
 
-const KEYBOARD_FALLBACK_MS = 180
+/** 原生输入层保留安全区占位，只移动超出该占位的键盘遮挡；开合时自身高度不变。 */
+export function nativeComposerFrame(keyboardHeight: number, safeBottom: number) {
+  const bottom = Math.max(0, safeBottom)
+  return { inset: Math.max(0, keyboardHeight - bottom), safeBottom: bottom }
+}
+
+const KEYBOARD_FALLBACK_MS = 250
 const KEYBOARD_FRAME_MS = 16
-const KEYBOARD_CLOSE_GRACE_MS = 48
 
 export function createKeyboardHeightTracker(update: (height: number, durationMs: number) => void) {
   let height = 0
-  let pending: { height: number; durationMs?: number } | undefined
+  let pending: { height: number; durationMs?: number; receivedAt: number } | undefined
+  let lastDurationMs = KEYBOARD_FALLBACK_MS
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
 
@@ -81,7 +91,11 @@ export function createKeyboardHeightTracker(update: (height: number, durationMs:
     timer = undefined
   }
 
-  function commit(next: number, durationMs: number) {
+  function commit() {
+    if (!pending) return
+    const next = pending.height
+    const elapsed = Math.max(0, Date.now() - pending.receivedAt)
+    const durationMs = Math.max(0, (pending.durationMs ?? lastDurationMs) - elapsed)
     clearPending()
     height = next
     update(next, durationMs)
@@ -92,31 +106,24 @@ export function createKeyboardHeightTracker(update: (height: number, durationMs:
       const next = event.height
       if (disposed || !Number.isFinite(next) || next < 0) return
       const milliseconds = typeof event.duration === 'number' ? event.duration * 1000 : NaN
+      // 部分原生 focus/关闭事件给出0或省略时长，不能把它当成“立即跳到终点”。
       const durationMs =
-        Number.isFinite(milliseconds) && milliseconds >= 0 ? Math.round(milliseconds) : undefined
+        Number.isFinite(milliseconds) && milliseconds > 0 ? Math.round(milliseconds) : undefined
+      if (durationMs !== undefined) lastDurationMs = durationMs
 
       if (next === height) {
         clearPending()
         return
       }
-      if (next > 0 && durationMs !== undefined) {
-        commit(next, durationMs)
+      // focus、全局和textarea事件经常报告同一次变化。一个渲染帧只提交一对高度/时长，
+      // 同高度重复事件不重置帧时钟；准确时长到达时替换无时长的预告。
+      if (pending?.height === next) {
+        if (pending.durationMs === undefined && durationMs !== undefined)
+          pending = { height: next, durationMs, receivedAt: Date.now() }
         return
       }
-      // A height-only focus or global event can precede the timed native event.
-      if (
-        pending?.height === next &&
-        (pending.durationMs !== undefined || durationMs === undefined)
-      )
-        return
-
-      clearPending()
-      pending = { height: next, durationMs }
-      const wait =
-        next === 0 && durationMs === undefined ? KEYBOARD_CLOSE_GRACE_MS : KEYBOARD_FRAME_MS
-      const transitionMs =
-        durationMs === undefined ? KEYBOARD_FALLBACK_MS : Math.max(0, durationMs - wait)
-      timer = setTimeout(() => commit(next, transitionMs), wait)
+      pending = { height: next, durationMs, receivedAt: Date.now() }
+      if (!timer) timer = setTimeout(commit, KEYBOARD_FRAME_MS)
     },
     dispose() {
       disposed = true
@@ -147,7 +154,12 @@ export function createDialogViewportTracker() {
       active = false
     const value = active
       ? { ...frame, height: lockedHeight, inset: 0, backgroundTop: frame.top }
-      : { ...frame, backgroundTop: 0 }
+      : {
+          ...frame,
+          // 背景抵消浏览器为输入框做的平移后，输入层需包含这段位移，避免少避让一次。
+          inset: mobile && frame.inset ? frame.height - frame.visual : frame.inset,
+          backgroundTop: mobile && frame.inset ? frame.top : 0,
+        }
     lastHeight = value.height
     lockedWidth = width
     return value

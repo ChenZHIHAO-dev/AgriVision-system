@@ -260,6 +260,7 @@ onBeforeUnmount(() => clearTimeout(idle))
               <AppIcon name="search" :size="16" />
               <input
                 v-model="query"
+                :adjust-position="false"
                 aria-label="搜索知识与资讯"
                 placeholder="搜索病害、症状或标题"
               />

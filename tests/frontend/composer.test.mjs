@@ -321,8 +321,8 @@ function heightTracker(update) {
   return module.exports.createKeyboardHeightTracker(update)
 }
 
-test('native keyboard duration wins if reported after a height-only focus event', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+test('native height and authoritative duration are committed together in one frame', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const updates = []
   const tracker = heightTracker((height, duration) => updates.push([height, duration]))
 
@@ -330,61 +330,65 @@ test('native keyboard duration wins if reported after a height-only focus event'
   t.mock.timers.tick(8)
   assert.deepEqual(updates, [])
   tracker.receive({ height: 312, duration: 0.273 })
-  assert.deepEqual(updates, [[312, 273]])
+  assert.deepEqual(updates, [])
+  t.mock.timers.tick(8)
+  assert.deepEqual(updates, [[312, 265]])
   tracker.receive({ height: 312 })
   t.mock.timers.tick(20)
-  assert.deepEqual(updates, [[312, 273]])
+  assert.deepEqual(updates, [[312, 265]])
 
   tracker.receive({ height: 0 })
   t.mock.timers.tick(10)
   tracker.receive({ height: 0, duration: 0.192 })
-  t.mock.timers.tick(15)
-  assert.deepEqual(updates, [[312, 273]])
+  t.mock.timers.tick(5)
+  assert.deepEqual(updates, [[312, 265]])
   t.mock.timers.tick(1)
   assert.deepEqual(updates, [
-    [312, 273],
-    [0, 176],
+    [312, 265],
+    [0, 186],
   ])
 
   tracker.receive({ height: 312, duration: 0 })
-  assert.deepEqual(updates.at(-1), [312, 0])
+  t.mock.timers.tick(16)
+  assert.deepEqual(updates.at(-1), [312, 176])
   tracker.dispose()
 })
 
 test('height-only reports use fallback timing and coalesce duplicate dismissal events', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const updates = []
   const tracker = heightTracker((height, duration) => updates.push([height, duration]))
 
   tracker.receive({ height: 312, duration: -0.1 })
   t.mock.timers.tick(16)
-  assert.deepEqual(updates, [[312, 180]])
+  assert.deepEqual(updates, [[312, 234]])
   tracker.receive({ height: 0 })
-  t.mock.timers.tick(32)
+  t.mock.timers.tick(10)
   tracker.receive({ height: 0 })
-  t.mock.timers.tick(15)
-  assert.deepEqual(updates, [[312, 180]])
+  t.mock.timers.tick(5)
+  assert.deepEqual(updates, [[312, 234]])
   t.mock.timers.tick(1)
   assert.deepEqual(updates, [
-    [312, 180],
-    [0, 180],
+    [312, 234],
+    [0, 234],
   ])
   tracker.dispose()
 })
 
 test('fast native dismissal and re-tap do not bounce the composer or resurrect focus', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const updates = []
   const tracker = heightTracker((height, duration) => updates.push([height, duration]))
 
   tracker.receive({ height: 320, duration: 0.25 })
+  t.mock.timers.tick(16)
   tracker.receive({ height: 0, duration: 0.2 })
   t.mock.timers.tick(10)
   tracker.receive({ height: 308, duration: 0.18 })
-  t.mock.timers.tick(200)
+  t.mock.timers.tick(6)
   assert.deepEqual(updates, [
-    [320, 250],
-    [308, 180],
+    [320, 234],
+    [308, 174],
   ])
   tracker.receive({ height: Number.NaN })
   tracker.receive({ height: -1 })
@@ -393,9 +397,26 @@ test('fast native dismissal and re-tap do not bounce the composer or resurrect f
   t.mock.timers.tick(200)
   tracker.receive({ height: 320 })
   assert.deepEqual(updates, [
-    [320, 250],
-    [308, 180],
+    [320, 234],
+    [308, 174],
   ])
+})
+
+test('a later real timing hint is retained for a zero-duration close instead of snapping', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const updates = []
+  const tracker = heightTracker((height, duration) => updates.push([height, duration]))
+  tracker.receive({ height: 320 })
+  t.mock.timers.tick(16)
+  tracker.receive({ height: 320, duration: 0.3 })
+  assert.deepEqual(updates, [[320, 234]])
+  tracker.receive({ height: 0, duration: 0 })
+  t.mock.timers.tick(16)
+  assert.deepEqual(updates, [
+    [320, 234],
+    [0, 284],
+  ])
+  tracker.dispose()
 })
 
 test('native placeholder stays readable when appearance switches', () =>

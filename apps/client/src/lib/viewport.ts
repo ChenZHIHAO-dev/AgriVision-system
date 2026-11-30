@@ -5,6 +5,7 @@ import {
   createDialogViewportTracker,
   type NativeKeyboardEvent,
 } from './mobileChrome'
+import { revealWorkspaceInput } from './dialogFocus'
 
 const MOBILE_WIDTH = 760
 
@@ -20,8 +21,8 @@ export function useWorkspaceViewport() {
     return width.value <= MOBILE_WIDTH
   })
   const keyboard = createKeyboardHeightTracker((height, duration) => {
-    keyboardHeight.value = height
     keyboardDuration.value = duration
+    keyboardHeight.value = height
   })
   const receiveNativeKeyboard = (event: NativeKeyboardEvent) => keyboard.receive(event)
 
@@ -51,6 +52,9 @@ export function useWorkspaceViewport() {
     style.setProperty('--visual-height', frame.visual + 'px')
     style.setProperty('--keyboard-inset', frame.inset + 'px')
     style.setProperty('--visual-top', frame.top + 'px')
+    document.documentElement.classList.toggle('keyboard-visible', browser.inset > 0)
+    if (!modal && browser.inset > 0)
+      revealWorkspaceInput(document.activeElement, frame.top, frame.top + frame.visual)
   }
   // 同一帧内的 blur/focus/resize 只计算一次，避免切换输入框时短暂回退布局。
   function queueBrowserViewport() {
@@ -62,8 +66,17 @@ export function useWorkspaceViewport() {
   // #ifndef H5
   function syncNativeViewport() {
     const system = uni.getSystemInfoSync()
-    if (!keyboardHeight.value || width.value !== system.windowWidth) {
+    if (
+      width.value !== system.windowWidth ||
+      nativeWindow.value.screenHeight !== system.screenHeight
+    ) {
       nativeWindow.value = system
+    } else {
+      // adjustResize 的窗口缩小事件可能先于键盘高度事件，不能把缩小后的高度当新画布。
+      nativeWindow.value = {
+        ...system,
+        windowHeight: Math.max(nativeWindow.value.windowHeight, system.windowHeight),
+      }
     }
     width.value = system.windowWidth
   }
@@ -98,6 +111,7 @@ export function useWorkspaceViewport() {
     window.removeEventListener('focusout', queueBrowserViewport)
     window.visualViewport?.removeEventListener('resize', queueBrowserViewport)
     window.visualViewport?.removeEventListener('scroll', queueBrowserViewport)
+    document.documentElement.classList.remove('keyboard-visible')
     // #endif
     // #ifndef H5
     uni.offWindowResize?.(syncNativeViewport)

@@ -131,7 +131,12 @@ function activate(id: (typeof items)[number]['id']) {
   transform: scale(0.88);
 }
 .keyboard-hidden {
+  /* #ifdef H5 */
+  visibility: hidden;
+  /* #endif */
+  /* #ifndef H5 */
   display: none;
+  /* #endif */
 }
 @media (max-width: 340px) {
   .camera-core {

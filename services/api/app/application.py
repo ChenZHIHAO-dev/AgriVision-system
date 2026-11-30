@@ -14,6 +14,8 @@ from .access import AccountScopeMiddleware, require_account
 from .attachments import extract_document
 from .account_routes import create_account_router
 from .auth import AuthManager
+from .profile_routes import create_profile_router
+from .wechat_auth import WechatLogin, WechatProvider
 from .case_views import now, seed_photo_transcript, serialize_case
 from .chat import Chat
 from .config import Settings
@@ -59,6 +61,8 @@ def create_app(settings=None):
     settings = settings or Settings.from_env()
     store = CaseRepository(settings.runtime / "agrivision.sqlite3")
     auth = AuthManager(settings.admin_password_hash, database=store.persistent)
+    credentials = settings.get_wechat_credentials()
+    wechat = WechatLogin(auth, WechatProvider(*credentials) if credentials else None)
     knowledge = Knowledge(settings.root)
     registry = ModelRegistry(settings, knowledge)
     crop_recognizer = CropRecognizer(settings)
@@ -78,6 +82,8 @@ def create_app(settings=None):
     app.state.store = store
     app.state.chat = chat
     app.state.auth = auth
+    app.state.wechat = wechat
+    app.include_router(create_profile_router(auth))
 
     @contextmanager
     def mutation(case_id):
@@ -99,6 +105,7 @@ def create_app(settings=None):
         version=app.version,
         model_status=registry.status,
         deepseek_configured=lambda: bool(settings.get_deepseek_key()),
+        wechat=wechat,
     ))
 
     def owner(value):

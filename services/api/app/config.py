@@ -32,6 +32,27 @@ class Settings:
     chat_per_hour: int = 30
     chat_per_day: int = 100
     chat_concurrency: int = 2
+    wechat_login_enabled: bool = False
+    wechat_app_id: str = field(default="", repr=False)
+    wechat_app_secret: str = field(default="", repr=False)
+    wechat_secret_file: Path | None = field(default=None, repr=False)
+
+    def get_wechat_credentials(self):
+        """Read backend-only configuration without exposing credentials in Settings repr."""
+        if not self.wechat_login_enabled:
+            return None
+        values = {}
+        if self.wechat_secret_file is not None:
+            try:
+                values = dotenv_values(self.wechat_secret_file, interpolate=False)
+            except (OSError, UnicodeError):
+                pass
+        appid = (self.wechat_app_id or values.get("AGRIVISION_WECHAT_APP_ID") or "").strip()
+        secret = (self.wechat_app_secret or values.get("AGRIVISION_WECHAT_APP_SECRET") or "").strip()
+        import re
+        if not re.fullmatch(r"wx[0-9a-fA-F]{16}", appid) or not 16 <= len(secret) <= 256 or any(c.isspace() for c in secret):
+            return None
+        return appid, secret
 
     def get_deepseek_key(self):
         """Only the application runtime reads the user-owned, git-ignored file."""
@@ -70,4 +91,8 @@ class Settings:
             chat_per_hour=max(1, int(os.getenv("AGRIVISION_CHAT_PER_HOUR", "30"))),
             chat_per_day=max(1, int(os.getenv("AGRIVISION_CHAT_PER_DAY", "100"))),
             chat_concurrency=max(1, int(os.getenv("AGRIVISION_CHAT_CONCURRENCY", "2"))),
+            wechat_login_enabled=os.getenv("AGRIVISION_WECHAT_LOGIN_ENABLED", "0") == "1",
+            wechat_app_id=os.getenv("AGRIVISION_WECHAT_APP_ID", ""),
+            wechat_app_secret=os.getenv("AGRIVISION_WECHAT_APP_SECRET", ""),
+            wechat_secret_file=ROOT / "secrets/wechat.env",
         )
