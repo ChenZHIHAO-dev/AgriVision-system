@@ -147,6 +147,33 @@ def test_changed_recipe_cannot_reuse_old_completed_fold(cv_job, monkeypatch):
         cv.run(args, plan)
 
 
+def test_sampling_source_changes_recipe_identity(cv_job, monkeypatch, tmp_path):
+    from pathlib import Path
+    from ml.agrivision_ml import cross_validation as cv
+
+    args, plan = cv_job
+    fold = plan['folds'][0]
+    before = cv.training_recipe(args, plan, fold, 'swin_t')
+    module_root = Path(cv.__file__).parent
+    assert before['code_sha256']['sampling.py'] == cv.digest(module_root / 'sampling.py')
+
+    # 在临时源码副本中修改采样逻辑，不碰工作区或已有冻结记录。
+    copied_root = tmp_path / 'copied-source'
+    for name in before['code_sha256']:
+        target = copied_root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((module_root / name).read_bytes())
+    monkeypatch.setattr(cv, '__file__', str(copied_root / 'cross_validation.py'))
+    assert cv.training_recipe(args, plan, fold, 'swin_t') == before
+    sampling = copied_root / 'sampling.py'
+    sampling.write_bytes(sampling.read_bytes() + b'\n# changed sampling implementation\n')
+    after = cv.training_recipe(args, plan, fold, 'swin_t')
+    assert after != before
+    assert after['code_sha256']['sampling.py'] == cv.digest(sampling)
+    assert after['code_sha256']['sampling.py'] != before['code_sha256']['sampling.py']
+    assert after['training'] == before['training']
+
+
 def test_changed_inner_split_setting_cannot_reuse_old_completed_fold(cv_job, monkeypatch):
     from ml.agrivision_ml import cross_validation as cv
     args, plan = cv_job

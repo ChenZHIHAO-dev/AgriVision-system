@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "run_name": "crop20-adapted-frozen-head-20261206-r07a",
+  "output": "artifacts/experiments/crop20-adapted-frozen-head-20261206-r07a",
+  "judgment_sha256": "d7d546738890edcf53864f4814003828fd0a7e3d033f4a623b60c1aefdbaf63b",
+  "runtime_dependencies": [
+    "ml/agrivision_ml/model.py",
+    "ml/agrivision_ml/augmentation.py",
+    "ml/agrivision_ml/__init__.py",
+    "scripts/crop20_runtime.py",
+    "scripts/crop20_metrics.py",
+    "scripts/crop20_launch.py",
+    "scripts/maize_field_development.py"
+  ],
+  "source_roles": {
+    "dc5": "train_only",
+    "rtx60": "seen_descriptive_only",
+    "rtx17": "stress_no_primary_accuracy_no_fit"
+  },
+  "recipe": {
+    "encoder": "exact_adapted_internal_preview_dinov2_vitb14_reg4",
+    "teacher_bundle": "artifacts/experiments/crop-expansion/round2/internal-preview",
+    "teacher_weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+    "input_size": 224,
+    "resize": "letterbox",
+    "augmentation": "none",
+    "prelogits": "replace model.head with Identity after strict16 load; model(x); B0 original head(features)",
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "batch_size": 128,
+    "epochs": 20,
+    "scheduler": null,
+    "early_stopping": false,
+    "H16_draws": 3416,
+    "H20_draws": 6051,
+    "sampler": "equal class/source/declared group/image replacement; no inverse frequency loss",
+    "temperature_fit": false,
+    "diagnostic_temperature": 1,
+    "threshold": 0.95,
+    "margin": 0.25,
+    "B0_operational_temperature": 0.9,
+    "feature_cache": ".cache/crop20/<identity>/features.pt",
+    "gpu_hours_max": 2,
+    "cpu_hours_max": 1,
+    "forbidden": [
+      "final_features",
+      "augmentation",
+      "backbone_update",
+      "official_encoder_fit",
+      "extra_seed",
+      "threshold_search",
+      "release"
+    ]
+  },
+  "runtime_entrypoint": "python -m scripts.crop20_launch (requires exact preapproved execution/resource receipts; no dynamic approval after mechanical gate)",
+  "authorization_policy": "Only exact external execution/resource receipts; no dynamic LLM wait after mechanical conditions pass."
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "development_comparison_recipe_not_an_accepted_model",
+  "purpose": "Explicit settings for new shared-classifier comparisons. Dedicated crop retention, frozen-feature and detection recipes remain separate.",
+  "arguments": {
+    "sampling": "class-group",
+    "augmentation": "field",
+    "class-weight-power": 0.0,
+    "resize": "letterbox",
+    "input-size": 224,
+    "batch-size": 4,
+    "epochs": 30,
+    "freeze-epochs": 2,
+    "patience": 5,
+    "lr": 0.0003,
+    "precision": "amp",
+    "device": "auto",
+    "workers": 0,
+    "seed": 42,
+    "development-only": true
+  },
+  "architecture_by_crop": {
+    "wheat": "swin_t",
+    "maize": "convnext_tiny",
+    "peanut": "convnext_tiny",
+    "tomato": "convnext_tiny",
+    "cucumber": "convnext_tiny"
+  },
+  "before_running": [
+    "Review labels, group identity, provenance and acceptance policy; a generated command is not data-quality approval.",
+    "Compare against a matching shuffle/light reference without changing train/val groups.",
+    "Output must be a fresh experiment directory; never artifacts/models or an old recipe ID.",
+    "Batch size and precision are starting settings for the observed 6 GiB laptop GPU, not measured throughput or a memory guarantee."
+  ]
+}

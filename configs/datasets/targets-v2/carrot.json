@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "crop": "carrot",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "carrot_alternaria_leaf_blight",
+      "name_zh": "链格孢叶枯病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "candidate_not_enabled",
+        "label_ids": [
+          "carrot_alternaria_leaf_blight"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "optima-8339572"
+        ]
+      },
+      "label_review_notes": "OPTIMA仅阳性病斑检测，291/197/151日期隔离；最后151未前向，无健康判断。",
+      "authority_urls": [
+        "https://vegpath.plantpath.wisc.edu/diseases/carrot-alternaria-and-cercospora-leaf-blights/",
+        "https://www.vegetables.cornell.edu/pest-management/disease-factsheets/carrot-leaf-blight-diseases-and-their-management/",
+        "https://cast.caas.cn/kj/syjs/zwbhjs/228102.html",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_cercospora_leaf_blight",
+      "name_zh": "尾孢叶枯/叶斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": [
+          "carrot-cercospora-ipm"
+        ]
+      },
+      "label_review_notes": "与链格孢/细菌叶枯高度相似，不能把所有胡萝卜叶枯改为该类。",
+      "authority_urls": [
+        "https://vegpath.plantpath.wisc.edu/diseases/carrot-alternaria-and-cercospora-leaf-blights/",
+        "https://www.vegetables.cornell.edu/pest-management/disease-factsheets/carrot-leaf-blight-diseases-and-their-management/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_bacterial_leaf_blight",
+      "name_zh": "细菌性叶枯病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "照片仅提供症状参考；病原确诊需采集史、专业复核，必要时实验室检测。",
+      "authority_urls": [
+        "https://www.vegetables.cornell.edu/pest-management/disease-factsheets/carrot-leaf-blight-diseases-and-their-management/",
+        "https://ipm.ucanr.edu/home-and-landscape/carrot/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_cavity_spot",
+      "name_zh": "凹斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "storage_root"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "unreleased_contact_candidate",
+        "source_ids": [
+          "carrot-cure-2023"
+        ]
+      },
+      "label_review_notes": "Carrot Cure未核到公开原图/许可；凹斑为Pythium相关，区别机械损伤和采后腐烂。",
+      "authority_urls": [
+        "https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/carrots-identifying-diseases",
+        "https://www.alberta.ca/diseases-of-vegetables-carrots"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_black_rot",
+      "name_zh": "黑腐病/黑冠病",
+      "kind": "disease",
+      "organ_scope": [
+        "crown",
+        "storage_root",
+        "petiole"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "与Thielaviopsis黑根腐区分，不并类；叶枯样症状不能替代根冠证据。",
+      "authority_urls": [
+        "https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/carrots-identifying-diseases",
+        "https://cast.caas.cn/kj/syjs/zwbhjs/228102.html",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_white_mold",
+      "name_zh": "菌核病/白霉病",
+      "kind": "disease",
+      "organ_scope": [
+        "crown",
+        "storage_root",
+        "foliage"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "须注明田间/储藏背景，不将真菌白霉与细菌软腐混标。",
+      "authority_urls": [
+        "https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/carrots-identifying-diseases",
+        "https://ipm.ucanr.edu/home-and-landscape/carrot/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_powdery_mildew",
+      "name_zh": "白粉病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole",
+        "umbel"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "照片仅提供症状参考；病原确诊需采集史、专业复核，必要时实验室检测。",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/agriculture/carrot/powdery-mildew/",
+        "https://ipm.ucanr.edu/home-and-landscape/carrot/",
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/nyjstgqk/744070591/index.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_aster_yellows",
+      "name_zh": "植原体黄化/丛生病",
+      "kind": "disease",
+      "organ_scope": [
+        "foliage",
+        "crown",
+        "root"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "叶黄不特异，必须保留植原体真值级别和整株/根证据。",
+      "authority_urls": [
+        "https://www.alberta.ca/diseases-of-vegetables-carrots"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_rust_fly_damage",
+      "name_zh": "胡萝卜蝇取食痕",
+      "kind": "insect_damage",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "虫名带rust不等于真菌锈病。",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/home-and-landscape/carrot/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_root_deformation",
+      "name_zh": "土壤/密植相关分叉畸根",
+      "kind": "abiotic_disorder",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "不能以形状直接确证板结/石块/密植；与根肿/线虫/根腐鉴别。",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/home-and-landscape/carrot/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_bacterial_soft_rot",
+      "name_zh": "细菌软腐病",
+      "kind": "disease",
+      "organ_scope": [
+        "storage_root",
+        "crown"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "根图单独任务，不以叶图判断；与白霉/黑腐、机械伤区分。",
+      "authority_urls": [
+        "https://cast.caas.cn/kj/syjs/zwbhjs/228102.html",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_mosaic_symptoms",
+      "name_zh": "病毒花叶症状（病原待确证）",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "leaf",
+        "whole_plant"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "不能与植原体黄化混为同一病原类；未找到合格公开原始真值集。",
+      "authority_urls": [
+        "https://cast.caas.cn/kj/syjs/zwbhjs/228102.html",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "carrot_root_knot",
+      "name_zh": "根结线虫病",
+      "kind": "disease",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "属于线虫病，不是昆虫取食；需显示根并核虫种，不能与土壤导致分叉直接混标。",
+      "authority_urls": [
+        "https://cast.caas.cn/kj/syjs/zwbhjs/228102.html",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

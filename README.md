@@ -16,7 +16,7 @@ apps/client/AGENTS.md         共享前端规则，按任务读取 platforms 下
 services/api/                Python API；专项规则见本目录 AGENTS.md
 ml/                          模型、训练与预处理；专项规则见本目录 AGENTS.md
 scripts/                     安装、构建与数据脚本；专项规则见本目录 AGENTS.md
-configs/                     数据来源与标签配置
+configs/                     数据来源、采集目标、标签与模型开发配方
 knowledge/                   产品使用的知识、作物与资料 JSON
 tests/                       frontend / api / ml 检查
 ```
@@ -122,6 +122,8 @@ npm run build:app
 | `data/crop-identification` | 作物种类识别的清单、扩类及叶片输入资料 |
 | `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |
 | `artifacts/experiments` | 开发模型的配方、权重、校准和结果；是否现用由模型汇总与 API 状态确认 |
+| `artifacts/pretrained` | 原始预训练权重；与训练导出的任务包分开 |
+| `configs/models` | 任务路径登记、2.0分类开发配方与待审验收标准 |
 | `runtime` | 用户记录及上传文件；不属于训练集 |
 
 从[模型与数据现状](docs/model-status.md)确认对应任务的 `data_root`、`manifest.csv`、`labels.json` 和模型包。多数病害工作集以 `prepared/images` 为图片根；萝卜和部分物种扩类清单则以项目根为 `data_root`，不能只看文件夹名字猜路径。
@@ -137,6 +139,25 @@ npm run build:app
 ```
 
 同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。
+
+新取得ZIP原包可直接在包内逐图检查CRC、解码、字节/EXIF-RGB像素重复与尺寸，不解压出第二套数据树；作者目录只作为待核标签，独立采集组仍需审核。输出为小型 `images.csv` 和 `summary.json`，拒绝覆盖非空报告目录。先读已有报告，来源或审核阶段改变时再使用明确的新报告位置：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_source_archive.py --help
+# --archive 指向已下载完的原包；--output 指向该来源的新审核报告目录
+```
+
+2.0先整理原始数据：按作物列常见病害/症状与器官缺项，再收集全球对应来源，审核可用原图、类别、来源和采集组，最后决定增强与训练方案。地域作为来源属性记录，不按托管平台猜产地。公共数据集、农技/科普网页和博客照片可登记候选；逐图核原病名与来源，一篇文章不能自动作为统一标签。七种作物的采集目标分别在 `configs/datasets/targets-v2/<作物>.json`，包含主要病害、虫害及非病原鉴别，均为采集目标而非已训练类别；新来源队列在 `configs/datasets/v2-candidates.json`。登记/取得元数据不等于原图已取得或可用于训练。
+
+`configs/models/workspaces.json` 登记八个任务的代码、数据根、真实标签、训练入口、配方及本机包位置。`model_workspace.py` 只读小型清单/元数据，按类别列出各划分的原图数和声明组数；不会打开图片、搬文件或训练。打印新分类开发命令时，还核对磁盘与历史ZIP中的实验名：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/model_workspace.py --task disease/maize
+# 仅生成参数清单，不执行训练；先完成原始数据与标签审核
+.\.venv\Scripts\python.exe scripts/model_workspace.py --task disease/maize --plan v2-balanced-001
+```
+
+新通用分类对照的配置在 `configs/models/classification-v2.json`，输出按 `artifacts/experiments/<任务>/<作物>/<实验ID>` 保存；每次实际参数另写入输出包的 `metadata.json.training_config`。网络定义仍共用 `ml/agrivision_ml/model.py`，架构ID在同目录 `__init__.py`；换网络不需要复制一份小麦/玉米训练器。胡萝卜检测、萝卜旧冻结特征试验与作物保留蒸馏继续使用登记的专用入口，历史脚本不因整理迁移。
 
 模型代码按职责查找，入口约定见 [tasks/AGENTS.md](ml/agrivision_ml/tasks/AGENTS.md)：
 
@@ -172,6 +193,80 @@ npm run build:app
 
 `train` 要求 `--data-root --manifest --labels --output`，具体架构、尺寸、补边、增强和优化参数使用该开发轮次配方。`calibrate` 只读 `val` 并更新包的校准信息；`experiment_report` 默认是 `val`，正式查看某个划分时显式写 `--split val` 或 `--split test`。`inference` 使用 `--bundle --image --device` 查看单张候选，不是新准确率测试。胡萝卜检测器、冻结特征试验与16类保留微调有各自的执行配方，不套用同一个分类命令；当前情况查[模型与数据现状](docs/model-status.md)，旧执行配方和冻结结果在 `artifacts/history.zip` 的原项目路径中追溯，不再另设分散的阅读入口。
 
+新分类对照可显式使用 `--sampling class-group --class-weight-power 0 --augmentation field`：在训练中按类别、类内采集组均衡抽样，每次在线抽取轻度光照/模糊等变换，期望类别比例接近1:1；不保证每小批严格相等，也不增加独立原图/植株数。`class` 只按类别均衡；旧默认 `shuffle` 和原损失权重保留。验证/测试不重采样、不随机增强。训练日志分别记录抽取与参与前后向的类别次数，AMP成功更新次数另记；训练拒绝覆盖非空输出目录。
+
+`configs/models/acceptance-v2.json` 集中记录拟议开发门槛、逐类/来源/器官/未知拒识和真实田间证据要求。它是待审项目标准，不会自动放宽旧冻结标准或将模型标为可发布；分类Macro-F1与检测AP分开验收。增强、伪标签或合成照片不能进入真实验证/最终验收集。
+
+本轮模型迭代先把数据/处理方案交给无聊天上下文的GPT-6.1 Sol独立评审，保存方案、判决、源码与输入哈希，再核对实现条件。方法、数据准入或预算有实质变化时重新评审；不以执行者自行填写的通过字段代替判决。当前开发入口分工如下：
+
+| 用途 | 代码与输出 |
+| --- | --- |
+| 标签与可用数据目录 | `scripts/dataset_label_catalog.py`；输出作者标签、固定清单、模型包和采集目标的分层JSON/CSV，不相加为服务支持类别 |
+| 已见外域错例内容审核 | `scripts/review_prediction_cases.py`；先固定有限选样与最终集元数据核对，再生成只显示编号的联系表；不改标签、分组或训练准入 |
+| 萝卜固定train/val部分微调 | `scripts/radish_development.py`；配方 `configs/experiments/radish-20261206.json`；输出 `artifacts/experiments/disease_classification/radish/` |
+| 萝卜既训候选的已见病例比较 | `scripts/radish_seen_case_evaluation.py`；默认`plan`只读元数据，`execute --closure <独立许可>`受600秒父进程硬超时控制，不重训或修改候选包 |
+| 玉米/花生冻结骨干分组嵌套CV | `scripts/classification_group_cv.py`；`plan → features → fit` 分阶段；输出 `artifacts/experiments/disease_classification/paired-cv/` |
+| 玉米田间来源适配 | `scripts/maize_field_development.py`；固定配方 `configs/experiments/maize-field-20261206.json`，沿用历史train/val，按来源分报，不读取原final图像 |
+| 作物身份16→20类开发对照 | `scripts/crop20_development.py`准备固定元数据，`scripts/crop20_launch.py`执行；配方 `configs/experiments/crop20-20261206.json`；`crop20_runtime.py`处理唯一特征缓存与固定头拟合，`crop20_metrics.py`分角色汇总 |
+| 作物身份保留旧16头对照 | `scripts/crop20_retained_head.py`；配方 `configs/experiments/crop20-retained-head-20261206.json`；输出 `artifacts/experiments/crop-identification/crop20-retained-head-20261206-r3/`，当前仅有分类头、logits和账本，未生成完整推理包 |
+| 胡萝卜作者框相对定位诊断 | `scripts/carrot_disease/slicing_diagnostic.py`；输出 `artifacts/experiments/carrot-disease/`，不重训检测器 |
+| 胡萝卜YOLO开发对照 | `scripts/carrot_disease/yolo_development.py` / `yolo_worker.py`；固定配方 `configs/experiments/carrot-yolo-20261206-bf16-resume1.json`，独立运行库 `.cache/yolo-runtime`，候选不供正常API加载 |
+| 六类蔬菜超大JPEG审核缓存 | `scripts/review_large_jpegs.py`；唯一缓存位于该来源的 `working/`，不能当新增原图 |
+
+再生当前标签目录只读取元数据，不打开原图：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.dataset_label_catalog --output docs/local/r07-2026-12-06/label-catalog.json
+```
+
+同目录生成简洁CSV；其中模型包标签包括旧教师和开发候选，作者标签包括尚未准入的数据，采集目标不是已训练类别。不要将各层记录相加。
+
+例如只生成分组CV元数据计划，不读取图片或启动训练：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/classification_group_cv.py --stage plan --plan docs/local/my-cv-plan.json
+```
+
+这些入口当前绑定2026-12-06评审过的数据、权重和配方，不是任意数据的一键训练器。真实执行还需要本机的独立评审记录、条件闭合记录与共享资源台账；GPU阶段串行、执行预算含失败与IO，CPU分类头拟合使用独立进程。缺少记录时先完成评审，不照抄通过字段启动。萝卜按类别及类内组抽样；嵌套CV在每个拟合分区内均衡类别/组权重，并将同一原图的两个视图权重平分，验证只用干净原图。二者都不生成增强图片目录。
+
+萝卜真实执行条件还须带完整的 `execution_code_sha256` 与 `execution_inputs_sha256`：分别精确匹配当前preflight的 `code`（脚本、完整配方、增强及采样实现）和 `inputs`。当前身份只供独立审核，不会自动生成许可；缺失、增减或变化均在CUDA检查及输出创建前拒绝。旧条件记录仍作历史证据，不能用于变更后的再次执行。
+
+萝卜两份本地候选可用共享推理入口查看分数。训练原始metadata保存在候选内的 `metadata.training.json`，完整预览metadata只补标签名称、版本等标准字段，保留父SHA与开发标记；权重未改。将自己的待查照片放到 `.cache/my-radish.jpg` 后，例如：
+
+```powershell
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.inference --bundle artifacts/experiments/disease_classification/radish/v2-20261206-partial/convnext_small --image .cache/my-radish.jpg --device cpu
+```
+
+该命令输出本地候选分数，拒识仍未校准。CV目录保存的是20份折内分类头及OOF开发结果；单一产品包的refit、校准和接入需另有明确评审范围，不能把折内头直接当现用包。
+
+萝卜已见病例比较的val校准另存实验目录，没有写回上述候选。比较包含完整逐图logits、原角色、门槛锁、逐组指标和历史配对变化；其结果见模型现状，不可把旧病例改善当新独立田间通过。
+
+胡萝卜YOLO对照沿用固定291张train/197张val，不读取151张final。默认计划只读元数据：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.carrot_disease.yolo_development plan
+```
+
+该对照使用锁定的Ultralytics 8.3.236及YOLO11m COCO预训练，运行库隔离于主`.venv`；依赖与权重身份在配方中，不运行自动安装/下载。正式执行需要独立方法/实现闭包，父进程硬超时包含预检和IO；预先审核过的合成资源条件由程序检查，通过后直接训练。已开始的实验目录不可复用，旧失败尝试继续计入累计预算。`best-ema-fp32.pt`是开发检查点，不能重命名为正常API模型包。当前结果与发布状态见模型现状。
+
+玉米适配的默认入口同样只查看元数据计划：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.maize_field_development
+```
+
+实际`--execute --approval <本机独立审批JSON>`要求源码、数据、预训练与审批身份完全一致。Windows父进程用JobObject绑定本次训练和数据加载后代，累计3600秒预算，硬超时使用扣除失败尝试后的剩余额度；原图字节核验在审批后进行并计入预算，图像解码只在合成资源条件通过后开始。固定四类，按类别→来源→声明组→图片抽样，头部预热后仅微调末阶段；田间val选轮，原来源val单列回归。输出始终为开发候选，不通过修改标记接入正常API。
+
+作物身份扩类对照需要本机精确prepared目录，以及开跑前独立批准的execution/resource两份记录：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.crop20_launch --prepared <固定元数据目录> --execution <独立执行批准JSON> --resource <独立资源条件JSON>
+```
+
+入口没有自动安装、下载、重试或发布语义。资源条件预先审核，程序检查通过后直接执行；使用已针对16类适配的编码器冻结特征，分别保留原16头、重拟合16头和20头对照。ZIP中的原图按成员读取，不解压成第二套数据；特征仅缓存一份并绑定权重、代码、角色清单与payload SHA。新类采后器官、旧类、混合/质量压力病例分别计分；未知种类与田间叶片没有证据时保留未测状态。模型包仍由共用`build_model`严格恢复，部署资格另按模型现状核对。
+
+保留旧头的后续对照直接复用同一特征缓存，只在CPU训练新增四行分类头。入口 `python -m scripts.crop20_retained_head --approval <独立执行批准JSON>` 检查精确输入/源码身份及启动前内存；实验ID已用过时拒绝重跑。先保存 `head-state.pt`、`logits.pt`、抽样账本和开发指标，数值门槛及内存条件均满足才尝试生成完整模型包。当前R3因土豆召回未达门槛而跳过合包，`head-state.pt`不能当作共享推理入口需要的 `weights.pt`。失败的两次内存预检、预算和最终结果均留在本机记录中。
+
 现用包必须成对保留 `weights.pt` 与 `metadata.json`，并保留标签顺序、输入处理、温度、门槛和版本。`development_only=true` 包不供 API 正常调用；不要手工改状态字段来代替质量验收。内部高分、独立来源结果和田间验证分开解释。
 
 胡萝卜新增开发入口 `scripts/carrot_disease/develop_optima.py`，配方为 `configs/experiments/carrot-lr-earlystop.json`。它仅使用固定 train/val，保留最终日期；先只读查看计划：
@@ -199,13 +294,15 @@ uv pip install --python .venv/Scripts/python.exe -r requirements-speech.txt
 
 现用网页为 `https://agrivision.zchenh.xyz`，API为 `https://agriapi.zchenh.xyz`。本机 SSH 别名为 `2v4ali`。服务器采用单进程 CPU API；代码与环境在 `/opt/agrivision`、`/opt/agrivision/.venv`，服务为 `agrivision-api.service`，数据在 `/var/lib/agrivision`，受保护配置在 `/etc/agrivision/api.env`。
 
+服务器家目录 `/home/admin/projects/` 只提供项目导航链接：`agrivision` 指向 `/opt/agrivision`，`paperloom` 指向独立的 `/opt/paperloom`。家目录 `README.md` 说明项目位置；实际部署目录不搬迁。Paperloom当前由 `/opt/paperloom/docker` 的Compose项目管理，容器 `paperloom-app-1` 发布8091端口，已核对running/healthy及`unless-stopped`重启策略；旧截图中的`paperloom.service`已不是当前管理入口。两项目共享Caddy的HTTPS入口；农业项目维护不修改Paperloom容器或重启共享代理。
+
 更新顺序：本地检查并固定提交 → 上传/快进已确认源码 → 在隔离运行目录核对接口与模型状态 → 发布完整 H5 到 `/var/www/agrivision-releases/<提交号>` → 原子切换 `/var/www/agrivision` 软链接 → 重启并检查 API。保留上一版完整网页、源码和受限配置以便回退。网页目录不包含数据集、模型、源码、环境配置或密钥。
 
 模型更新另外处理：在暂存位置校验完整包和 SHA，做 CPU 加载与必要兼容检查，通过独立质量验收后再替换任务目录。网页代码更新不会自动补齐模型；模型包与代码版本分别核对。云机使用 CPU 版框架，不安装训练用 CUDA 包；识别并发和 Torch 线程按已有资源配置，不靠增加 worker 重复加载网络。
 
 每次部署检查两个域名的 `/api/health` 与 `/api/meta`：前者的 `build_commit` 是实际运行源码，后者是各模型真实版本、标签和ready状态。只改业务代码时保留现有模型、数据库、管理员配置与外部服务密钥。
 
-服务器保留现用代码、模型、持久数据及必要回滚版本。完成部署的传输包、一次性脚本和临时报告不长期散放在服务器家目录；确认无引用后，把有追溯价值的内容下载到本机被忽略的 `artifacts/`，核对归档完整性与远端内容身份后再清理副本。可复用的部署规则整理进源码仓库；历史包、配置备份和候选权重不直接上传 GitHub。清单与处理记录留在本机 `docs/local/`。
+服务器保留现用代码、模型、持久数据及必要回滚版本。每次农业部署使用独立暂存目录 `/tmp/agrivision-deploy-<发布号>/`，不要向 `/home/admin` 散放通用名称的包、脚本或计划文件。部署完成后，核对暂存范围、服务/软链接/回滚引用，再清理已使用完的传输副本；仍有独立追溯价值的内容才下载到本机被忽略的 `artifacts/`，核验完整性后处理远端原件，不为可再生副本重复建立归档。可复用的部署规则整理进源码仓库；历史包、配置备份和候选权重不直接上传 GitHub。清单与处理记录留在本机 `docs/local/`。
 
 ## 7. 日常检查与排障
 

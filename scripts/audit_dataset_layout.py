@@ -53,6 +53,7 @@ def audit(root: Path):
         split_ids = defaultdict(set)
         stores = Counter()
         groups = defaultdict(set)
+        class_splits = defaultdict(lambda: defaultdict(list))
         sources = manifest.with_name('sources.csv')
         source_rows = read_rows(sources) if sources.exists() else []
         origins = Counter(r.get('source') or 'unspecified' for r in source_rows)
@@ -73,6 +74,7 @@ def audit(root: Path):
             for identity in [('group', group), ('sha256', sha), ('path', path_id)]:
                 split_ids[identity].add(split)
             groups[row['label']].add(group)
+            class_splits[row['label']][split].append((group, sha))
             physical[path_id].append((workspace, split))
             hashes[sha].add(path_id)
             path_hashes[path_id].add(sha)
@@ -96,6 +98,14 @@ def audit(root: Path):
                            'manifest_sha256': hashlib.sha256(manifest.read_bytes()).hexdigest(),
                            'data_root': relative(image_root, root) or '.', 'rows': len(rows),
                            'class_count': len(groups), 'groups_per_class': {k: len(v) for k,v in groups.items()},
+                           'class_distribution': {
+                               label: {split: {
+                                   'images': len(items),
+                                   'declared_groups': len({g for g, _ in items if g}),
+                                   'declared_unique_bytes': len({sha for _, sha in items if sha}),
+                               } for split, items in sorted(splits.items())}
+                               for label, splits in sorted(class_splits.items())
+                           },
                            'splits': dict(Counter(r['split'] for r in rows)),
                            'image_stores_referenced': dict(stores), 'source_ids': dict(origins),
                            'source_rows_with_lineage': source_links,
@@ -114,6 +124,8 @@ def audit(root: Path):
             'limits': ['SHA values come from existing manifests, not rehashed image bytes.',
                        'Cross-workspace reuse is lineage evidence, not an automatic deletion instruction.',
                        'Cross-task split reuse requires explicit evaluation roles; it is not fresh end-to-end evidence.',
+                       'Class/group/SHA counts are original manifest records; online views never increase them.',
+                       'A declared group is not automatically a verified independent plant or leaf.',
                        'Original source trees, archives and unregistered evaluation sets are not exhaustively deduplicated.']}
 
 

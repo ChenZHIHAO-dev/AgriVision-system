@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "run_name": "maize-field-r07-20261206-laststage-v7-bf16b8-01",
+  "output": "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8",
+  "inputs": {
+    "manifest": {
+      "path": "docs/local/r07-2026-12-06/maize-inputs/manifest.csv",
+      "sha256": "18776bab8980b1eefcb9fa2cac711eaec162d5ba096aaedd28a72ae74ad88090"
+    },
+    "sources": {
+      "path": "docs/local/r07-2026-12-06/maize-inputs/sources.csv",
+      "sha256": "11324539fae7dc37f90afbaab70678524628c2d5d39a04629fa4c6ef3c03c304"
+    },
+    "labels": {
+      "path": "data/maize/prepared/labels.json",
+      "sha256": "e865879f1bbf9f917cb6a83edbba62ef219f8de00d427ec4b258f78e20fa21a2"
+    },
+    "final_manifest": {
+      "path": "data/maize/prepared/manifest.csv",
+      "sha256": "f53ea090bf1bb4cdc23d9d16d7909886270761c10a3b5e2afebdc4f5b10199d3"
+    },
+    "manifest_report": {
+      "path": "data/maize/prepared/manifest.report.json",
+      "sha256": "e1a85d91ce08bc67258056794cd86e9df2e16597bf748dd4dd691df96a5caa8f"
+    },
+    "pv_sources": {
+      "path": "data/maize/prepared/sources.csv",
+      "sha256": "3ed9fa57976323ec3bcf007550fbd25e32110196a05c8008c5ed214959482b30"
+    },
+    "overlap_review": {
+      "path": "data/maize/review/field-overlap-review.csv",
+      "sha256": "17aa55995e17a0e98760b47bcff3169bdf8440d3e48825d98835a0ace2eef3e8"
+    },
+    "proposal": {
+      "path": "docs/local/r07-2026-12-06/maize-field-method-proposal-v7-bf16b8.json",
+      "sha256": "d0d094f53ae38be3fe8a06bc93b56f4df3503cb6cbd9666bbf47946ee710e441"
+    },
+    "method_judgment": {
+      "path": "docs/local/r07-2026-12-06/maize-field-method-judgment.json",
+      "sha256": "0db4889ffcc1a10aa1214d512f8867e5af60f344b069b3c73ce44c2418935ef5"
+    },
+    "pretrained": {
+      "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+      "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+    },
+    "prior_charge_observation": {
+      "path": "docs/local/r07-2026-12-06/maize-prior-charge-v7.json",
+      "sha256": "bc5f84eb20b79ac96f31642ddd1a19a331b5d42e7f1fa2cae1e13aad7a38e505"
+    },
+    "bf16_method_judgment": {
+      "path": "docs/local/r07-2026-12-06/maize-bf16-method-judgment.json",
+      "sha256": "c55ed6935183999c04c8d1bb09c923e7ed4eae59af49bb7956ddcaa8c088634a"
+    },
+    "resident_observation": {
+      "path": "docs/local/r07-2026-12-06/maize-resident-pid-observation.json",
+      "sha256": "ce3c78d607ba1acc5138ca67b89e5b956b55b0d095aa3bb8fe28aada8108cd78"
+    }
+  },
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "resources": {
+    "parent_hard_wall_seconds": 3364,
+    "maximum_epochs": 12,
+    "synthetic_gate_max_seconds": 60,
+    "output_cap_bytes": 3221225472,
+    "preflight": "GPU total>=5.5GiB and free>=2GiB; diskfree>=10GB. No other active training. No new dependencies/network/download.",
+    "synthetic_gate": "Require native hardware BF16 including_emulation=False. Fixed1cold+4steady shape8x3x320x320 complete optimizer updates; additional one effective8 single-step health/allowlist/frozen check replacesaccum4 per separately approved batch amendment.1cold+4steady FP32 validation shape2x3x320x320. NoGradScaler, all loss and per-contribution FP32 gradients checked finite BEFORE optimizer.step. Persist before-step and finished loss/count/mean/gradfinite/dtypes/success/scalerN/A/duration/error; state FP32/finite after update. Whole gate<=60s, original memory caps unchanged, discard probe and reload exact checkpoint/seed.",
+    "projection": "12*(414*steadyTrainMax+462*steadyValMax)*1.25+120+2*(coldTrain+coldVal+measuredModelInit), compare shared absolute parent3364s minus elapsed this attempt. Exactly4steady samples, no excluded slow samples/warmup extension/fallback. Cumulative prior236 fixed;3600 lifetime cap.",
+    "runtime": "New parent begins monotonic3364s deadline at main entry; passes exact monotonic deadline to owned worker. Internal SharedDeadline uses same remaining wall minus120s reserve; projection compares same absolute remaining deadline. Fixed prior charge236s is never reset. Ordinary success/failure/interruption records parent UTCstart/end/elapsed,totalcharge236+elapsed; owned JobObject cleanup unchanged. No GPU/name preflight relaxation beyond one exact37364/HipsDaemon resident identity; all memory/gate/recipe conditions unchanged.",
+    "byte_hash": "After exact approval and before model/gate/decode, verify4229 development image byteSHA; no final file bytes read. Include time in worker wall. Default plan only pathstat and metadata SHA."
+  },
+  "association_closure_status": "pending_metadata_audit_exact_review",
+  "seed": 42,
+  "epochs": 12,
+  "warmup": 2,
+  "patience": 4,
+  "resident_exception": {
+    "pid": 37364,
+    "name": "HipsDaemon"
+  },
+  "prior_charge_seconds": 236,
+  "physical_batch": 8,
+  "accumulation_steps": 1,
+  "precision": "bf16_no_scaler"
+}

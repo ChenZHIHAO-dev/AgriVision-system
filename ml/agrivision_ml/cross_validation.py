@@ -202,7 +202,7 @@ def training_recipe(args, plan, fold, architecture):
     }
     # Git 提交号不能描述尚未提交的训练改动，因此记录实际参与运行的源码内容。
     module_root = Path(__file__).parent
-    modules = ('__init__.py', 'train.py', 'model.py', 'augmentation.py',
+    modules = ('__init__.py', 'train.py', 'model.py', 'augmentation.py', 'sampling.py',
                'calibrate.py', 'experiment_report.py', 'inference.py', 'cross_validation.py',
                'preprocessing/groups.py')
     return {

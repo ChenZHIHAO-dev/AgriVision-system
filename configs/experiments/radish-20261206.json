@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "proposal_id": "p02-development-comparisons-20261206",
+  "track": "p02-b-radish-partial-finetune",
+  "inputs": {
+    "proposal": {
+      "path": "docs/local/v2-2026-12-06-iteration/p02-training-proposal.json",
+      "sha256": "225a63ae7f9d0de6095c164db047ed133f2a6e4b4460cc871c141278db50b0e2"
+    },
+    "judgment": {
+      "path": "docs/local/v2-2026-12-06-iteration/p02-judgment.json",
+      "sha256": "ea6ab2a2325beb09a2617f401c7e5700fb2ca06b7bbf6ac04c26b5bbf1d45c3b"
+    },
+    "input_facts": {
+      "path": "docs/local/v2-2026-12-06-iteration/training-input-facts.json",
+      "sha256": "e80a4b0e4a5c5fe9877f7959f1cfe7bafae04d974b75986c499a0337bb4fe756"
+    },
+    "manifest": {
+      "path": "data/radish/prepared/manifest.csv",
+      "sha256": "4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced"
+    },
+    "sources": {
+      "path": "data/radish/prepared/sources.csv",
+      "sha256": "420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2"
+    },
+    "labels": {
+      "path": "data/radish/prepared/labels.json",
+      "sha256": "d8fdefaa5d7c2db19d507799676dbf94565d5e2daff5fa9b787d6a5603803704"
+    },
+    "review": {
+      "path": "data/radish/review/visual-groups.json",
+      "sha256": "16d2771ef86c05017f0b24b78db65a282a0bc7622bd1ee09b5fc471da5103ca5"
+    },
+    "unsupported": {
+      "path": "data/radish/prepared/unsupported-mosaic.csv",
+      "sha256": "f01eb635bb318196f6ee373708accff97d269bdf4fc83c9f6f9a886ba4a9c303"
+    },
+    "unsupported_sources": {
+      "path": "data/radish/prepared/unsupported-mosaic-sources.csv",
+      "sha256": "eb130174af7472d9a6a8c06907f07b6e5cc19c0eef4c62e664bad414626dddcc"
+    },
+    "manifest_report": {
+      "path": "data/radish/prepared/manifest.report.json",
+      "sha256": "ff5ae94875834520eaa21235b6c912ac8aa441bc57d31244f08c5b2db76e5123"
+    },
+    "near_hash_pairs": {
+      "path": "data/radish/review/downy-near-hash-pairs.json",
+      "sha256": "8f50d2d7b45a0d6db823a59e724f82df9a2a4012393bc2befc27eb8820f7da4c"
+    },
+    "prior_group_draft": {
+      "path": "data/radish/review/duplicate-group-draft.json",
+      "sha256": "d48b566db7baeff787aad1486edc5a70de8ab23230c81314204b5f976f3ac5be"
+    }
+  },
+  "pretrained": {
+    "convnext_tiny": {
+      "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+      "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d",
+      "bytes": 114419221
+    },
+    "convnext_small": {
+      "path": ".cache/torch/hub/checkpoints/convnext_small-0c510722.pth",
+      "sha256": "0c510722adfd92966a2bd72b92f785ca05966bbac03cafe2f7a90b1f54bfab9a",
+      "bytes": 201014929
+    }
+  },
+  "recipe": {
+    "seed": 42,
+    "size": 320,
+    "resize": "letterbox",
+    "augmentation": "field",
+    "draws_per_epoch": 912,
+    "sampling": "class-group",
+    "class_loss_weights": "uniform",
+    "warmup_epochs": 2,
+    "max_epochs": 12,
+    "earlystop_patience_after_warmup": 5,
+    "trainable_after_warmup": [
+      "features.7",
+      "classifier"
+    ],
+    "lr_backbone": 3e-05,
+    "lr_head": 0.0003,
+    "weight_decay": 0.05,
+    "effective_batch": 4,
+    "selection": "valMacroF1 earliest exact tie",
+    "normalization": "ImageNet",
+    "status": "development_only; no field or deployment evidence"
+  }
+}

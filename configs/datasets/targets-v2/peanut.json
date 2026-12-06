@@ -1,0 +1,396 @@
+{
+  "schema_version": 1,
+  "crop": "peanut",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "peanut_early_leaf_spot",
+      "name_zh": "早斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "merged_current_label",
+        "label_ids": [
+          "peanut_leaf_spot"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "peanut-existing-22p2vcbxfk",
+          "peanut-existing-planthead"
+        ]
+      },
+      "label_review_notes": "现用peanut_leaf_spot混合类不保证早晚细分；只有原作者细标注部分可拆。",
+      "authority_urls": [
+        "https://content.ces.ncsu.edu/early-leaf-spot-of-peanut-1?x=10651",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_late_leaf_spot",
+      "name_zh": "晚斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "merged_current_label",
+        "label_ids": [
+          "peanut_leaf_spot"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "peanut-existing-22p2vcbxfk",
+          "peanut-existing-planthead"
+        ]
+      },
+      "label_review_notes": "与早斑为不同病原，不能凭斑大小或发病早晚人工硬拆当前混合类。",
+      "authority_urls": [
+        "https://content.ces.ncsu.edu/early-leaf-spot-of-peanut-1?x=10651",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_rust",
+      "name_zh": "锈病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "internal_preview",
+        "label_ids": [
+          "peanut_rust"
+        ]
+      },
+      "data_coverage": {
+        "status": "current_supported",
+        "source_ids": [
+          "mendeley-x6x5jkk873-v2"
+        ]
+      },
+      "label_review_notes": "Early Rust是阶段标签，不扩为另一个病种。",
+      "authority_urls": [
+        "https://www.aces.edu/blog/topics/crop-production/foliar-diseases-of-peanuts/",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_web_blotch",
+      "name_zh": "网斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_hold",
+        "source_ids": [
+          "peanut-existing-planthead"
+        ]
+      },
+      "label_review_notes": "Phoma arachidicola候选需核与网斑病名/病原同义，不用链格孢叶斑类替代。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_southern_stem_rot",
+      "name_zh": "白绢病/南方茎腐病",
+      "kind": "disease",
+      "organ_scope": [
+        "stem_base",
+        "peg",
+        "pod"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "美国俗名white mold常指本病，不同于Sclerotinia菌核病。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf",
+        "https://site.extension.uga.edu/plowpoints/2022/07/white-mold/",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_sclerotinia_blight",
+      "name_zh": "菌核病",
+      "kind": "disease",
+      "organ_scope": [
+        "stem",
+        "peg",
+        "pod"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "需要茎基/荚果证据，现有单叶分类不支持。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_crown_rot",
+      "name_zh": "冠腐病",
+      "kind": "disease",
+      "organ_scope": [
+        "crown",
+        "seedling"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "不能由单叶萎蔫直接确定根冠病原。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_tomato_spotted_wilt",
+      "name_zh": "番茄斑萎病毒病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "whole_plant"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "不是Rosette；病毒身份不能用笼统黄化类替代。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_thrips_damage",
+      "name_zh": "蓟马伤害",
+      "kind": "insect_damage",
+      "organ_scope": [
+        "young_leaf",
+        "terminal"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "蓟马伤害与其传病毒结果分别标注。",
+      "authority_urls": [
+        "https://content.ces.ncsu.edu/static/publication/js/pdf_js/web/viewer.e56617a9a878.html?slug=peanut-insect-and-mite-management",
+        "https://www.hnagri.org.cn/article-24696.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_nutrient_abnormality",
+      "name_zh": "营养异常症状",
+      "kind": "abiotic_disorder",
+      "organ_scope": [
+        "leaf",
+        "whole_plant"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "peanut-existing-22p2vcbxfk"
+        ]
+      },
+      "label_review_notes": "现来源Nutrition deficiency只为笼统作者类；不推断特定元素缺乏。",
+      "authority_urls": [
+        "https://cropmanagement.cals.ncsu.edu/peanuts/videos/8_CS_116_216_Peanut_Disease_Management.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_bacterial_wilt",
+      "name_zh": "青枯病",
+      "kind": "disease",
+      "organ_scope": [
+        "root",
+        "crown",
+        "vascular_tissue",
+        "whole_plant"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "叶部萎蔫不特异，需根茎切面/专业病原真值；不能将黄瓜细菌萎蔫图改为花生。",
+      "authority_urls": [
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_root_rot_complex",
+      "name_zh": "根腐病类（病原复合候选）",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "root",
+        "crown"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "根腐为综合症状，未确定病原前不强制单一真菌标签，也不与白绢/青枯混并。",
+      "authority_urls": [
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm",
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_stem_rot",
+      "name_zh": "茎腐病/烂脖子病",
+      "kind": "disease",
+      "organ_scope": [
+        "stem_base",
+        "crown",
+        "cotyledon"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "国内茎腐原定义Diplodia gossypina；不同于Southern stem rot白绢病与Aspergillus冠腐，病原同义需专家复核。",
+      "authority_urls": [
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf",
+        "https://cast.caas.cn/kj/syjs/zwbhjs/229102.html",
+        "https://www.hnagri.org.cn/article-24696.html",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "peanut_pod_rot_complex",
+      "name_zh": "荚果腐烂病类",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "pod"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "本轮官方吉林附录为Pythium相关；不可推广为所有荚腐同一病原，叶模型不能诊断地下荚果。",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/bzcx/202505/P020250516513346654398.pdf",
+        "https://zzys.moa.gov.cn/gzjl/201806/t20180612_6296312.htm"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

@@ -28,6 +28,10 @@
 
 作物种类识别对照使用 Meta 发布的 DINOv2 ViT-B/14 with registers，通过 timm 加载。代码和官方模型权重为 Apache License 2.0；参见[官方模型卡](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md)及[完整许可证](https://github.com/facebookresearch/dinov2/blob/main/LICENSE)。该权重保存在本地忽略缓存，不随本仓库或网页分发，项目自己的非商业条款不替换其原许可。实验配置记录下载 URL、SHA256 和实现版本。
 
+## YOLO 本地开发对照
+
+胡萝卜开发对照使用Ultralytics 8.3.236及官方YOLO11m COCO预训练权重。软件许可为[AGPL-3.0（固定版本）](https://github.com/ultralytics/ultralytics/blob/v8.3.236/LICENSE)，官方权重许可参见[模型说明](https://docs.ultralytics.com/models/yolo11/)。本地隔离运行库及其附带许可保存在被忽略的`.cache/yolo-runtime`，依赖版本/下载URL/哈希与权重SHA保留在对应实验配方。运行库、第三方预训练权重和本轮开发检查点不随仓库或网页分发；项目自有代码许可不替换其原许可。
+
 ## 花生原图及 AgML 镜像
 
 Aishwarya Manvikar（Aishwarya M. P.）、A. Padmanabha Reddy 发布的 [Mendeley Data V3，DOI 10.17632/22p2vcbxfk.3](https://data.mendeley.com/datasets/22p2vcbxfk/3)使用 CC BY 4.0。本轮补取的 [Project-AgML 官方镜像](https://huggingface.co/datasets/Project-AgML/groundnut_leaf_disease_classification_2)引用同一数据 DOI，标注同一许可；镜像不是另一套独立授权，也不受本项目自有代码许可替代。原作者论文为 [Data in Brief 48 (2023), 109185](https://doi.org/10.1016/j.dib.2023.109185)。

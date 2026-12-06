@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "crop": "tomato",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "tomato_bacterial_spot",
+      "name_zh": "疮痂病/细菌性斑疹病（bacterial spot）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶、果、茎；现模型主要PlantVillage离体叶",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "自然叶/果分域；叶症与speck难分，需来源确诊",
+      "label_review_notes": "Xanthomonas spp.复合群；不能与Pseudomonas bacterial speck互换",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/yard-and-garden-problems/tomato-leaf-spot-diseases",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_early_blight",
+      "name_zh": "早疫病",
+      "kind": "infectious_disease",
+      "organ_scope": "老叶斑，可茎果；当前仅叶域",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "新增自然叶、混合感染与靶斑鉴别",
+      "label_review_notes": "Alternaria early blight；同心轮纹不是靶斑病的确诊依据",
+      "authority_urls": [
+        "https://fieldreport.caes.uga.edu/publications/B1285/common-tomato-diseases-in-georgia/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_late_blight",
+      "name_zh": "晚疫病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶背霉层/叶缘水浸斑及茎果；当前叶域",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "叶背与茎果另标，独立来源自然场景",
+      "label_review_notes": "Phytophthora infestans卵菌；不是细菌/普通真菌叶斑",
+      "authority_urls": [
+        "https://fieldreport.caes.uga.edu/publications/B1285/common-tomato-diseases-in-georgia/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_leaf_mold",
+      "name_zh": "叶霉病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶上黄斑+叶背橄榄色霉层配对",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "补叶背/正面同叶组；与白粉/黄化区分",
+      "label_review_notes": "Passalora fulva；Fulvia fulva/Cladosporium fulvum是旧称",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/tomato-leaf-mold",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_septoria_leaf_spot",
+      "name_zh": "斑枯病/Septoria叶斑",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片为主，需近景可见小黑点",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "自然低叶/多斑/早期，区分spot/speck/早疫",
+      "label_review_notes": "Septoria lycopersici；灰白中心与黑点为线索",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/yard-and-garden-problems/tomato-leaf-spot-diseases"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_target_spot",
+      "name_zh": "靶斑病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶、果分域；现模型叶",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "Cornell/UF目标页搜索可见，直接open失败；先核原图与原caption后补源",
+      "label_review_notes": "Corynespora cassiicola；早疫也可有target-like纹，不按target词自动匹配",
+      "authority_urls": [
+        "https://www.vegetables.cornell.edu/pest-management/keys-for-identifying-vegetable-diseases/tomato-diagnostic-key/symptoms-on-leaves/circular-spots/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_yellow_leaf_curl",
+      "name_zh": "黄化曲叶病毒病",
+      "kind": "infectious_disease",
+      "organ_scope": "嫩叶+新梢/节间和整株上下文",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "实验室/作者病毒确认或保留疑似；不能把白粉虱照片当病毒病例",
+      "label_review_notes": "TYLCV；生理卷叶/药害/其他病毒均可近似",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/agriculture/tomato/tomato-yellow-leaf-curl/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_mosaic",
+      "name_zh": "番茄花叶（来源标签）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片花叶/畸形，配植株上下文",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "补作者有明确virus身份图；通用花叶图先只记症状，不能自动并入现类",
+      "label_review_notes": "现PlantVillage tomato mosaic；ToMV/TMV/CMV不是同一病毒。花叶外观不足以把所有病毒映射该类",
+      "authority_urls": [
+        "https://ipm.cahnr.uconn.edu/mosaic-diseases-of-tomatoes/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_bacterial_speck",
+      "name_zh": "细菌性斑点病（bacterial speck）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶/果；单叶斑可与spot无法区分，需果部配套/实验依据",
+      "collection_priority": "P1_differential",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；先搜有原诊断/叶果成对证据，保留难分样本",
+      "label_review_notes": "Pseudomonas syringae pv.tomato，与现bacterial spot分开",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/agriculture/tomato/bacterial-speck/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_fusarium_wilt",
+      "name_zh": "镰刀菌枯萎病",
+      "kind": "infectious_disease",
+      "organ_scope": "全株单侧黄萎+下部茎维管束；孤立叶片不够",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；要全株/剖茎和诊断记录；需与缺水/Verticillium/青枯对照",
+      "label_review_notes": "Fusarium oxysporum f.sp.lycopersici；不能等同细菌性青枯病",
+      "authority_urls": [
+        "https://fieldreport.caes.uga.edu/publications/B1285/common-tomato-diseases-in-georgia/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_gray_mold",
+      "name_zh": "灰霉病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶/茎/伤口/花/果；各器官分域",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "gray mold；与现叶霉病/白粉分开，灰霉存在多器官阶段",
+      "authority_urls": [
+        "https://nyncj.beijing.gov.cn/nyj/jcsn/jqkxc_zxgjc78/jqsy/326160740/index.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_gray_leaf_spot",
+      "name_zh": "灰叶斑病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片，保留小斑/灰白中心/薄化穿孔",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "gray leaf spot；不是Septoria斑枯/target spot的改名；具体Stemphylium种级需原作者诊断",
+      "authority_urls": [
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/zwbhxx/436229602/index.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_bacterial_wilt",
+      "name_zh": "青枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "全株+下茎剖面/菌流与实验诊断",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "Ralstonia来源级诊断；不同于Fusarium枯萎；仅凭萎蔫不定病原",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_powdery_mildew",
+      "name_zh": "白粉病（含拟粉孢症状型待核）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶正反面/叶背稀疏白霉；同叶配对",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "与现叶霉分开；白粉病来源病原与症状型保留，不自动将所有白霉合并成一病原",
+      "authority_urls": [
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/zwbhxx/436430037/index.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_virus_symptom_triage",
+      "name_zh": "其他病毒性花叶/褪绿/畸形鉴别层",
+      "kind": "infectious_disease",
+      "organ_scope": "嫩叶/全株/果，症状+病原证据",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "国内病毒病宽类不等现ToMV或TYLCV全支持；CMV/TSWV/ToBRFV等必须分别确证再作病原标签",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_sclerotinia_rot",
+      "name_zh": "菌核病",
+      "kind": "infectious_disease",
+      "organ_scope": "茎基部/茎/果、菌核近景，不限单叶",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "国内2026方案新增列主要对象；具体病原/与灰霉区分需下一轮核实",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_root_knot_nematode",
+      "name_zh": "根结线虫病",
+      "kind": "plant_parasitic_nematode",
+      "organ_scope": "洗净根部根结+全株；不能只用叶片萎蔫推断",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "植物寄生线虫危害，单列线虫而非真菌/细菌/病毒；具体Meloidogyne种需诊断",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_spider_mites",
+      "name_zh": "二斑叶螨危害",
+      "kind": "arthropod_pest",
+      "organ_scope": "叶背虫/卵/蛛丝+叶面失绿",
+      "collection_priority": "P0_schema_then_source",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "label_review_notes": "螨害不是传染病；现有PlantVillage离体叶不代表虫体检测能力",
+      "authority_urls": [
+        "https://ask.ifas.ufl.edu/publication/IN169",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_whiteflies_thrips",
+      "name_zh": "白粉虱/蓟马（分虫种建候选）",
+      "kind": "arthropod_pest",
+      "organ_scope": "叶背虫体/嫩梢/花；需微距",
+      "collection_priority": "P0_schema_then_source",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "label_review_notes": "TYLCV媒介白粉虱、TSWV媒介蓟马；媒介存在不代表病毒确诊",
+      "authority_urls": [
+        "https://fieldreport.caes.uga.edu/publications/B1285/common-tomato-diseases-in-georgia/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421923.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202604/t20260414_3623289.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_physiological_leaf_roll",
+      "name_zh": "生理性卷叶/热旱或药害鉴别",
+      "kind": "physiological_or_abiotic",
+      "organ_scope": "叶+整株，结合近期水分/温度/用药",
+      "collection_priority": "differential_review",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "diagnostic_differential_missing_prepared_label"
+      },
+      "label_review_notes": "卷叶不是病毒充分依据；不强判单一病因",
+      "authority_urls": [
+        "https://ucanr.edu/blog/pests-urban-landscape/article/tomato-leaves-curling"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "tomato_blossom_end_rot",
+      "name_zh": "脐腐病（生理障碍）",
+      "kind": "physiological_or_nutritional",
+      "organ_scope": "果实脐端，不是叶片输入",
+      "collection_priority": "differential_review",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "label_review_notes": "钙供应/运输与水分相关；不是传染性真菌病，不凭图判断土壤总钙",
+      "authority_urls": [
+        "https://pnwhandbooks.org/node/3611/print"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

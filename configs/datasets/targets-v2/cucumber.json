@@ -1,0 +1,285 @@
+{
+  "schema_version": 1,
+  "crop": "cucumber",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "cucumber_downy_mildew",
+      "name_zh": "霜霉病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶正面角状黄斑+背面灰紫霉层",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "补叶背同叶配对与角斑负例；此页含其他病不能整页同标签",
+      "label_review_notes": "Pseudoperonospora cubensis卵菌；不要与细菌性角斑合并",
+      "authority_urls": [
+        "https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/cucumber/leavesspots.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_powdery_mildew",
+      "name_zh": "白粉病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶面/叶背白粉，果实通常非直接病斑",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "自然背景、新叶与重症、药斑/粉尘对照",
+      "label_review_notes": "cucurbit powdery mildew；病原不同旧名不在无依据时细拆",
+      "authority_urls": [
+        "https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/cucumber/leavesspots.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_anthracnose",
+      "name_zh": "炭疽病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶、果、茎分域；现有160以叶为主",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "作者诊断+不同植株；果部凹陷斑需单独验证",
+      "label_review_notes": "Colletotrichum orbiculare及来源旧名；不能把所有坏死/穿孔都叫炭疽",
+      "authority_urls": [
+        "https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/cucumber/leavesspots.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_gummy_stem_blight",
+      "name_zh": "蔓枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶缘楔形坏死/茎基裂胶；黑腐是果部表现，不新增作物或自动独立病",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "当前仅160图；官方页主示例含西瓜，不可拿来当黄瓜；须核宿主和茎/叶",
+      "label_review_notes": "gummy stem blight，Didymella bryoniae旧广义名；不能只凭流胶定病",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/gummy-stem-blight-and-black-rot"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_bacterial_wilt",
+      "name_zh": "细菌性萎蔫病（来源标签）",
+      "kind": "infectious_disease",
+      "organ_scope": "整株/藤蔓萎蔫，须茎/病原证据；离体叶不充分",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "现159图保留来源身份，不宣称病原确证；加缺水/根腐/Fusarium负例",
+      "label_review_notes": "Erwinia tracheiphila语义；中国俗称黄瓜枯萎常指Fusarium，不能误译混用",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/bacterial-wilt"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_angular_leaf_spot",
+      "name_zh": "细菌性角斑病",
+      "kind": "infectious_disease",
+      "organ_scope": "受叶脉限制角斑、孔洞、背面菌脓，果斑另域",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；优先正反面/湿干状态+霜霉鉴别",
+      "label_review_notes": "Pseudomonas syringae pv.lachrymans（命名版本保留）；与霜霉分开",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/angular-leaf-spot",
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/zwbhxx/436267002/index.html",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_fusarium_wilt",
+      "name_zh": "镰刀菌枯萎病",
+      "kind": "infectious_disease",
+      "organ_scope": "整株黄萎+下茎维管束褐变；单叶不能确诊",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；当前PNW正文无已核黄瓜照片，需另找带诊断原图",
+      "label_review_notes": "Fusarium oxysporum f.sp.cucumerinum；不同于Erwinia wilt与Fusarium root/stem rot",
+      "authority_urls": [
+        "https://pnwhandbooks.org/node/2589/print",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_viral_mosaic_symptom_group",
+      "name_zh": "病毒性花叶/畸形症状群（诊断目标，暂不作单一病原训练类）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片花叶与新梢/畸果配套，需作者实验诊断才下病毒级标签",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无病毒标签；先收症状与确诊元数据，避免网络图错误病原标签",
+      "label_review_notes": "CMV/ZYMV/WMV等可类似；CGMMV另作精确病原候选，不把所有花叶标CMV",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/cucurbit-viruses",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_green_mottle_mosaic",
+      "name_zh": "黄瓜绿斑驳花叶（CGMMV）",
+      "kind": "infectious_disease",
+      "organ_scope": "叶/果/整株，其他葫芦科宿主图不可混成黄瓜",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无标签；植物检疫/诊断证据；不能根据花叶色斑自动定病原",
+      "label_review_notes": "Cucumber green mottle mosaic virus；与Cucumber mosaic virus不同",
+      "authority_urls": [
+        "https://www.mda.state.mn.us/plants/plantdiseases/cucumber-green-mottle-mosaic-virus"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_target_spot",
+      "name_zh": "靶斑病/棒孢叶斑病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片正反面及株位背景",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "与霜霉/角斑/炭疽分开；不能仅因同心纹定Corynespora",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_phytophthora_root_rot",
+      "name_zh": "疫霉根腐病",
+      "kind": "infectious_disease",
+      "organ_scope": "根/根颈/基茎+全株；单叶黄萎不充分",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "卵菌土传根部病，与Fusarium根腐/枯萎及Erwinia wilt分开",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_bacterial_gummosis",
+      "name_zh": "细菌性流胶病",
+      "kind": "infectious_disease",
+      "organ_scope": "茎/果流胶、病斑+作者诊断；流胶本身非特异",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "国内方案原病名保留；具体细菌病原未由清单提供，不能映射现真菌性蔓枯或所有流胶",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_root_knot_nematode",
+      "name_zh": "根结线虫病",
+      "kind": "plant_parasitic_nematode",
+      "organ_scope": "洗净根部根结+全株；不能只用叶片萎蔫推断",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "植物寄生线虫危害，单列线虫而非真菌/细菌/病毒；具体Meloidogyne种需诊断",
+      "authority_urls": [
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_aphid_mites",
+      "name_zh": "蚜虫/叶螨危害（分虫种建候选）",
+      "kind": "arthropod_pest",
+      "organ_scope": "叶背虫体/蛛丝与危害叶；微距",
+      "collection_priority": "P0_schema_then_source",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "label_review_notes": "虫口/螨害不自动映射病毒病；UC页面是入口需逐子页核图",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/home-and-landscape/cucumber/",
+        "https://agri.jl.gov.cn/yw/zlaq/202503/t20250331_3421930.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_nutrient_water_symptoms",
+      "name_zh": "非特异黄化/缺水/营养异常",
+      "kind": "nutritional_or_abiotic",
+      "organ_scope": "叶龄/整株/根/基质与栽培记录",
+      "collection_priority": "differential_review",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "diagnostic_differential_not_confirmed_nutrient_class"
+      },
+      "label_review_notes": "仅凭黄化不判缺某元素，需检测或受控缺素证据",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-cucumbers"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "cucumber_pollination_deformity",
+      "name_zh": "授粉不良/水分等相关畸果",
+      "kind": "physiological_or_abiotic",
+      "organ_scope": "花/果，不是叶片",
+      "collection_priority": "differential_review",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "label_review_notes": "品种/单性结实/授粉/水分均可能，畸果不自动等同病毒",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-cucumbers"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

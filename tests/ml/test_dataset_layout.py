@@ -50,6 +50,19 @@ def test_detection_uses_data_root_and_never_infers_healthy_from_empty_boxes(tmp_
     assert result['errors']==[]
     assert result['workspaces'][0]['task']=='disease_detection'
     assert result['workspaces'][0]['groups_per_class']=={'carrot_alternaria_leaf_blight':1}
+    assert result['workspaces'][0]['class_distribution']=={
+        'carrot_alternaria_leaf_blight': {'val': {
+            'images': 1, 'declared_groups': 1, 'declared_unique_bytes': 1}}}
+
+
+def test_class_support_distinguishes_repeated_frames_from_groups(tmp_path):
+    image=tmp_path/'data/a.jpg';image.parent.mkdir();image.write_bytes(b'image')
+    row={'path':'data/a.jpg','label':'disease','group':'leaf-1','sha256':'same-bytes','split':'train'}
+    workspace(tmp_path,'wheat',[row,dict(row),dict(row,label='healthy',group='leaf-2',split='train')])
+    result=audit(tmp_path)
+    support=result['workspaces'][0]['class_distribution']
+    assert support['disease']['train']=={'images':2,'declared_groups':1,'declared_unique_bytes':1}
+    assert support['healthy']['train']['images']==1
 
 
 def test_shared_path_cannot_claim_different_content_in_two_workspaces(tmp_path):

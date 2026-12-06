@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "crop": "wheat",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "wheat_stripe_rust",
+      "name_zh": "条锈病/黄锈病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片锈孢子堆，需近景并保留叶片上下文",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "已有图需补不同植株/自然光/早期与重症；不以网页图作全新独立测试",
+      "label_review_notes": "Puccinia striiformis f.sp.tritici；yellow rust是同义名，不再加一类",
+      "authority_urls": [
+        "https://bookstore.ksre.ksu.edu/pubs/MF2919.pdf",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_leaf_rust",
+      "name_zh": "叶锈病/褐锈病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶片散生锈孢子堆",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "新增田间叶域与条锈/茎锈近似负例",
+      "label_review_notes": "Puccinia triticina；与茎锈/条锈分别保留",
+      "authority_urls": [
+        "https://bookstore.ksre.ksu.edu/pubs/MF2919.pdf",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_powdery_mildew",
+      "name_zh": "白粉病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶、叶鞘、茎；宏观白粉图，排除电镜图",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "自然叶面/叶鞘域与粉尘/药斑混淆",
+      "label_review_notes": "Blumeria graminis f.sp.tritici；旧名Erysiphe不拆病种",
+      "authority_urls": [
+        "https://extension.okstate.edu/fact-sheets/major-foliar-fungal-diseases-of-wheat-in-oklahoma",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_head_blight",
+      "name_zh": "赤霉病/穗枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "麦穗/小穗，不能用单叶替代穗部判别",
+      "collection_priority": "P0_retention",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "现有1605为照片，需新日期/植株；白穗还有其他原因",
+      "label_review_notes": "Fusarium head blight/scab；图片不能推断毒素或具体Fusarium物种",
+      "authority_urls": [
+        "https://cropwatch.unl.edu/plant-disease/wheat/fusarium-head-blight-scab/",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_glume_blotch",
+      "name_zh": "颖枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "颖壳为主，亦可叶/叶鞘；器官标记",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "项目穗图与外部叶图分域；病原未确证图保留来源标签",
+      "label_review_notes": "对应外部Septoria/Stagonospora/Parastagonospora nodorum blotch；需核项目作者原标签，不能与Zymoseptoria tritici叶枯混为一个病",
+      "authority_urls": [
+        "https://extension.okstate.edu/fact-sheets/major-foliar-fungal-diseases-of-wheat-in-oklahoma"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_barley_yellow_dwarf",
+      "name_zh": "黄矮病",
+      "kind": "infectious_disease",
+      "organ_scope": "整株矮化与叶尖黄/红；同张/配套全株+叶",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "需缺氮/渍害/药害阴性鉴别与作者确证，不能凭黄叶硬标",
+      "label_review_notes": "barley yellow dwarf病毒病群；蚜虫是媒介，虫体不等同病毒阳性",
+      "authority_urls": [
+        "https://cropwatch.unl.edu/plant-disease/wheat/barley-yellow-dwarf/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_septoria_leaf_blotch",
+      "name_zh": "壳针孢叶枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶斑和小黑分生孢子器，需可见近景",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "existing_internal_preview_source_label"
+      },
+      "data_gap": "需与黄斑/颖枯叶症近似样本及显微/作者诊断证据",
+      "label_review_notes": "Septoria tritici blotch/Zymoseptoria tritici；与nodorum颖枯保留区别",
+      "authority_urls": [
+        "https://extension.okstate.edu/fact-sheets/major-foliar-fungal-diseases-of-wheat-in-oklahoma"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_stem_rust",
+      "name_zh": "茎锈病/秆锈病",
+      "kind": "infectious_disease",
+      "organ_scope": "茎秆/叶鞘为主，可兼叶片",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；需要独立原图和茎秆输入，不能改现有锈病标签",
+      "label_review_notes": "Puccinia graminis f.sp.tritici；不是已有leaf rust的别名",
+      "authority_urls": [
+        "https://bookstore.ksre.ksu.edu/pubs/MF2919.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_tan_spot",
+      "name_zh": "黄斑病/黄褐斑病",
+      "kind": "infectious_disease",
+      "organ_scope": "叶部黄晕坏死斑",
+      "collection_priority": "P2_context",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；须与Septoria/营养黄化区分",
+      "label_review_notes": "tan spot/Pyrenophora tritici-repentis；不是所有黄叶或Septoria",
+      "authority_urls": [
+        "https://cropwatch.unl.edu/plant-disease/wheat/tan-spot/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_loose_smut",
+      "name_zh": "散黑穗病",
+      "kind": "infectious_disease",
+      "organ_scope": "麦穗黑色孢子团/穗轴",
+      "collection_priority": "P1_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "prepared无此标签；穗域独立采集，不能把其他谷物黑穗混入",
+      "label_review_notes": "loose smut/Ustilago tritici；与腥黑穗不是同病",
+      "authority_urls": [
+        "https://cropwatch.unl.edu/loose-smut-found-wheat-fields/",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_fusarium_crown_rot",
+      "name_zh": "茎基腐病",
+      "kind": "infectious_disease",
+      "organ_scope": "茎基部/叶鞘/冠部及全株，清理泥土后近景；单张穗白化不充分",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "国内病名以假禾谷镰孢菌/禾谷镰孢菌等侵染茎基部为目标；与纹枯/全蚀分开，不把白穗自动作Fusarium确诊",
+      "authority_urls": [
+        "https://zzys.moa.gov.cn/gzjl/202309/t20230921_6436983.htm",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm",
+        "https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202604/t20260402_4573053.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_sharp_eyespot",
+      "name_zh": "纹枯病",
+      "kind": "infectious_disease",
+      "organ_scope": "近地叶鞘/茎秆椭圆梭形至云纹病斑；全株白穗为非特异",
+      "collection_priority": "P0_gap",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "data_gap": "当前prepared无标签；本轮仅核国内目标依据，未取得训练数据",
+      "label_review_notes": "国内小麦纹枯与茎基腐是两病，不用外国名eyespot泛类替代；若映射Rhizoctonia须核原作者病原",
+      "authority_urls": [
+        "https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202604/t20260402_4573053.html",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_aphids",
+      "name_zh": "麦蚜危害",
+      "kind": "arthropod_pest",
+      "organ_scope": "穗/叶/茎可见虫体群",
+      "collection_priority": "P0_schema_then_source",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "proposed_only_missing_prepared_label"
+      },
+      "label_review_notes": "多个蚜种需保留原名；蚜虫照片不是黄矮病毒阳性",
+      "authority_urls": [
+        "https://ipm.ucanr.edu/agriculture/small-grains/english-grain-aphid/",
+        "https://www.agri.cn/sc/nszd/202210/t20221013_8125529.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "wheat_yellowing",
+      "name_zh": "缺氮/渍害/药害黄化鉴别",
+      "kind": "nutritional_or_abiotic",
+      "organ_scope": "老叶叶尖至基部+整田/根系/水分/土壤信息",
+      "collection_priority": "differential_review",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "diagnostic_differential_not_confirmed_nutrient_class"
+      },
+      "label_review_notes": "黄叶有多因；不按颜色自动下缺氮病因标签",
+      "authority_urls": [
+        "https://extension.umn.edu/agriculture/crop-production/small-grains/yellow-wheat"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

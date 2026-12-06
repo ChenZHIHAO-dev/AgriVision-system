@@ -13,13 +13,14 @@ import time
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from tqdm import tqdm
 
 from . import ARCHITECTURES, MOBILENET_V4
 from .model import build_model, classification_head, preprocessing
 from .preprocessing.images import decode_rgb
 from .inference import CROP_IDENTIFICATION_TASK, CROP_REJECTION_LABELS, select_device
+from .sampling import MODES, sampling_plan
 
 
 # 模型包用 crop 标记某一作物的病害分类，用 task 标记识别作物种类。两个任务共用下方的训练流程。
@@ -162,6 +163,9 @@ def optimizer_group_lrs(optimizer):
 def train(args):
     from .training_curves import save_training_curves
 
+    # 在读图或初始化网络前拒绝重用非空目录；此训练器没有恢复训练语义。
+    if args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
+        raise FileExistsError("Training output must be a new or empty directory")
     # 设置 CPU 算子线程数和三套随机种子。随后读取标签、选设备，并检查清单与标签文件是否对应。
     torch.set_num_threads(4)
     torch.manual_seed(args.seed)
@@ -174,19 +178,30 @@ def train(args):
     rows = read_manifest(args.manifest)
     if set(r["label"] for r in rows) != set(labels):
         raise ValueError("Manifest classes must exactly match the label configuration")
+    train_rows = [row for row in rows if row['split'] == 'train']
+    sampling_weights, sampling = sampling_plan(
+        train_rows, labels, getattr(args, 'sampling', 'shuffle'),
+        getattr(args, 'class_weight_power', None),
+    )
     # 开始训练前一次性校验清单里每张图的路径和 SHA-256，确认内容与生成清单时一致。
     for row in tqdm(rows, desc="Checking dataset", unit="image", disable=None, leave=False, dynamic_ncols=True):
         path = (args.data_root/row['path']).resolve()
         if not path.is_relative_to(args.data_root.resolve()) or hashlib.sha256(path.read_bytes()).hexdigest()!=row['sha256']:
             raise ValueError('Dataset does not match its manifest')
-    # 分别建立训练和验证 DataLoader。训练会随机打乱并增强，验证按固定顺序读图。测试集留给独立评估。
+    # 训练按配置打乱或有放回采样并在线增强；验证固定顺序，测试集留给独立评估。
     loaders = {}
     for split in ('train','val'):
         dataset = Images(args.data_root,[row for row in rows if row['split']==split],labels,args.input_size,split=='train', resize=args.resize, augmentation=args.augmentation)
         # 启动前已经查过文件哈希，训练轮次里直接解码即可。workers 控制读图进程，CUDA 时使用锁页内存。
         dataset.verify_each_read = False
         workers = getattr(args,'workers',0)
-        loaders[split] = DataLoader(dataset,batch_size=args.batch_size,shuffle=split=='train',num_workers=workers,pin_memory=device.type=='cuda',persistent_workers=workers>0)
+        sampler = None
+        if split == 'train' and sampling['replacement']:
+            sampler = WeightedRandomSampler(
+                sampling_weights, len(train_rows), replacement=True,
+                generator=torch.Generator().manual_seed(args.seed),
+            )
+        loaders[split] = DataLoader(dataset,batch_size=args.batch_size,shuffle=split=='train' and sampler is None,sampler=sampler,num_workers=workers,pin_memory=device.type=='cuda',persistent_workers=workers>0)
     if any(len(loader.dataset) == 0 for loader in loaders.values()):
         raise ValueError("Both train and val splits require images")
     # 初始化网络和 AdamW。优化器先持有整个网络的参数，后续解冻骨干时可继续使用同一个优化器。
@@ -213,19 +228,23 @@ def train(args):
         updates += 1
 
     optimizer.register_step_post_hook(count_update)
-    # 按训练集中的类别频率设置损失权重。样本少的类权重较高，读图比例仍由 DataLoader 决定。
+    # 旧 shuffle 默认按频率加权损失；均衡采样默认均匀损失，避免再次放大少数类。
     counts = np.array([sum(row['label']==label and row['split']=='train' for row in rows) for label in labels])
     if not counts.all(): raise ValueError('Every class needs training images')
-    class_weights = torch.tensor((counts.sum()/(len(labels)*counts)) ** args.class_weight_power,dtype=torch.float32,device=device)
+    class_weights = torch.tensor([sampling['class_loss_weights'][label] for label in labels],dtype=torch.float32,device=device)
     # 沿用原余弦调度和绝对下限。差分学习率时两组都趋近 lr*5%，初始倍率不保持到末轮。
     # 只有确有参数更新时才推进调度，避免 AMP 跳步或空轮次改变学习率进度。
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer,T_max=args.epochs,eta_min=args.lr*.05)
     best, stale, history = -1., 0, []
+    # 首次写入前再次核对，避免准备阶段出现的已有结果被覆盖。
+    if args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
+        raise FileExistsError("Training output must be a new or empty directory")
     args.output.mkdir(parents=True, exist_ok=True)
     # 模型包记录结构、标签顺序、输入尺寸、清单哈希和训练参数。校准、评估和部署都需要按这些信息解释权重。
     metadata = {"schema_version": 1, **task_metadata, "architecture": args.architecture, "labels": labels, "label_names": config["labels"], "input_size": args.input_size, "normalization": "imagenet", "resize": args.resize, "augmentation": args.augmentation, "version": datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"), "threshold": .7, "margin": .12, "validated": False, "development_only": args.development_only or bool(args.max_batches), "manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest(), "seed": args.seed}
     metadata.update({'pretrained':not args.no_pretrained,'temperature':1.0,'release_stage':'training','training_config':{key:str(value) if isinstance(value,Path) else value for key,value in vars(args).items()},'train_counts':counts.tolist(),'torch':torch.__version__,'device':str(device)})
     metadata["precision"] = precision if use_amp else "fp32"
+    metadata['sampling'] = sampling
     metadata["parameter_counts"] = {
         "total": sum(parameter.numel() for parameter in model.parameters()),
         "classification_head": sum(parameter.numel() for parameter in classification_head(model, args.architecture).parameters()),
@@ -276,6 +295,8 @@ def train(args):
         weight_sum = torch.zeros_like(loss_sum)
         correct = torch.zeros((), dtype=torch.long, device=device)
         samples = 0
+        drawn_counts = torch.zeros(len(labels), dtype=torch.long)
+        processed_counts = torch.zeros_like(drawn_counts)
         max_gradient_norm = 0.0
         # 逐批读取训练集。进度条的总批次数也会反映 max_batches 的限制。
         with tqdm(
@@ -283,9 +304,12 @@ def train(args):
             unit="batch", disable=None, leave=False, dynamic_ncols=True,
         ) as batches:
             for images, target in batches:
+                # drawn 含 BN 跳过的尾批；processed 仅计参与前后向的样本，AMP 仍可能跳过更新。
+                drawn_counts += torch.bincount(target, minlength=len(labels))
                 # 只在训练态 BN 需要跨样本统计时跳过单张尾批。
                 if len(images) < 2 and active_batchnorm:
                     continue
+                processed_counts += torch.bincount(target, minlength=len(labels))
                 # 每批清掉上一批梯度。前向得到 logits，计算加权平均损失，再反向传播和更新参数。
                 optimizer.zero_grad(set_to_none=True)
                 target = target.to(device)
@@ -319,6 +343,8 @@ def train(args):
             "lr_by_group": optimizer_group_lrs(optimizer),
             "trainable_parameters": sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad),
             "train_images_seen": samples,
+            "train_draws_by_class": dict(zip(labels, drawn_counts.tolist())),
+            "train_processed_draws_by_class": dict(zip(labels, processed_counts.tolist())),
             "max_gradient_norm": max_gradient_norm,
         })
         report["optimizer_updates"] = updates - previous_updates
@@ -382,7 +408,10 @@ def parser():
     )
     result.add_argument("--resize", choices=("stretch", "letterbox"), default="stretch")
     result.add_argument("--augmentation", choices=("light", "field"), default="light")
-    result.add_argument("--class-weight-power", type=float, default=1.0)
+    result.add_argument("--sampling", choices=MODES, default="shuffle",
+                        help="Train only: shuffle or expected equal-class draws with replacement; class-group also balances declared groups within each class")
+    result.add_argument("--class-weight-power", type=float, default=None,
+                        help="Loss frequency exponent: omitted uses 1 for shuffle, 0 for balanced sampling; explicit nonzero values combine weighting and sampling")
     result.add_argument("--grad-clip", type=float, default=1.0)
     result.add_argument("--freeze-bn", action="store_true")
     result.add_argument('--workers',type=int,default=2)

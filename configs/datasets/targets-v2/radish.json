@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "crop": "radish",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "radish_black_leaf_spot",
+      "name_zh": "黑斑病/链格孢叶斑",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "candidate_not_enabled",
+        "label_ids": [
+          "radish_black_leaf_spot"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "mendeley-s973cz2jcd-v1"
+        ]
+      },
+      "label_review_notes": "当前黑斑为来源症状标签，不根据照片直接确定Alternaria种；候选未启用。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes",
+        "https://std.samr.gov.cn/dcpspTools/gbPlan/download?path=%2Fzxd%2F2022002927%2F20_%E6%A0%87%E5%87%86%E8%B5%B7%E8%8D%89%2F20_WD_2022002927_%E5%86%9C%E8%8D%AF%E7%94%B0%E9%97%B4%E8%8D%AF%E6%95%88%E8%AF%95%E9%AA%8C%E5%87%86%E5%88%99%EF%BC%88%E4%B8%80%EF%BC%89%E7%AC%AC27%E9%83%A8%E5%88%86%EF%BC%9A%E6%9D%80.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_downy_mildew",
+      "name_zh": "霜霉病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "petiole",
+        "seed_stem",
+        "pod",
+        "storage_root"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "candidate_not_enabled",
+        "label_ids": [
+          "radish_downy_mildew"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "mendeley-s973cz2jcd-v1"
+        ]
+      },
+      "label_review_notes": "叶图不能确证根内黑条纹；器官分别审核。",
+      "authority_urls": [
+        "https://pnwhandbooks.org/node/3389/print",
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/nyjstgqk/744065144/",
+        "https://12316.nynct.nx.gov.cn/zzjs/13661.jhtml"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_white_rust",
+      "name_zh": "白锈病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "inflorescence"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": [
+          "radish-white-rust-commons"
+        ]
+      },
+      "label_review_notes": "白锈与霜霉可混发；花序图不能当叶片病斑。",
+      "authority_urls": [
+        "https://pnwhandbooks.org/plantdisease/host-disease/radish-raphanus-sativus-white-rust"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_black_rot",
+      "name_zh": "黑腐病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "vascular_tissue",
+        "root"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "unreleased_contact_candidate",
+        "source_ids": [
+          "radish-plants-2024-bayannur"
+        ]
+      },
+      "label_review_notes": "中国论文黑腐描述偏根黑软腐，可能与标准黑腐病名不一致，索取后先病理核名。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes",
+        "https://12316.nynct.nx.gov.cn/zzjs/13661.jhtml",
+        "https://www.cnveg.org/EN/article/downloadArticleFile.do?attachType=PDF&id=19221",
+        "https://ivf.caas.cn/ztjj/dwfw/8c705140fa6e41d98ebafdeef98b6edd.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_bacterial_soft_rot",
+      "name_zh": "细菌软腐病",
+      "kind": "disease",
+      "organ_scope": [
+        "storage_root",
+        "crown"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "需根部/冠部输入；叶模型无能力判断不可见根腐。",
+      "authority_urls": [
+        "https://pnwhandbooks.org/plantdisease/host-disease/radish-raphanus-sativus-bacterial-soft-rot",
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/nyjstgqk/744065144/",
+        "https://12316.nynct.nx.gov.cn/zzjs/13661.jhtml"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_clubroot",
+      "name_zh": "根肿病",
+      "kind": "disease",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "黄化/萎蔫不特异，必须显示根；与线虫结瘤/生理畸形鉴别。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes",
+        "https://12316.nynct.nx.gov.cn/zzjs/13661.jhtml",
+        "https://www.cnveg.org/EN/article/downloadArticleFile.do?attachType=PDF&id=19221",
+        "https://ivf.caas.cn/ztjj/dwfw/8c705140fa6e41d98ebafdeef98b6edd.htm"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_black_root",
+      "name_zh": "黑根病",
+      "kind": "disease",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "不得与细菌黑腐或胡萝卜黑腐混成同类。",
+      "authority_urls": [
+        "https://smfarm.cfans.umn.edu/pests-and-diseases/pests-crop-specific-information/radishes"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_flea_beetle_damage",
+      "name_zh": "跳甲取食痕",
+      "kind": "insect_damage",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "candidate_not_enabled",
+        "label_ids": [
+          "radish_flea_beetle"
+        ]
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "mendeley-s973cz2jcd-v1"
+        ]
+      },
+      "label_review_notes": "现有候选类；孔洞本身不等于已识别具体虫种。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes",
+        "https://smfarm.cfans.umn.edu/pests-and-diseases/pests-crop-specific-information/radishes",
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/nyjstgqk/744065144/"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_root_fly_damage",
+      "name_zh": "根蝇/根蛆取食痕",
+      "kind": "insect_damage",
+      "organ_scope": [
+        "root"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "须根切面/虫体证据；不从叶图推断。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_root_cracking",
+      "name_zh": "裂根/水分相关生理障碍",
+      "kind": "abiotic_disorder",
+      "organ_scope": [
+        "storage_root"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "与伤口继发软腐分别标注，不能直接推出缺水病因。",
+      "authority_urls": [
+        "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/growing-radishes"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "radish_mosaic_symptoms",
+      "name_zh": "病毒花叶症状（病原待确证）",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "leaf",
+        "whole_plant"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported_heldout",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_unsupported_holdout",
+        "source_ids": [
+          "mendeley-s973cz2jcd-v1"
+        ]
+      },
+      "label_review_notes": "已有548图/2组外留，不能把标签Mosaic自动认成单一Radish mosaic virus；国内TuMV等候选需病理确证。",
+      "authority_urls": [
+        "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/nyjstgqk/744065144/",
+        "https://12316.nynct.nx.gov.cn/zzjs/13661.jhtml"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "schema_version": 1,
+  "crop": "maize",
+  "status": "collection_targets_not_trained_classes",
+  "policy": "Global corresponding sources may be collected; domestic priorities are project judgments, not exclusion rules or current disease incidence. Target IDs/aliases still require source label review before a training manifest. An existing internal-preview label is not field validation.",
+  "healthy_and_unknown": "Collect reviewed healthy references and similar/unsupported/abiotic symptoms separately; missing boxes do not prove health.",
+  "targets": [
+    {
+      "target_id": "maize_northern_blight",
+      "name_zh": "大斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "internal_preview",
+        "label_ids": [
+          "maize_northern_blight"
+        ]
+      },
+      "data_coverage": {
+        "status": "current_supported",
+        "source_ids": [
+          "plantvillage-maize-color",
+          "cornell-nlb-handheld-osf-p67rz"
+        ]
+      },
+      "label_review_notes": "照片仅提供症状参考；病原确诊需采集史、专业复核，必要时实验室检测。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_gray_leaf_spot",
+      "name_zh": "灰斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "internal_preview",
+        "label_ids": [
+          "maize_gray_leaf_spot"
+        ]
+      },
+      "data_coverage": {
+        "status": "current_supported",
+        "source_ids": [
+          "plantvillage-maize-color",
+          "purdue-cds-osf-s6ru5"
+        ]
+      },
+      "label_review_notes": "照片仅提供症状参考；病原确诊需采集史、专业复核，必要时实验室检测。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_common_rust",
+      "name_zh": "普通锈病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "internal_preview",
+        "label_ids": [
+          "maize_common_rust"
+        ]
+      },
+      "data_coverage": {
+        "status": "current_supported",
+        "source_ids": [
+          "plantvillage-maize-color"
+        ]
+      },
+      "label_review_notes": "与南方锈需要鉴别，混发时不强制单标签。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_southern_blight",
+      "name_zh": "小斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "maize-existing-candidate-family"
+        ]
+      },
+      "label_review_notes": "configs/labels/maize.json有规划标签，不代表现用模型输出。",
+      "authority_urls": [
+        "https://extension.umn.edu/corn/corn-pest-management",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_southern_rust",
+      "name_zh": "南方锈病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_hold",
+        "source_ids": [
+          "maize-existing-candidate-family"
+        ]
+      },
+      "label_review_notes": "ScienceDB既有候选水印/NC-ND限制保留；普通锈图不得改标。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_northern_leaf_spot",
+      "name_zh": "圆斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "maize-existing-candidate-family",
+          "purdue-cds-osf-s6ru5"
+        ]
+      },
+      "label_review_notes": "与大斑、小斑、眼斑分别核名。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_tar_spot",
+      "name_zh": "焦油斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "husk"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "不把锈病坏死或昆虫粪点误当确诊。ASABE原始研究数据未核到公开下载。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_goss_wilt",
+      "name_zh": "Goss细菌性萎蔫/叶枯",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "vascular_tissue"
+      ],
+      "collection_priority": "P2",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "需与大斑/机械伤等鉴别；视觉不确定时需实验室鉴别。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_common_smut",
+      "name_zh": "瘤黑粉病",
+      "kind": "disease",
+      "organ_scope": [
+        "ear",
+        "tassel",
+        "stem",
+        "leaf"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "education_images_only",
+        "source_ids": []
+      },
+      "label_review_notes": "穗/雄穗模型需器官独立任务，不从当前叶分类推出。",
+      "authority_urls": [
+        "https://crops.extension.iastate.edu/corn-diseases-symptoms-scouting-and-management",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_fall_armyworm_damage",
+      "name_zh": "草地贪夜蛾取食痕",
+      "kind": "insect_damage",
+      "organ_scope": [
+        "whorl",
+        "leaf"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "new_public_candidate",
+        "source_ids": [
+          "maize-tom2024"
+        ]
+      },
+      "label_review_notes": "取食痕不能唯一鉴别虫种，需虫体/采集证据。",
+      "authority_urls": [
+        "https://corn.ces.ncsu.edu/corn-insect-management/field-corn-insect-pests/fall-armyworm/",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_nutrient_abnormality",
+      "name_zh": "营养异常/条纹黄化",
+      "kind": "abiotic_disorder",
+      "organ_scope": [
+        "leaf",
+        "whole_plant"
+      ],
+      "collection_priority": "P1",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "new_public_candidate",
+        "source_ids": [
+          "maize-tom2024"
+        ]
+      },
+      "label_review_notes": "缺氮/硫/锌等分别核真值，不把Abiotic_Diseases笼统目录当元素诊断。",
+      "authority_urls": [
+        "https://blog-crop-news.extension.umn.edu/2017/05/4-key-nutrient-deficiencies-to-scout.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_curvularia_leaf_spot",
+      "name_zh": "弯孢叶斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_hold",
+        "source_ids": [
+          "maize-existing-candidate-family",
+          "maize-tom2024"
+        ]
+      },
+      "label_review_notes": "本地ScienceDB类有水印hold；TOM2024仅新候选、须核标签真值/母图和背景。",
+      "authority_urls": [
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_brown_spot",
+      "name_zh": "褐斑病",
+      "kind": "disease",
+      "organ_scope": [
+        "leaf",
+        "leaf_sheath",
+        "stalk"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "existing_pending_review",
+        "source_ids": [
+          "maize-existing-candidate-family"
+        ]
+      },
+      "label_review_notes": "不能把任意brown spot英文目录直接映射Physoderma；本地ScienceDB来源/许可继续审核。",
+      "authority_urls": [
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml",
+        "https://www.hnagri.org.cn/article-113825.html"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_stalk_rot_complex",
+      "name_zh": "茎腐病类",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "stalk_base",
+        "stalk_pith",
+        "root"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "不同真菌/细菌及生理倒伏要分开真值，根茎剖面另任务。",
+      "authority_urls": [
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml"
+      ],
+      "training_enabled": false
+    },
+    {
+      "target_id": "maize_ear_rot_complex",
+      "name_zh": "穗腐病类",
+      "kind": "disease_symptom_complex",
+      "organ_scope": [
+        "ear",
+        "kernel"
+      ],
+      "collection_priority": "P0",
+      "priority_is_project_judgment": true,
+      "current_model": {
+        "status": "unsupported",
+        "label_ids": []
+      },
+      "data_coverage": {
+        "status": "not_found_in_this_audit",
+        "source_ids": []
+      },
+      "label_review_notes": "不同病原及虫伤继发腐烂分别标注，照片不等于毒素检测。",
+      "authority_urls": [
+        "https://www.moa.gov.cn/ztzl/2023cg/jszd_29356/202302/P020230228395940903375.pdf",
+        "https://www.hnagri.org.cn/article-113825.html",
+        "https://zzny.zhengzhou.gov.cn/nysc/10164772.jhtml"
+      ],
+      "training_enabled": false
+    }
+  ]
+}

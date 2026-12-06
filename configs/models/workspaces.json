@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "purpose": "Development navigation only. This registry neither selects runtime models nor changes frozen manifests.",
+  "shared_code": {
+    "architecture": "ml/agrivision_ml/model.py",
+    "architecture_ids": "ml/agrivision_ml/__init__.py",
+    "classification_training": "ml/agrivision_ml/train.py",
+    "classification_recipe": "configs/models/classification-v2.json",
+    "online_augmentation": "ml/agrivision_ml/augmentation.py",
+    "classification_inference": "ml/agrivision_ml/inference.py",
+    "detection_inference": "ml/agrivision_ml/detection.py",
+    "pretrained_weights": "artifacts/pretrained",
+    "v2_pretrained_cache": ".cache/torch/hub/checkpoints",
+    "api_disease_selection": "services/api/app/models.py",
+    "api_crop_selection": "services/api/app/crop_recognition.py"
+  },
+  "new_experiment_path": "artifacts/experiments/{task}/{crop}/{run_id}",
+  "tasks": {
+    "crop-identification": {
+      "task": "crop_identification",
+      "crop": "all",
+      "code": "ml/agrivision_ml/tasks/crop_identification",
+      "training_entrypoint": "scripts/crop_leaf_recognition/train.py",
+      "training_config": "scripts/crop_leaf_recognition/train.py",
+      "training_note": "Existing retention/distillation recipe. Inspect its arguments; do not substitute the generic trainer for old frozen experiments.",
+      "sources": "data/crop-identification/sources",
+      "review": "data/crop-identification/review",
+      "workspaces": [
+        {
+          "role": "old14_reference",
+          "manifest": "data/crop-identification/prepared/manifest.csv",
+          "data_root": "data/crop-identification/prepared/images"
+        },
+        {
+          "role": "current16_reference",
+          "manifest": "data/crop-identification/expansion/round2/prepared/manifest.csv",
+          "data_root": "data"
+        },
+        {
+          "role": "leaf_development_not_promoted",
+          "manifest": "data/crop-identification/leaf-expansion/prepared/manifest.csv",
+          "data_root": "."
+        }
+      ],
+      "local_default_bundle": "artifacts/models/crop-identification",
+      "deployed_reference_bundle": "artifacts/experiments/crop-expansion/round2/internal-preview",
+      "crop20_development_entrypoint": "scripts/crop20_launch.py",
+      "crop20_preparation_entrypoint": "scripts/crop20_development.py",
+      "crop20_development_config": "configs/experiments/crop20-20261206.json",
+      "crop20_development_outputs": "artifacts/experiments/crop20-adapted-frozen-head-20261206-r07a",
+      "crop20_development_note": "B0/H16/H20 controlled frozen adapted-encoder pilot; train-only new source, seen edible-organ descriptive and ambiguous stress roles separated; never selects a runtime model.",
+      "crop20_retained_head_entrypoint": "scripts/crop20_retained_head.py",
+      "crop20_retained_head_config": "configs/experiments/crop20-retained-head-20261206.json",
+      "crop20_retained_head_outputs": "artifacts/experiments/crop-identification/crop20-retained-head-20261206-r3",
+      "crop20_retained_head_note": "Frozen original16 head plus trainable new4 on the same cached adapted-encoder features. Completed head-only research artifact; potato recall gate failed, no complete inference bundle or deployment."
+    },
+    "disease/wheat": {
+      "task": "disease_classification",
+      "crop": "wheat",
+      "code": "ml/agrivision_ml/tasks/disease/wheat",
+      "training_entrypoint": "ml/agrivision_ml/train.py",
+      "training_config": "configs/models/classification-v2.json",
+      "labels": "data/wheat/prepared/labels.json",
+      "sources": "data/wheat/sources",
+      "review": "data/wheat/review",
+      "workspaces": [
+        {
+          "role": "fixed_reference",
+          "manifest": "data/wheat/prepared/manifest.csv",
+          "data_root": "data/wheat/prepared/images"
+        }
+      ],
+      "local_default_bundle": "artifacts/models/wheat"
+    },
+    "disease/maize": {
+      "task": "disease_classification",
+      "crop": "maize",
+      "code": "ml/agrivision_ml/tasks/disease",
+      "training_entrypoint": "ml/agrivision_ml/train.py",
+      "training_config": "configs/models/classification-v2.json",
+      "labels": "data/maize/prepared/labels.json",
+      "training_note": "The prepared labels contain four supported labels; configs/labels/maize.json also lists untrained planned labels.",
+      "development_comparison_entrypoint": "scripts/classification_group_cv.py",
+      "development_comparison_outputs": "artifacts/experiments/disease_classification/paired-cv/v2-20261206-cpu-fit-b1",
+      "sources": "data/maize/sources",
+      "review": "data/maize/review",
+      "workspaces": [
+        {
+          "role": "fixed_reference",
+          "manifest": "data/maize/prepared/manifest.csv",
+          "data_root": "data/maize/prepared/images"
+        }
+      ],
+      "local_default_bundle": "artifacts/models/maize",
+      "field_development_entrypoint": "scripts/maize_field_development.py",
+      "field_development_config": "configs/experiments/maize-field-20261206.json",
+      "field_development_outputs": "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8",
+      "field_development_note": "Four supported labels only, historical seen-field train/val, original final excluded. Fixed reviewed partial-stage adaptation; requires exact independent execution approval. Never promotes a runtime model."
+    },
+    "disease/peanut": {
+      "task": "disease_classification",
+      "crop": "peanut",
+      "code": "ml/agrivision_ml/tasks/disease/peanut",
+      "training_entrypoint": "ml/agrivision_ml/train.py",
+      "training_config": "configs/models/classification-v2.json",
+      "labels": "data/peanut/prepared/labels.json",
+      "development_comparison_entrypoint": "scripts/classification_group_cv.py",
+      "development_comparison_outputs": "artifacts/experiments/disease_classification/paired-cv/v2-20261206-cpu-fit-b1",
+      "sources": "data/peanut/sources",
+      "review": "data/peanut/review",
+      "workspaces": [
+        {
+          "role": "fixed_reference",
+          "manifest": "data/peanut/prepared/manifest.csv",
+          "data_root": "data/peanut/prepared/images"
+        }
+      ],
+      "local_default_bundle": "artifacts/models/peanut"
+    },
+    "disease/tomato": {
+      "task": "disease_classification",
+      "crop": "tomato",
+      "code": "ml/agrivision_ml/tasks/disease/tomato",
+      "training_entrypoint": "ml/agrivision_ml/train.py",
+      "training_config": "configs/models/classification-v2.json",
+      "labels": "data/tomato/prepared/labels.json",
+      "sources": "data/tomato/sources",
+      "review": "data/tomato/review",
+      "workspaces": [
+        {
+          "role": "fixed_reference",
+          "manifest": "data/tomato/prepared/manifest.csv",
+          "data_root": "data/tomato/prepared/images"
+        }
+      ],
+      "local_default_bundle": "artifacts/models/tomato"
+    },
+    "disease/cucumber": {
+      "task": "disease_classification",
+      "crop": "cucumber",
+      "code": "ml/agrivision_ml/tasks/disease/cucumber",
+      "training_entrypoint": "ml/agrivision_ml/train.py",
+      "training_config": "configs/models/classification-v2.json",
+      "labels": "data/cucumber/prepared/labels.json",
+      "sources": "data/cucumber/sources",
+      "review": "data/cucumber/review",
+      "workspaces": [
+        {
+          "role": "fixed_reference",
+          "manifest": "data/cucumber/prepared/manifest.csv",
+          "data_root": "data/cucumber/prepared/images"
+        }
+      ],
+      "local_default_bundle": "artifacts/models/cucumber"
+    },
+    "disease/radish": {
+      "task": "disease_classification",
+      "crop": "radish",
+      "code": "scripts/prepare_radish_disease.py",
+      "training_entrypoint": "scripts/radish_development.py",
+      "training_config": "configs/experiments/radish-20261206.json",
+      "labels": "data/radish/prepared/labels.json",
+      "training_note": "Reviewed fixed train/val last-stage development only. New execution still needs independently closed scope, exact input identities and resource ledger. Historical frozen pilot includes final evaluation and is not a v2 execution entrypoint.",
+      "historical_training_entrypoint": "scripts/train_radish_pilot.py",
+      "local_development_candidates": [
+        "artifacts/experiments/disease_classification/radish/v2-20261206-partial/convnext_tiny",
+        "artifacts/experiments/disease_classification/radish/v2-20261206-partial/convnext_small"
+      ],
+      "sources": "data/radish/sources",
+      "review": "data/radish/review",
+      "workspaces": [
+        {
+          "role": "failed_pilot_reference",
+          "manifest": "data/radish/prepared/manifest.csv",
+          "data_root": "."
+        }
+      ],
+      "local_default_bundle": null,
+      "history_prefix": "artifacts/experiments/radish-disease",
+      "seen_case_comparison_entrypoint": "scripts/radish_seen_case_evaluation.py",
+      "seen_case_comparison_outputs": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison"
+    },
+    "disease/carrot": {
+      "task": "disease_detection",
+      "crop": "carrot",
+      "code": "scripts/carrot_disease",
+      "training_entrypoint": "scripts/carrot_disease/develop_optima.py",
+      "training_config": "configs/experiments/carrot-lr-earlystop.json",
+      "development_diagnostic_entrypoint": "scripts/carrot_disease/slicing_diagnostic.py",
+      "development_diagnostic_outputs": "artifacts/experiments/carrot-disease/v2-20261206-slicing",
+      "sources": "data/carrot/sources",
+      "review": "data/carrot/qc",
+      "workspaces": [
+        {
+          "role": "fixed_detection_reference",
+          "manifest": "data/carrot/optima-detection/prepared/manifest.json",
+          "data_root": "data"
+        }
+      ],
+      "local_default_bundle": null,
+      "history_prefix": "artifacts/experiments/carrot-disease",
+      "yolo_development_entrypoint": "scripts/carrot_disease/yolo_development.py",
+      "yolo_worker": "scripts/carrot_disease/yolo_worker.py",
+      "yolo_development_recipe": "configs/experiments/carrot-yolo-20261206-bf16-resume1.json",
+      "yolo_development_outputs": "artifacts/experiments/carrot-disease/carrot-yolo-20261206-bf16-resume1",
+      "yolo_runtime": ".cache/yolo-runtime",
+      "yolo_development_note": "Completed comparison only, not promoted; custom best-ema-fp32.pt is not a normal API bundle. See docs/model-status.md for results; metadata default cap50 is not the saved prediction cap100."
+    }
+  }
+}

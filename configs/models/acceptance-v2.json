@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "policy_id": "v2-development-proposal-20261206",
+  "status": "proposed_development_criteria_not_release_authorization",
+  "purpose": "Versioned common review criteria. Numbers are project development targets, not universal scientific sample-size guarantees. Existing frozen protocols remain intact.",
+  "data_contract": {
+    "classification_manifest_columns": ["path", "label", "group", "sha256", "split"],
+    "detection_manifest_contract": "Keep the existing JSON/COCO schema, path/label/sha256/split and explicit group_id identity; record box coordinates and label mapping. Do not turn a CSV classification contract into a detection label conversion.",
+    "required_source_fields_for_new_intake": ["source_id", "source_version", "original_label", "license", "source_url", "organ", "group_basis", "review_status"],
+    "count_original_images_and_verified_groups_separately": true,
+    "same_image_same_observation_same_leaf_must_not_cross_splits": true,
+    "augmentation_in_train_only": true,
+    "synthetic_and_pseudolabels_in_train_only": true,
+    "synthetic_samples_require_generator_and_parent_provenance": true,
+    "validation_and_final_evaluation_must_use_real_reviewed_images": true,
+    "missing_lesion_boxes_do_not_prove_health": true,
+    "unknown_or_mixed_symptoms_require_separate_review": true
+  },
+  "training_policy": {
+    "classification_default_for_new_v2_comparisons": {"sampling": "class-group", "augmentation": "field", "class_weight_power": 0.0},
+    "sampling_balance": "Equal expected class probability, then equal declared group probability; no disk augmentation tree and no promise of equal draws in each minibatch.",
+    "reference_arm": "Keep a shuffle/light arm with matching data, architecture and compute budget; old recipes do not silently inherit new defaults.",
+    "small_group_warning": "Reusing one leaf many times does not create independent evidence; report counts before views and sampled draws.",
+    "candidate_selection": "Use only fixed train/val. Compare sources, organs and dates separately. Never select architectures, thresholds or augmentations on the final test.",
+    "new_output_directory_per_experiment": true
+  },
+  "classification_candidate_targets": {
+    "scope": "Development validation and frozen regression cohorts; passing does not set field_verified.",
+    "macro_f1_min": 0.85,
+    "per_class_recall_min": 0.70,
+    "accepted_accuracy_min": 0.95,
+    "accepted_coverage_min": 0.60,
+    "unknown_false_accept_rate_max": 0.05,
+    "old_class_macro_f1_drop_max_absolute": 0.01,
+    "report_counts_groups_and_uncertainty": true,
+    "do_not_relax_an_existing_stricter_frozen_gate": true
+  },
+  "detection_candidate_targets": {
+    "scope": "Keep the existing carrot development thresholds; evaluate original-image coordinates and small/medium/large lesions separately.",
+    "ap50_min": 0.50,
+    "ap50_95_min": 0.25,
+    "precision_min": 0.80,
+    "recall_min": 0.50,
+    "minimum_true_positives_at_operating_threshold": 20,
+    "threshold_selection_split": "val",
+    "require_real_reviewed_negative_images_for_false_alarm_claims": true
+  },
+  "field_evidence_requirements": {
+    "independent_real_data_after_candidate_and_threshold_lock": true,
+    "report_per_crop_class_source_organ_plot_date_device_and_image_quality": true,
+    "report_group_level_confidence_intervals_and_selective_coverage": true,
+    "include_similar_disease_healthy_pest_nutrient_and_unsupported_inputs": true,
+    "image_count_never_substitutes_for_verified_independent_groups": true,
+    "minimum_counts_and_target_population_must_be_locked_before_collection": true,
+    "missing_strata_or_wide_uncertainty_means_insufficient_evidence": true,
+    "no_automatic_field_verified_or_production_activation": true
+  }
+}
