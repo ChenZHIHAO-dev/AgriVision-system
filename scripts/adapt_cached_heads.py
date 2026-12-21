@@ -18,8 +18,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.review import has_accepted_reviewer
 METHODS = ('affine_ce', 'logitnorm', 'factorized_ce', 'supcon')
-CODE = ('scripts/adapt_cached_heads.py', 'scripts/Invoke-BoundedWorker.ps1',
+CODE = ('scripts/adapt_cached_heads.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'ml/agrivision_ml/head_adaptation.py', 'ml/agrivision_ml/train.py',
         'ml/agrivision_ml/adaptation.py', 'ml/agrivision_ml/ood.py',
         'ml/agrivision_ml/distillation_data.py',
@@ -354,7 +355,7 @@ def main():
     current = identity(ROOT, args.config, config, args.phase)
     if not args.execute: print(json.dumps(current, indent=2)); return
     approval = load(args.approval)
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or approval.get('decision') not in ('approved', 'conditionally_approved')
+    if (not has_accepted_reviewer(approval) or approval.get('decision') not in ('approved', 'conditionally_approved')
             or approval.get('conditions_satisfied') is not True or approval.get('identity') != current):
         raise PermissionError('Exact independent cached-head approval required')
     write(output / 'identity.json', current); write(output / 'approval.json', approval)

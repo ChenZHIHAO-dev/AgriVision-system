@@ -172,6 +172,10 @@ def test_full_argmax_keeps_errors_in_all_four_outputs():
 
 def test_no_real_execution_without_exact_approval(tmp_path, monkeypatch):
     monkeypatch.setattr(calibration, "ROOT", tmp_path)
+    # The execution identity also hashes the shared reviewer check in the repository root.
+    source = tmp_path / "ml/agrivision_ml/review.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("# synthetic shared reviewer check", encoding="utf-8")
     config = {"pins": {}, "image_cache": {"data": "pixels.npy"}, "labels": ["a", "b", "c", "d"],
               "resources": {"bias": {}}, "policy": {}, "output": "output", "environment": {}}
     (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")

@@ -20,8 +20,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.review import has_accepted_reviewer
 
-CODE = ('scripts/cache_public_backbone.py', 'scripts/Invoke-BoundedWorker.ps1',
+CODE = ('scripts/cache_public_backbone.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'scripts/audit_training_overlap.py', 'ml/agrivision_ml/linear_probe.py',
         'ml/agrivision_ml/model.py', 'ml/agrivision_ml/train.py', 'ml/agrivision_ml/sampling.py',
         'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/inference.py',
@@ -218,7 +219,7 @@ def main():
     receipt = confined(ROOT, config['process_receipt']);receipt.parent.mkdir(parents=True, exist_ok=True)
     write(receipt, {'worker_pid': os.getpid(), 'status': 'preflight'})
     current = identity(ROOT, path, config);approval = load(confined(ROOT, str(args.approval))) if args.approval else {}
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or approval.get('conditions_satisfied') is not True
+    if (not has_accepted_reviewer(approval) or approval.get('conditions_satisfied') is not True
             or approval.get('decision') not in {'approved', 'conditionally_approved'} or approval.get('identity') != current):
         raise PermissionError('Exact independent raw feature extraction approval required')
     output = confined(ROOT, config['output'])

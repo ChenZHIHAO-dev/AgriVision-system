@@ -13,6 +13,7 @@ from starlette.responses import JSONResponse
 
 from .access import PUBLIC_ENDPOINTS
 from .auth import ADMIN_USER
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 
 STAGE = "owner_local_trial"
@@ -162,7 +163,7 @@ def validate_trial_bundle(bundle, metadata, bundle_id):
     if report.get("runtime_sha256") != runtime_sha:
         raise ValueError("Owner trial runtime fingerprint differs")
     binding = review.get("identity", {}).get("trial_bindings", {}).get(bundle_id, {})
-    if (review.get("reviewer") != "independent_gpt_6_1_sol"
+    if (not has_accepted_reviewer(review)
             or review.get("decision") not in {"approved", "conditionally_approved"}
             or review.get("conditions_satisfied") is not True
             or review.get("identity", {}).get("scope") != "owner_local_trial_export"

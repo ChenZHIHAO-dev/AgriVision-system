@@ -19,12 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 for _path in (ROOT, ROOT / 'services/api'):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 FLAGS = {'release_stage': 'owner_local_trial', 'experimental': True,
          'validated': False, 'field_verified': False, 'quality_gate_passed': False,
          'internal_acceptance_passed': False, 'development_only': False,
          'development_ready': True}
-CODE = ('scripts/export_owner_local_trial.py', 'services/api/app/owner_trial.py',
+CODE = ('scripts/export_owner_local_trial.py', 'ml/agrivision_ml/review.py', 'services/api/app/owner_trial.py',
         'ml/agrivision_ml/internal_preview.py', 'scripts/Invoke-BoundedWorker.ps1')
 
 
@@ -238,7 +239,7 @@ def main():
         current = identity(ROOT, path, config)
         approval_path = confined(ROOT, str(args.approval))
         approval = read(approval_path)
-        if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or not approval.get('conditions_satisfied')
+        if (not has_accepted_reviewer(approval) or not approval.get('conditions_satisfied')
                 or approval.get('decision') not in ('approved', 'conditionally_approved') or approval.get('identity') != current):
             raise PermissionError('Exact independent trial export review required')
         export(ROOT, config, approval, approval_path, guard)
