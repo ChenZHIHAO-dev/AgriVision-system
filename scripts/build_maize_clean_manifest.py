@@ -1,22 +1,23 @@
 """Build the cleaned maize disease manifest from recorded review decisions.
 
-The build reads the current multisource source table, the blind and manual review
-decisions, a frozen deduplication proposal and existing fingerprint records. It writes
-the data 3.0 layout under ``<root>/data``: ``reviews/maize/<version>.jsonl``,
-``datasets/<task>/maize/<version>/`` with ``manifest.jsonl``, ``splits.json``,
-``stats.json`` and ``provenance.json``, and ``quarantine/maize-<version>.jsonl``.
+The build reads the frozen parent manifest and its source table, the blind and manual review
+decisions, a frozen deduplication proposal and existing fingerprint records. It writes the
+data 3.0 layout under ``<root>/data``: ``reviews/maize/<version>.jsonl``,
+``datasets/<task>/maize/<version>/`` with ``manifest.jsonl``, ``splits.json``, ``stats.json`` and
+``provenance.json``, and ``quarantine/maize-<version>.jsonl``.
 
-It never opens an archive, computes an image fingerprint, moves or edits an input, and
-every output keeps ``training_admission=false``. The proposal directory is an input, so a
-regenerated proposal only needs the same command again.
+It never opens an archive, computes an image fingerprint, moves or edits an input, and every
+output keeps ``training_admission=false``. The proposal directory is an input, so a regenerated
+proposal only needs the same command again. ``--allow-invalid`` builds a diagnostic copy under
+``docs/local`` instead: nothing in it is trainable and nothing under ``data`` is touched.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from io import BytesIO
 import csv
 import hashlib
-from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -39,34 +40,52 @@ NEAR_RADIUS = 6
 TUPLE = ("path", "label", "group", "sha256", "split")
 TRAINABLE_STATUS = frozenset({"accepted_proxy", "verified"})
 # Every recorded reason imposes a status; the most severe one is the final status.
-STATUS_RANK = {"accepted_proxy": 0, "verified": 0, "pending_review": 1, "review": 1,
-               "pending": 2, "quarantine": 3, "excluded": 4}
+# The six statuses are those of data/AGENTS.md; a row that passed automatic checks only is pending.
+STATUS_RANK = {"accepted_proxy": 0, "verified": 0, "review": 1, "pending": 2, "quarantine": 3, "excluded": 4}
 VOTE_TO_LABEL = {"none_or_healthy": "healthy", "gray_leaf_spot": "maize_gray_leaf_spot",
                  "northern_blight": "maize_northern_blight", "common_rust": "maize_common_rust"}
+FIELD_SOURCES = frozenset({"pretoria-field-20237613-v1", "mendeley-w56xxnykcc-v1"})
+AUTOMATIC_SOURCES = frozenset({"plantvillage-maize-color"})
 # Sources removed wholesale this round: source id -> reason code.
 EXCLUDED_SOURCES = {"leafnet2-main": "source_license_unresolved"}
-FIELD_SOURCES = frozenset({"pretoria-field-20237613-v1", "mendeley-w56xxnykcc-v1"})
-AUTO_CHECK_SOURCES = frozenset({"plantvillage-maize-color"})
+# The license text each admitted source must carry, and which review admits its rows.
+# pending_rights_admitted: the source table still says pending_review for this source; the
+# ruling of 2026-12-22 admits it for research training all the same.
+SOURCE_RULES = {
+    "pretoria-field-20237613-v1": {"license": "CC BY 4.0", "review": "blind"},
+    "mendeley-w56xxnykcc-v1": {"license": "CC-BY-4.0", "review": "blind"},
+    "plantwild_v1": {"license": "CC BY-NC-ND 4.0", "review": "blind", "pending_rights_admitted": True},
+    "fieldplant-rf-v11": {"license": "CC BY 4.0", "review": "owner", "pending_rights_admitted": True},
+    # Automatic checks only: these rows stay pending until a blind review is on record.
+    "plantvillage-maize-color": {"license": "CC BY-SA 3.0", "review": "none"},
+}
+BLOCKING_RIGHTS = frozenset({"research_only_dataset_and_upstream_pending", "unresolved", UNKNOWN})
+PROTECT_CODES = frozenset({"near_duplicate_or_same_group_as_protected_image",
+                           "associated_with_protected_near_duplicate", "fingerprint_missing"})
+CONFLICT_CODES = frozenset({"label_conflict_in_near_duplicate_pair",
+                            "label_conflict_between_near_duplicate_training_images"})
 PHASH_ALGORITHM = "dct_phash_64bit_4variants(original,mirror,flip,rotate180)"
-AUTO_CHECK_NOTE = "仅自动检查"
+AUTOMATIC_NOTE = "仅自动检查"
+DIAGNOSTIC_FOLDER = "docs/local/maize-clean-manifest-diagnostic"
 DEFAULTS = {
     "sources": "docs/local/overnight-20261220/data/archive-training-metadata/multisource/maize/sources.csv",
-    "field-review": "docs/local/reviews/maize/field/final-decisions.json",
-    "plantwild-review": "docs/local/reviews/maize/plantwild/final-decisions.json",
-    "plantwild-meta": "docs/local/reviews/maize/plantwild/meta.json",
-    "fieldplant-review": "docs/local/reviews/maize/fieldplant/review.csv",
+    "field_review": "docs/local/reviews/maize/field/final-decisions.json",
+    "plantwild_review": "docs/local/reviews/maize/plantwild/final-decisions.json",
+    "plantwild_meta": "docs/local/reviews/maize/plantwild/meta.json",
+    "fieldplant_review": "docs/local/reviews/maize/fieldplant/review.csv",
     "proposal": "docs/local/reviews/maize/dedup-phash/maize-revised-proposal",
     "labels": "configs/labels/maize.json",
-    "sealed-test": "data/maize/prepared/manifest.csv",
-    "sealed-test-root": "data/maize/prepared/images",
+    "sealed_test": "data/maize/prepared/manifest.csv",
+    "sealed_test_root": "data/maize/prepared/images",
     "evaluation": ["data/maize/evaluation/pretoria-field.csv",
                    "data/maize/evaluation/pretoria-field-single-supported.csv"],
-    "legacy-validation": ["data/maize/prepared/manifest.csv", "data/maize/prepared-archive/manifest.csv",
+    "legacy_validation": ["data/maize/prepared/manifest.csv", "data/maize/prepared-archive/manifest.csv",
                           "data/maize/prepared-field/manifest.csv", "data/maize/prepared-field/manifest-admitted.csv",
                           "data/maize/prepared-field/manifest-mobile.csv"],
     "fingerprints": [".cache/archive-intake/fingerprints.jsonl",
                      ".cache/archive-intake/protected-fingerprints.jsonl",
-                     "docs/local/overnight-20261220/data/maize-healthy-local-fingerprints.jsonl"],
+                     "docs/local/overnight-20261220/data/maize-healthy-local-fingerprints.jsonl",
+                     "docs/local/reviews/maize/dedup-phash/fingerprints-added.jsonl"],
 }
 
 
@@ -76,22 +95,12 @@ class BuildError(ValueError):
 
 def read_csv(path) -> list[dict]:
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
-        return list(csv.DictReader(stream))
+        return [{key.strip(): (value or "").strip() for key, value in row.items() if key is not None}
+                for row in csv.DictReader(stream)]
 
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
-
-
-def read_jsonl(path) -> list[dict]:
-    with Path(path).open(encoding="utf-8-sig") as stream:
-        return [json.loads(line) for line in stream if line.strip()]
-
-
-def read_records(path) -> list[dict]:
-    """Read a JSON array or a JSONL file; review conclusions were written in both forms."""
-    text = Path(path).read_text(encoding="utf-8-sig").lstrip()
-    return json.loads(text) if text.startswith("[") else read_jsonl(path)
 
 
 def file_digest(path) -> str:
@@ -99,32 +108,28 @@ def file_digest(path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def tally(votes, label) -> tuple[int, int, int]:
-    """Count support, opposition and abstention for a source label.
+def read_records(path) -> list[dict]:
+    """Read a JSON array or a JSONL file; review conclusions were written in both forms."""
+    text = Path(path).read_text(encoding="utf-8-sig").lstrip()
+    return json.loads(text) if text.startswith("[") else [
+        json.loads(line) for line in text.splitlines() if line.strip()]
 
-    A vote naming another supported class opposes the label; unsure, unknown, a
-    symptom outside the supported classes and a round without a verdict abstain.
+
+def stances(votes, label) -> list[str | None]:
+    """Classify each round: support, oppose, abstain, or None when the round gave no verdict.
+
+    A vote naming another supported class opposes the label; unsure, unknown and a symptom
+    outside the supported classes abstain. A round without a verdict is no review at all and
+    is never counted as an abstention.
     """
-    support = oppose = abstain = 0
+    result = []
     for vote in votes:
         mapped = VOTE_TO_LABEL.get(vote or "")
-        if mapped is None:
-            abstain += 1
-        elif mapped == label:
-            support += 1
+        if not vote:
+            result.append(None)
         else:
-            oppose += 1
-    return support, oppose, abstain
-
-
-def vote_list(votes, prefix, ref) -> list[dict]:
-    return [{"round": f"{prefix}{number}", "vote": vote or UNKNOWN, "ref": f"{ref}#{prefix}{number}"}
-            for number, vote in enumerate(votes, 1)]
-
-
-def review_tally(votes, label) -> dict:
-    support, oppose, abstain = tally(votes, label)
-    return {"votes_support": support, "votes_oppose": oppose, "votes_abstain": abstain}
+            result.append("abstain" if mapped is None else "support" if mapped == label else "oppose")
+    return result
 
 
 def index_unique(rows, key, what) -> dict:
@@ -168,19 +173,20 @@ def load_plantwild(decision_path, meta_path) -> dict[str, dict]:
         if decision.get("decision") not in PLANTWILD_DECISION:
             raise BuildError(f"PlantWild review {decision.get('id')}: unknown decision")
         decision["member"] = next(m["member"] for m in meta.values() if m["id"] == decision["id"])
+        decision["meta_split"] = next(m["split"] for m in meta.values() if m["id"] == decision["id"])
     return index_unique(decisions, lambda d: d["member"], "PlantWild review")
 
 
 def load_fieldplant(path) -> dict[str, dict]:
-    """FieldPlant: the owner's manual conclusion per archive member."""
+    """FieldPlant: the owner's manual conclusion per archive member; older files use another column name."""
     by_member = {}
     for row in read_csv(path):
-        member = row["原图在压缩包内的路径"]
-        conclusion = row["结论(健康/有病害/不确定)"] or row.get("结论(健康/有病/不确定)", "")
+        member = row.get("原图在压缩包内的路径", "")
+        conclusion = row.get("结论(健康/有病害/不确定)", "") or row.get("结论(健康/有病/不确定)", "")
         if member in by_member:
             raise BuildError(f"FieldPlant review: member reviewed twice: {member}")
-        by_member[member] = {"id": row["编号"], "conclusion": conclusion, "note": row["看到的症状备注"],
-                             "split": row["当前划分"], "label": row["当前标签"], "member": member}
+        by_member[member] = {"id": row.get("编号", ""), "conclusion": conclusion, "note": row.get("看到的症状备注", ""),
+                             "split": row.get("当前划分", ""), "label": row.get("当前标签", ""), "member": member}
     return by_member
 
 
@@ -222,10 +228,11 @@ def sample_from_source(row, number) -> dict:
         "sha256": row["sha256"], "split": row["split"], "source": row["source"], "member": member,
         "archive": row.get("archive", ""), "crop_box": box, "parent_token": parent,
         "source_label": row.get("source_label", ""), "source_split": row.get("source_split", ""),
-        "license": row.get("license", ""), "rights_status": row.get("rights_status", "") or UNKNOWN,
+        "license": row.get("license", ""), "rights_status": row.get("rights_status", ""),
         "organ": "leaf" if organ.startswith("leaf") else UNKNOWN,
         "group_near": row["group"], "base_status": "pending", "reasons": [], "review": None,
-        "auto_check": None, "fingerprint": None,
+        "auto_check": None, "fingerprint": None, "exposure": [], "near_edges": set(),
+        "registered_alias": False,
     }
 
 
@@ -233,56 +240,58 @@ def reason(code, status, detail, evidence) -> dict:
     return {"code": code, "status": status, "detail": detail, "evidence": evidence}
 
 
+def blind_review(sample, record, ref, rounds) -> tuple[str, dict]:
+    """A blind conclusion is copied, never re-decided; its rounds are counted as recorded."""
+    votes = [{"round": name, "vote": vote, "stance": stance, "ref": f"{ref}#{record['id']}/{name}"}
+             for name, vote, stance in zip(rounds, (record.get(name) for name in rounds), stances(
+                 [record.get(name) for name in rounds], sample["label"])) if vote]
+    symptoms = sorted({vote["vote"] for vote in votes if vote["vote"] != "none_or_healthy"}) or ["none"]
+    return {"review_type": "blind_label_hidden_vote", "review_id": record["id"], "record": record,
+            "votes": votes, "symptoms": symptoms, "reviewed_at": "2026-12-22",
+            "label_evidence_level": "machine_blind_vote_proxy"}
+
+
 def field_review(sample, record, ref) -> tuple[str, dict]:
     if (record["label"], record["split"], record["path"]) != (sample["label"], sample["split"], sample["path"]):
         raise BuildError(f"Field review {record['id']} does not match source line {sample['line']}")
-    votes = [record.get(f"vote{number}") for number in (1, 2, 3)]
-    why = record["why"]
     shot = UNKNOWN
-    if why.startswith("拍摄类型不是叶片"):
-        shot = why.split("：", 1)[1].split("/")[0]
-    symptoms = sorted({vote for vote in votes if vote and vote != "none_or_healthy"}) or ["none"]
-    return record["status"], {
-        "review_type": "blind_label_hidden_vote", "review_id": record["id"], "record": record,
-        "votes": [{"round": f"round_{number}", "vote": vote, "stance": stance,
-                   "ref": f"{ref}#{record['id']}/vote{number}"}
-                  for number, vote, stance in zip((1, 2, 3), votes, stances(votes, sample["label"])) if vote],
-        "decision": record["status"], "why": why, "symptoms": symptoms, "capture_type": shot,
-        "reviewer": "GLM-5.4 subagents, source label hidden", "reviewed_at": "2026-12-22",
-        "label_evidence_level": "machine_blind_vote_proxy" if record["status"] == "accepted_proxy" else "author_label_proxy_unresolved",
-    }
-
-
-def stances(votes, label) -> list[str]:
-    mapped = [VOTE_TO_LABEL.get(vote or "") for vote in votes]
-    return ["abstain" if vote is None else "support" if vote == label else "oppose" for vote in mapped]
+    if record["why"].startswith("拍摄类型不是叶片"):
+        shot = record["why"].split("：", 1)[1].split("/")[0]
+    review = blind_review(sample, record, ref, ("vote1", "vote2", "vote3"))
+    review.update(decision=record["status"], why=record["why"], capture_type=shot,
+                  reviewer="GLM-5.4 subagents, source label hidden")
+    if record["status"] != "accepted_proxy":
+        review["label_evidence_level"] = "author_label_proxy_unresolved"
+    return record["status"], review
 
 
 def plantwild_review(sample, record, ref) -> tuple[str, dict]:
-    if VOTE_TO_LABEL.get(record["label"]) != sample["label"]:
+    if VOTE_TO_LABEL.get(record["label"]) != sample["label"] or record["split"] != sample["split"]:
         raise BuildError(f"PlantWild review {record['id']} does not match source line {sample['line']}")
-    votes = [record.get(key) for key in "ABC"]
-    types = [record.get(f"{key}type") for key in "ABC" if record.get(f"{key}type")]
-    return PLANTWILD_DECISION[record["decision"]], {
-        "review_type": "blind_label_hidden_vote", "review_id": record["id"], "record": record,
-        "votes": [{"round": f"round_{key}", "vote": vote, "stance": stance, "image_type": record.get(f"{key}type"),
-                   "ref": f"{ref}#{record['id']}/{key}"}
-                  for key, vote, stance in zip("ABC", votes, stances(votes, sample["label"])) if vote],
-        "decision": record["decision"], "why": record["why"], "symptoms": sorted({v for v in votes if v and v != "none_or_healthy"}) or ["none"],
-        "capture_type": types[0] if types else UNKNOWN, "shot": record.get("shot") or UNKNOWN,
-        "reviewer": UNKNOWN + " (blind rounds A/B/C; model version not recorded in the review file)",
-        "reviewed_at": "2026-12-22",
-        "label_evidence_level": "machine_blind_vote_proxy" if record["decision"] == "保留" else "author_label_proxy_unresolved",
-    }
+    review = blind_review(sample, record, ref, ("A", "B", "C"))
+    for vote in review["votes"]:
+        vote["image_type"] = record.get(f"{vote['round']}type")
+    types = [record.get(f"{name}type") for name in "ABC" if record.get(f"{name}type")]
+    review.update(decision=record["decision"], why=record["why"],
+                  capture_type=types[0] if types else UNKNOWN, shot=record.get("shot") or UNKNOWN,
+                  reviewer=UNKNOWN + " (blind rounds A/B/C; model version not recorded in the review file)")
+    if record["decision"] != "保留":
+        review["label_evidence_level"] = "author_label_proxy_unresolved"
+    return PLANTWILD_DECISION[record["decision"]], review
 
 
-def fieldplant_review(sample, record) -> tuple[str, dict, list[dict]]:
+def fieldplant_review(sample, record, ref) -> tuple[str, dict, list[dict]]:
+    """The owner's conclusion must speak about the split and label the source table carries."""
+    if (record["split"], record["label"]) != (sample["split"], sample["source_label"]):
+        raise BuildError(f"FieldPlant review {record['id']} names {record['split']}/{record['label']}, "
+                         f"the source table line {sample['line']} carries {sample['split']}/{sample['source_label']}")
     expected = "健康" if sample["label"] == "healthy" else "有病害"
     conclusion = record["conclusion"]
     review = {"review_type": "owner_manual_check", "review_id": record["id"], "record": record, "votes": [],
               "decision": conclusion, "why": record["note"], "symptoms": UNKNOWN, "capture_type": UNKNOWN,
               "reviewer": "owner, manual check of the selected crop; not an expert diagnosis",
-              "reviewed_at": "2026-12-22", "label_evidence_level": "owner_manual_check_proxy"}
+              "reviewed_at": "2026-12-22", "label_evidence_level": "owner_manual_check_proxy",
+              "source_file": ref}
     if conclusion.startswith(expected):
         return "accepted_proxy", review, []
     if "不确定" in conclusion:
@@ -291,7 +300,10 @@ def fieldplant_review(sample, record) -> tuple[str, dict, list[dict]]:
 
 
 def automatic_check(sample, labels, image_checker, root) -> tuple[str, dict, list[dict]]:
-    """PlantVillage rows had no per-image blind review: label table, decoding and identity only."""
+    """Rows without a per-image blind review get automatic checks only: label table, identity, decoding.
+
+    Passing them leaves the row pending; it is not a review and never makes the row trainable.
+    """
     problems = []
     if sample["label"] not in labels:
         problems.append("label_not_in_class_table")
@@ -303,28 +315,102 @@ def automatic_check(sample, labels, image_checker, root) -> tuple[str, dict, lis
         problems.append("file_not_decodable")
     if decoded["sha256_matches"] is False:
         problems.append("file_bytes_differ_from_recorded_sha256")
-    sample["auto_check"] = {"checks": ["label_in_class_table", "source_label_mapping", "file_decodes", "file_sha256_matches"],
-             "decoded": decoded["decoded"], "sha256_matches": decoded["sha256_matches"],
-                              "width": decoded["width"], "height": decoded["height"], "error": decoded["error"],
-                              "problems": problems, "note": AUTO_CHECK_NOTE, "checked_at": "2026-12-22",
-                              "near_duplicate_check": "see status_reasons and rescan.json"}
+    sample["auto_check"] = {
+        "checks": ["label_in_class_table", "source_label_mapping", "file_decodes", "file_sha256_matches"],
+        "decoded": decoded["decoded"], "sha256_matches": decoded["sha256_matches"],
+        "width": decoded["width"], "height": decoded["height"], "error": decoded["error"],
+        "problems": problems, "note": AUTOMATIC_NOTE, "checked_at": "2026-12-22"}
+    review = {"review_type": "automatic_check_only", "review_id": None, "record": None, "votes": [],
+              "why": AUTOMATIC_NOTE, "label_evidence_level": "author_label_auto_checked_only"}
     if problems:
-        return "quarantine", {"review_type": "automatic_check_only", "review_id": None, "record": None, "votes": [],
-                              "decision": "quarantine", "why": "；".join(problems), "note": AUTO_CHECK_NOTE,
-                              "label_evidence_level": "author_label_failed_automatic_check"}, [
-            reason("automatic_check_failed", "quarantine", "；".join(problems), sample["path"])]
-    return "pending_review", {"review_type": "automatic_check_only", "review_id": None, "record": None, "votes": [],
-                              "decision": "pending_review", "why": AUTO_CHECK_NOTE, "note": AUTO_CHECK_NOTE,
-                              "label_evidence_level": "author_label_auto_checked_only"}, []
+        review.update(decision="quarantine", label_evidence_level="author_label_failed_automatic_check")
+        return "quarantine", review, [reason("automatic_check_failed", "quarantine", "；".join(problems), sample["path"])]
+    review.update(decision="pending")
+    return "pending", review, [reason("automatic_checks_passed_only", "pending", AUTOMATIC_NOTE, sample["path"])]
+
+
+def build_samples(sources, reviews, labels, fingerprints, image_checker=decode_check) -> list[dict]:
+    """Join every source row to its recorded review; nothing is re-decided here."""
+    samples, seen, used = [], set(), defaultdict(set)
+    for number, row in enumerate(sources, 2):
+        sample = sample_from_source(row, number)
+        if {sample["path"], sample["sha256"]} & seen:
+            raise BuildError(f"Source table line {number}: repeated path or SHA256")
+        seen.update({sample["path"], sample["sha256"]})
+        reasons = []
+        if sample["source"] in EXCLUDED_SOURCES:
+            reasons.append(reason(EXCLUDED_SOURCES[sample["source"]], "excluded",
+                                  f"license {sample['license'] or UNKNOWN}; rights {sample['rights_status']}",
+                                  "ruling of 2026-12-22"))
+        strict = STRICT_LABELS.get(sample["source"], {}).get(sample["source_label"])
+        if sample["source_label"] and strict is not None and strict != (CROP, sample["label"]):
+            reasons.append(reason("label_mapping_mismatch", "quarantine",
+                                  f"{sample['source_label']} does not map to {sample['label']}", "source table"))
+        base, review, problems = apply_review(sample, reviews, labels, used)
+        sample.update(base_status=base, review=review, reasons=reasons + problems,
+                      fingerprint=fingerprints.lookup(sample))
+        sample.update(sample["fingerprint"]["meta"])
+        if sample["organ"] != "leaf" and sample.pop("source_organ", "") == "leaf":
+            sample["organ"], sample["organ_basis"] = "leaf", "fingerprint_record_source_organ"
+        elif sample["organ"] == "leaf":
+            sample["organ_basis"] = "source_table"
+        elif "leaf_images/" in sample["path"] or "cornleafdiseasecollection/" in sample["path"].lower():
+            sample["organ"], sample["organ_basis"] = "leaf", "source_folder_name"
+        else:
+            sample["organ_basis"] = UNKNOWN
+        samples.append(sample)
+    # Every review record must have been used for exactly one source row.
+    for kind, records in (("field", reviews["field"]), ("plantwild", reviews["plantwild"]), ("fieldplant", reviews["fieldplant"])):
+        unused = set(records) - used[kind]
+        if unused:
+            raise BuildError(f"The {kind} review has {len(unused)} record(s) that match no source row, for example {sorted(unused)[0]}")
+    return samples
+
+
+def apply_review(sample, reviews, labels, used) -> tuple[str, dict, list[dict]]:
+    """Apply the review rule decided for the sample's source; an opposing vote waits for a ruling."""
+    source, refs = sample["source"], reviews["refs"]
+    unreviewed = {"review_type": "not_reviewed", "review_id": None, "record": None, "votes": [],
+                  "decision": "pending", "why": "no per-image review is on record for this row",
+                  "label_evidence_level": "author_label_unreviewed"}
+    if source in FIELD_SOURCES:
+        record = reviews["field"].get(sample["sha256"])
+        if record is None:
+            return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["field_review"])]
+        used["field"].add(sample["sha256"])
+        return opposition(sample, *field_review(sample, record, refs["field_review"]), refs["field_review"])
+    if source == "plantwild_v1":
+        record = reviews["plantwild"].get(sample["member"])
+        if record is None:
+            return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["plantwild_review"])]
+        used["plantwild"].add(sample["member"])
+        return opposition(sample, *plantwild_review(sample, record, refs["plantwild_review"]), refs["plantwild_review"])
+    if source == "fieldplant-rf-v11":
+        record = reviews["fieldplant"].get(sample["member"])
+        if record is None:
+            return "pending", unreviewed, [reason("fieldplant_review_missing", "pending", "no owner conclusion", refs["fieldplant_review"])]
+        used["fieldplant"].add(sample["member"])
+        return fieldplant_review(sample, record, refs["fieldplant_review"])
+    if source in AUTOMATIC_SOURCES:
+        return automatic_check(sample, labels, reviews["image_checker"], reviews["root"])
+    return "pending", unreviewed, [reason("no_review_rule_for_source", "pending", "this source has no review rule yet", "ruling of 2026-12-22")]
+
+
+def opposition(sample, base, review, ref) -> tuple[str, dict, list[dict]]:
+    """An accepted row with an opposing vote has no settled ruling: it waits as review, not train."""
+    opposing = [vote for vote in review["votes"] if vote["stance"] == "oppose"]
+    if base not in TRAINABLE_STATUS or not opposing:
+        return base, review, []
+    review["label_evidence_level"] = "machine_blind_vote_opposed_pending_ruling"
+    return base, review, [reason(
+        "unresolved_opposing_vote", "review",
+        f"{len(opposing)} round(s) oppose the source label while the recorded decision is {review['decision']}",
+        f"{ref}#{review['review_id']}")]
 
 
 # ---------------------------------------------------------------- proposal and fingerprints
-CONFLICT_CODES = frozenset({"label_conflict_in_near_duplicate_pair"})
-DEDUP_CODES = frozenset({"near_duplicate_or_same_group_as_protected_image", "fingerprint_missing"})
-
-
 def load_proposal(folder) -> dict:
-    """Read a frozen deduplication proposal; a file that differs from FROZEN.json is rejected."""
+    """Read a frozen deduplication proposal; only files listed in FROZEN.json are used."""
     folder = Path(folder)
     frozen_path = folder / "FROZEN.json"
     if not frozen_path.is_file():
@@ -337,44 +423,82 @@ def load_proposal(folder) -> dict:
         path = folder / name
         if not path.is_file() or file_digest(path) != sha:
             raise BuildError(f"Proposal file is missing or differs from FROZEN.json: {name}")
-    table = next((read_csv(folder / name) for name in ("sources.csv", "manifest.csv") if (folder / name).is_file()), None)
-    if table is None:
-        raise BuildError(f"Proposal has neither sources.csv nor manifest.csv: {folder}")
-    proposal = {"folder": folder.as_posix(), "frozen": frozen,
-                "groups": index_unique(table, lambda r: r["sha256"], "proposal table"),
-                "quarantine": {}, "merges": []}
-    if (folder / "quarantine.csv").is_file():
-        proposal["quarantine"] = index_unique(read_csv(folder / "quarantine.csv"), lambda r: r["sha256"], "proposal quarantine")
-    if (folder / "group-merges.csv").is_file():
-        proposal["merges"] = read_csv(folder / "group-merges.csv")
-    return proposal
+    if not frozen.get("parent_manifest") or not frozen.get("parent_manifest_sha256"):
+        raise BuildError("FROZEN.json does not name the parent manifest and its hash")
+
+    def table(*names):
+        return next((read_csv(folder / name) for name in names if name in outputs), None)
+
+    rows = table("sources.csv", "manifest.csv")
+    if rows is None:
+        raise BuildError(f"Proposal freezes neither sources.csv nor manifest.csv: {folder}")
+    quarantined, merges, false_positives = table("quarantine.csv") or [], table("group-merges.csv") or [], table("adjudicated-false-positives.csv") or []
+    return {
+        "folder": folder.as_posix(), "frozen": frozen,
+        "groups": index_unique(rows, lambda r: r["sha256"], "proposal table"),
+        "quarantine": index_unique(quarantined, lambda r: r["sha256"], "proposal quarantine"),
+        "merges": merges,
+        "false_positives": {frozenset((row.get("a_path"), row.get("b_path"))) for row in false_positives},
+        "alias_files": sorted(name for name in outputs if "alias" in name.lower()),
+    }
+
+
+def bind_inputs(samples, parent_rows, parent_path, proposal) -> None:
+    """The source table must be the row-for-row metadata of the frozen parent manifest the proposal names."""
+    frozen = proposal["frozen"]
+    if file_digest(parent_path) != frozen["parent_manifest_sha256"]:
+        raise BuildError(f"Parent manifest differs from the hash in FROZEN.json: {parent_path}")
+    if frozen.get("parent_rows") is not None and frozen["parent_rows"] != len(parent_rows):
+        raise BuildError("Parent manifest row count differs from FROZEN.json")
+    parent = Counter(tuple(row.get(key, "") for key in TUPLE) for row in parent_rows)
+    mine = Counter((s["path"], s["label"], s["group_declared"], s["sha256"], s["split"]) for s in samples)
+    if parent != mine:
+        raise BuildError("The source table is not the row-for-row metadata of the frozen parent manifest: "
+                         f"{sum((parent - mine).values())} manifest row(s) and {sum((mine - parent).values())} source row(s) differ")
+    by_sha = {sample["sha256"]: sample for sample in samples}
+    for name, table in (("proposal table", proposal["groups"]), ("proposal quarantine", proposal["quarantine"])):
+        for sha, row in table.items():
+            sample = by_sha.get(sha)
+            if sample is None or (row.get("path"), row.get("label"), row.get("split")) != (sample["path"], sample["label"], sample["split"]):
+                raise BuildError(f"A {name} row does not match the source table: {row.get('path')}")
+    for sample in samples:
+        if sample["sha256"] not in proposal["groups"] and sample["sha256"] not in proposal["quarantine"]:
+            raise BuildError(f"The proposal covers neither as kept nor as held: {sample['path']}")
 
 
 def apply_proposal(samples, proposal) -> None:
+    """Merged groups and holds come from the frozen proposal; development rows only record exposure."""
     by_sha = {sample["sha256"]: sample for sample in samples}
+    by_path = {sample["path"]: sample for sample in samples}
     for sha, row in proposal["groups"].items():
-        if sha in by_sha and row.get("group"):
+        if row.get("group"):
             by_sha[sha]["group_near"] = row["group"]
     for sha, row in proposal["quarantine"].items():
-        if sha in by_sha:
-            sample = by_sha[sha]
-            sample["reasons"].append(reason(row.get("reason") or "proposal_quarantine", "quarantine",
-                                            row.get("evidence") or UNKNOWN, f"{proposal['folder']}/quarantine.csv"))
+        sample = by_sha[sha]
+        entry = reason(row.get("reason") or "proposal_quarantine", "quarantine",
+                       row.get("evidence") or UNKNOWN, f"{proposal['folder']}/quarantine.csv")
+        if sample["split"] == "train":
+            sample["reasons"].append(entry)
+        else:
+            sample["exposure"].append({"flag": "listed_in_proposal_quarantine", "reason": entry["code"], "evidence": entry["evidence"]})
     for row in proposal["merges"]:
-        left, right = by_path(samples, row.get("a_path")), by_path(samples, row.get("b_path"))
+        left, right = by_path.get(row.get("a_path")), by_path.get(row.get("b_path"))
         if left is None or right is None:
-            continue
-        left.setdefault("near_edges", set()).add(right["sample_id"])
-        right.setdefault("near_edges", set()).add(left["sample_id"])
+            raise BuildError(f"A merged pair names a row outside the source table: {row.get('a_path')}")
+        left["near_edges"].add(right["sample_id"])
+        right["near_edges"].add(left["sample_id"])
         if row.get("a_label") != row.get("b_label"):
-            detail = f"near duplicate carries {row.get('a_label')} and {row.get('b_label')}"
             for sample in (left, right):
-                sample["reasons"].append(reason("label_conflict_in_near_duplicate_pair", "quarantine", detail,
+                sample["reasons"].append(reason("label_conflict_in_near_duplicate_pair", "quarantine",
+                                                f"near duplicate carries {row.get('a_label')} and {row.get('b_label')}",
                                                 f"{proposal['folder']}/group-merges.csv"))
-
-
-def by_path(samples, path):
-    return next((sample for sample in samples if sample["path"] == path), None)
+    # Aliases are registered one row at a time; nothing is exempted because a column is set.
+    for name in proposal["alias_files"]:
+        for row in read_csv(Path(proposal["folder"]) / name):
+            for value in row.values():
+                sample = by_sha.get(value) or by_path.get(value)
+                if sample is not None:
+                    sample["registered_alias"] = name
 
 
 class Fingerprints:
@@ -402,18 +526,19 @@ class Fingerprints:
                     self.by_sha[sha].append((origin, record))
                 if record.get("archive") and record.get("member"):
                     self.by_member[(record["archive"], record["member"])].append((origin, record))
-                paths = [record["key"][5:] for key in (record.get("key"),) if isinstance(key, str) and key.startswith("path:")]
+                key = record.get("key")
+                paths = [key[5:]] if isinstance(key, str) and key.startswith("path:") else []
                 paths += [p for p in [record.get("path"), *record.get("paths", [])] if isinstance(p, str)]
                 for item in paths:
-                    self.by_path[item.replace("\\", "/")].append((origin, record))
+                    self.by_path[item.replace(chr(92), "/")].append((origin, record))
                 kept += 1
-        self.stores.append({"path": origin, "records_with_phash": kept})
+        self.stores.append({"path": origin, "sha256": file_digest(path), "records_with_phash": kept})
 
     def lookup(self, sample) -> dict:
         found = list(self.by_sha.get(sample["sha256"], ()))
         if sample.get("member"):
             found += self.by_member.get((sample.get("archive", ""), sample["member"]), ())
-        found += self.by_path.get(sample["path"].replace("\\", "/"), ())
+        found += self.by_path.get(sample["path"].replace(chr(92), "/"), ())
         variants, origins, views = set(), set(), 0
         box = json.loads(sample["crop_box"]) if sample.get("crop_box") else None
         for origin, record in found:
@@ -431,24 +556,32 @@ class Fingerprints:
                 "crop_views": views, "meta": meta}
 
 
-def near_pairs(left, right, same_list=False) -> dict[tuple[int, int], int]:
-    """Minimum Hamming distance over every stored pHash variant of both images, radius 6."""
+def match_pairs(left, right, same_list=False) -> dict[tuple[int, int], int]:
+    """Pair images with an identical SHA256 or with a near pHash, taking the smaller distance.
+
+    The SHA256 match does not depend on any stored pHash, so it also pairs an image whose
+    variants are missing with its byte copy. The near match compares every stored variant of
+    both images within radius 6.
+    """
+    pairs, by_sha = {}, defaultdict(list)
     tree = NearIndex(NEAR_RADIUS)
     for j, item in enumerate(right):
+        if item["sha"]:
+            by_sha[item["sha"]].append(j)
         for value in item["variants"]:
             tree.add(value, str(j))
-    pairs = {}
     for i, item in enumerate(left):
-        if not item["variants"]:
-            continue
-        best: dict[int, int] = {}
-        for value in item["variants"]:
-            for other, distance in tree.query(value, NEAR_RADIUS).items():
-                best[int(other)] = min(distance, best.get(int(other), 65))
-        for j, distance in best.items():
-            if same_list and j <= i:
-                continue
-            pairs[(i, j)] = 0 if item["sha"] and item["sha"] == right[j]["sha"] else distance
+        found = {j: 0 for j in by_sha.get(item["sha"], ())}
+        if item["variants"]:
+            best: dict[int, int] = {}
+            for value in item["variants"]:
+                for other, distance in tree.query(value, NEAR_RADIUS).items():
+                    best[int(other)] = min(distance, best.get(int(other), 65))
+            for j, distance in best.items():
+                found[j] = min(distance, found.get(j, 65))
+        for j, distance in found.items():
+            if not same_list or j > i:
+                pairs[(i, j)] = distance
     return pairs
 
 
@@ -458,7 +591,7 @@ def items(samples) -> list[dict]:
 
 
 def scan(left, right, name, same_list=False) -> dict:
-    pairs = near_pairs(left, right, same_list)
+    pairs = match_pairs(left, right, same_list)
     return {"scan": name, "left_rows": len(left), "right_rows": len(right),
             "left_without_fingerprint": sum(not item["variants"] for item in left),
             "right_without_fingerprint": sum(not item["variants"] for item in right),
@@ -468,96 +601,129 @@ def scan(left, right, name, same_list=False) -> dict:
                      for (i, j), distance in sorted(pairs.items())]}
 
 
-# ---------------------------------------------------------------- assembly
-def finalize(sample, labels) -> None:
-    """Derive status, usage and the trainable flag; status and usage are recorded apart."""
+# ---------------------------------------------------------------- eligibility
+def license_key(text) -> str:
+    return re.sub(r"[\s-]+", "", text).upper()
+
+
+def assess(sample, labels) -> None:
+    """Derive training eligibility from every condition; only an eligible training row gets usage train."""
     statuses = [entry["status"] for entry in sample["reasons"]] + [sample["base_status"]]
     sample["status"] = max(statuses, key=STATUS_RANK.get)
-    if sample["status"] == "excluded" or sample["split"] not in {"train", "val"}:
-        usage = "reference"
-    elif sample["split"] == "train":
-        usage = "train" if sample["status"] in TRAINABLE_STATUS else "reference"
-    else:
-        # Development validation keeps every row that is not excluded and carries its status.
-        usage = "dev"
     codes = {entry["code"] for entry in sample["reasons"]}
-    held = usage != "train"
-    sample["usage"] = usage
+    rule = SOURCE_RULES.get(sample["source"])
+    rights = sample["rights_status"] == "" or (
+        sample["rights_status"] == "pending_review" and bool(rule and rule.get("pending_rights_admitted")))
     sample["trainable_checks"] = {
-        "review_status_accepted": sample["status"] in TRAINABLE_STATUS,
-        "license_allows": bool(sample["license"]) and sample["source"] not in EXCLUDED_SOURCES,
+        "review_rule_passed": sample["base_status"] in TRAINABLE_STATUS,
+        "no_unresolved_opposition": "unresolved_opposing_vote" not in codes,
+        "license_allows": sample["source"] not in EXCLUDED_SOURCES and bool(rule) and rights
+                         and license_key(sample["license"]) == license_key(rule["license"]),
         "label_in_class_table": sample["label"] in labels,
         "organ_matches": sample["organ"] == "leaf",
+        "quality_ok": "automatic_check_failed" not in codes,
         "no_unresolved_conflict": not bool(codes & CONFLICT_CODES),
-        "dedup_and_grouping_passed": None if held else not bool(codes & DEDUP_CODES),
-        "not_in_protected_set": None if held else not bool(codes & DEDUP_CODES),
-        "usage_is_train": usage == "train",
+        "not_near_protected_image": not bool(codes & PROTECT_CODES),
     }
-    sample["trainable"] = all(value is True for value in sample["trainable_checks"].values())
+    eligible = sample["status"] in TRAINABLE_STATUS and all(sample["trainable_checks"].values())
+    if sample["split"] == "train" and eligible:
+        sample["usage"] = "train"
+    elif sample["split"] == "val" and sample["status"] != "excluded":
+        # Development validation keeps every row that is not excluded and carries its status.
+        sample["usage"] = "dev"
+    else:
+        sample["usage"] = "reference"
+    sample["trainable"] = sample["usage"] == "train"
 
 
-def protect_training(samples, protected, report) -> None:
-    """Keep every protected image; hold training candidates associated with one of them.
+# ---------------------------------------------------------------- protection
+DIRECT = "near_duplicate_or_same_group_as_protected_image"
+ASSOCIATED = "associated_with_protected_near_duplicate"
 
-    Association follows the proposal's merged pairs, near pairs found here, identical bytes and
-    the same parent image. A candidate without a cached fingerprint cannot pass the check.
+
+def sample_tokens(sample) -> tuple:
+    return tuple(token for token in (("group", sample["group_near"]), ("group", sample["group_declared"]),
+                                     ("sha", sample["sha256"]), ("parent", sample["parent_token"])) if token[1])
+
+
+def protect_training(samples, protected, proposal, report) -> None:
+    """Protective holds spread over every training-side row before candidates are filtered.
+
+    The relations are built first, over all training-side rows that are not excluded by their
+    source: same parent image, identical bytes, pairs the proposal merged and near pairs found
+    here (pairs adjudicated as false positives are not near relations). A row that is itself a
+    near duplicate of a protected image, or that the frozen proposal holds, is a seed, and every
+    row connected to a seed is held with it. A registered alias of a training original is not
+    held for its copy in an external evaluation list; it is recorded as exposed.
     """
-    for _ in range(len(samples) + 1):
-        candidates = [s for s in samples if s["split"] == "train" and not held(s)]
-        index = {sample["sample_id"]: n for n, sample in enumerate(candidates)}
-        union, tokens = Components(len(candidates)), {}
-        for n, sample in enumerate(candidates):
-            for token in (("sha", sample["sha256"]), ("parent", sample["parent_token"])):
-                if token[1]:
-                    union.join(n, tokens.setdefault(token, n))
-            for other in sample.get("near_edges", ()):
-                if other in index:
-                    union.join(n, index[other])
-        left = items(candidates)
-        for i, j in near_pairs(left, left, same_list=True):
-            union.join(i, j)
-        hits = []
-        for name, right in protected:
-            for (i, j), distance in near_pairs(left, right).items():
-                hits.append((i, {"protected_list": name, "train": candidates[i]["sample_id"],
-                                 "protected": right[j]["id"], "protected_path": right[j]["path"], "distance": distance}))
-        dev = [token for sample in samples if sample["split"] == "val" and sample["base_status"] != "excluded"
-               for token in (("group", sample["group_near"]), ("group", sample["group_declared"]),
-                             ("sha", sample["sha256"]), ("parent", sample["parent_token"])) if token[1]]
-        for n, sample in enumerate(candidates):
-            tokens_here = (("group", sample["group_near"]), ("group", sample["group_declared"]),
-                           ("sha", sample["sha256"]), ("parent", sample["parent_token"]))
-            if any(token in dev for token in tokens_here if token[1]):
-                hits.append((n, {"protected_list": "development_validation_group", "train": sample["sample_id"],
-                                 "protected": UNKNOWN, "protected_path": UNKNOWN, "distance": UNKNOWN}))
-        missing = [n for n, sample in enumerate(candidates) if not sample["fingerprint"]["variants"]]
-        if not hits and not missing:
-            return
-        roots = {union.find(n) for n, _ in hits}
-        evidence = defaultdict(set)
-        for n, hit in hits:
-            report["rescan_quarantined"].append(hit)
-            if hit["protected"] != UNKNOWN:
-                evidence[union.find(n)].add(hit["protected"])
-        for n, sample in enumerate(candidates):
-            if n in missing:
-                sample["reasons"].append(reason("fingerprint_missing", "quarantine",
-                                                "no cached pHash; the near-duplicate check cannot pass", "fingerprint stores"))
-                report["rescan_quarantined"].append({"protected_list": UNKNOWN, "train": sample["sample_id"],
-                                                     "protected": UNKNOWN, "protected_path": UNKNOWN, "distance": UNKNOWN})
-            elif union.find(n) in roots:
+    side = [s for s in samples if s["split"] == "train" and s["source"] not in EXCLUDED_SOURCES]
+    index = {sample["sample_id"]: n for n, sample in enumerate(side)}
+    union, tokens = Components(len(side)), {}
+    for n, sample in enumerate(side):
+        for token in (("sha", sample["sha256"]), ("parent", sample["parent_token"])):
+            if token[1]:
+                union.join(n, tokens.setdefault(token, n))
+        for other in sample["near_edges"]:
+            if other in index:
+                union.join(n, index[other])
+    left = items(side)
+    for i, j in match_pairs(left, left, same_list=True):
+        pair = frozenset((side[i]["path"], side[j]["path"]))
+        if pair in proposal["false_positives"]:
+            report["adjudicated_false_positives"].append({"a": side[i]["sample_id"], "b": side[j]["sample_id"]})
+            continue
+        union.join(i, j)
+    seeds = defaultdict(list)
+    dev_tokens = {token for sample in samples if sample["usage"] == "dev" for token in sample_tokens(sample)}
+    for name, right in protected:
+        for (i, j), distance in match_pairs(left, right).items():
+            hit = {"protected_list": name, "protected": right[j]["id"], "protected_path": right[j]["path"], "distance": distance}
+            if side[i]["registered_alias"] and name.startswith("external_evaluation"):
+                side[i]["exposure"].append({"flag": "registered_alias_in_external_evaluation",
+                                            "registry": side[i]["registered_alias"], **hit})
+            else:
+                seeds[i].append(hit)
+    for n, sample in enumerate(side):
+        if any(token in dev_tokens for token in sample_tokens(sample)):
+            seeds[n].append({"protected_list": "development_validation_group", "protected": UNKNOWN,
+                             "protected_path": UNKNOWN, "distance": UNKNOWN})
+        if any(entry["evidence"].endswith("/quarantine.csv") for entry in sample["reasons"]):
+            seeds[n].append({"protected_list": "proposal_quarantine", "protected": UNKNOWN,
+                             "protected_path": UNKNOWN, "distance": UNKNOWN})
+        if not sample["fingerprint"]["variants"]:
+            sample["reasons"].append(reason("fingerprint_missing", "quarantine",
+                                            "no cached fingerprint; the near-duplicate check cannot pass",
+                                            "fingerprint stores"))
+    roots = {union.find(n) for n in seeds}
+    for n, sample in enumerate(side):
+        if n in seeds:
+            hits = [hit for hit in seeds[n] if hit["protected_list"] != "proposal_quarantine"]
+            if hits:
                 sample["reasons"].append(reason(
-                    "near_duplicate_or_same_group_as_protected_image", "quarantine",
-                    "this image, or an image associated with it, is a near duplicate of an image "
-                    "kept in a protected list or shares a group with the development validation set",
-                    "rescan.json: " + (", ".join(sorted(evidence[union.find(n)])) or "development validation group crossing")))
-    raise BuildError("Protecting the training set did not converge")
+                    DIRECT, "quarantine", "this image is a near duplicate of a protected image or shares a group "
+                    "with the development validation set",
+                    ", ".join(sorted({f"{hit['protected']} ({hit['protected_list']})" for hit in hits}))))
+            report["protection_holds"].append({"train": sample["sample_id"], "kind": "direct", "hits": seeds[n]})
+        elif union.find(n) in roots:
+            sample["reasons"].append(reason(
+                ASSOCIATED, "quarantine",
+                "connected through the same parent image, identical bytes or a near pair to a held training image",
+                "rescan.json protection_holds"))
+            report["protection_holds"].append({"train": sample["sample_id"], "kind": "associated", "hits": []})
 
 
-def held(sample) -> bool:
-    """A training candidate is held once any reason or its review status keeps it out."""
-    return sample["base_status"] not in TRAINABLE_STATUS or any(
-        entry["status"] in {"quarantine", "excluded"} for entry in sample["reasons"])
+def expose_development(samples, protected, report) -> None:
+    """Development rows keep their review status; protected images near them are recorded as exposure."""
+    dev = [sample for sample in samples if sample["usage"] == "dev"]
+    for name, right in protected:
+        if not name.startswith(("sealed_test", "external_evaluation")):
+            continue
+        kind = "sealed_test" if name == "sealed_test" else "external_evaluation"
+        for (i, j), distance in match_pairs(items(dev), right).items():
+            entry = {"flag": f"near_or_identical_copy_in_{kind}", "protected_list": name,
+                    "protected": right[j]["id"], "protected_path": right[j]["path"], "distance": distance}
+            dev[i]["exposure"].append(entry)
+            report["development_exposure"].append({"development": dev[i]["sample_id"], **entry})
 
 
 def split_capture_groups(samples) -> list[dict]:
@@ -570,108 +736,47 @@ def split_capture_groups(samples) -> list[dict]:
             for group, groups in sorted(merged.items()) if len(groups) > 1]
 
 
-def unmerged_near_pairs(samples) -> list[dict]:
+def unmerged_near_pairs(samples, proposal) -> tuple[list[dict], list[dict]]:
+    """Near pairs among training rows that sit in different groups; adjudicated false positives are exempt."""
     train = [sample for sample in samples if sample["usage"] == "train"]
     left = items(train)
-    return [{"a": train[i]["sample_id"], "b": train[j]["sample_id"], "distance": distance}
-            for (i, j), distance in sorted(near_pairs(left, left, same_list=True).items())
-            if train[i]["group_near"] != train[j]["group_near"]]
+    unmerged, exempted = [], []
+    for (i, j), distance in sorted(match_pairs(left, left, same_list=True).items()):
+        pair = {"a": train[i]["sample_id"], "b": train[j]["sample_id"], "distance": distance}
+        if frozenset((train[i]["path"], train[j]["path"])) in proposal["false_positives"]:
+            exempted.append(pair)
+        elif train[i]["group_near"] != train[j]["group_near"]:
+            unmerged.append(pair)
+    return unmerged, exempted
 
 
-def build_samples(sources, reviews, labels, fingerprints, *, root, image_checker=decode_check) -> list[dict]:
-    """Join every source row to its recorded review; nothing is re-decided here."""
-    samples, seen = [], set()
-    for number, row in enumerate(sources, 2):
-        sample = sample_from_source(row, number)
-        if {sample["path"], sample["sha256"]} & seen:
-            raise BuildError(f"Source table line {number}: repeated path or SHA256")
-        seen.update({sample["path"], sample["sha256"]})
-        reasons = []
-        if sample["source"] in EXCLUDED_SOURCES:
-            reasons.append(reason(EXCLUDED_SOURCES[sample["source"]], "excluded",
-                                  f"license {sample['license'] or UNKNOWN}; rights {sample['rights_status']}",
-                                  "ruling of 2026-12-22"))
-        if not sample["license"]:
-            reasons.append(reason("license_unknown", "pending", "the source table records no license", "source table"))
-        strict = STRICT_LABELS.get(sample["source"], {}).get(sample["source_label"])
-        if sample["source_label"] and strict is not None and strict != (CROP, sample["label"]):
-            reasons.append(reason("label_mapping_mismatch", "quarantine",
-                                  f"{sample['source_label']} does not map to {sample['label']}", "source table"))
-        base, review, problems = apply_review(sample, reviews, labels, root, image_checker)
-        sample.update(base_status=base, review=review, reasons=reasons + problems,
-                      fingerprint=fingerprints.lookup(sample))
-        sample.update(sample["fingerprint"]["meta"])
-        if sample["organ"] != "leaf" and sample.pop("source_organ", "") == "leaf":
-            sample["organ"], sample["organ_basis"] = "leaf", "fingerprint_record_source_organ"
-        elif sample["organ"] == "leaf":
-            sample["organ_basis"] = "source_table"
-        elif "leaf_images/" in sample["path"] or "cornleafdiseasecollection/" in sample["path"].lower():
-            sample["organ"], sample["organ_basis"] = "leaf", "source_folder_name"
-        else:
-            sample["organ_basis"] = UNKNOWN
-        samples.append(sample)
-    return samples
-
-
-def apply_review(sample, reviews, labels, root, image_checker) -> tuple[str, dict, list[dict]]:
-    source, refs = sample["source"], reviews["refs"]
-    unreviewed = {"review_type": "not_reviewed", "review_id": None, "record": None, "votes": [],
-                  "decision": "pending", "why": "no per-image review is on record for this row",
-                  "label_evidence_level": "author_label_unreviewed"}
-    if source in FIELD_SOURCES:
-        record = reviews["field"].get(sample["sha256"])
-        if record is None:
-            return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["field_review"])]
-        return (*field_review(sample, record, refs["field_review"]), [])
-    if source == "plantwild_v1":
-        record = reviews["plantwild"].get(sample["member"])
-        if record is None:
-            return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["plantwild_review"])]
-        return (*plantwild_review(sample, record, refs["plantwild_review"]), [])
-    if source == "fieldplant-rf-v11":
-        record = reviews["fieldplant"].get(sample["member"])
-        if record is None:
-            return "pending", unreviewed, [reason("fieldplant_review_missing", "pending", "no owner conclusion", refs["fieldplant_review"])]
-        return fieldplant_review(sample, record)
-    if source in AUTO_CHECK_SOURCES:
-        return automatic_check(sample, labels, image_checker, root)
-    return "pending", unreviewed, [reason("no_review_for_source", "pending", "this source has no review rule yet", "ruling of 2026-12-22")]
+def without_fingerprints(samples, protected) -> dict:
+    """Images on either side that no fingerprint store covers; a formal build cannot pass with any."""
+    return {
+        "training_side": [s["sample_id"] for s in samples if s["split"] == "train"
+                          and s["source"] not in EXCLUDED_SOURCES and not s["fingerprint"]["variants"]],
+        "development": [s["sample_id"] for s in samples if s["usage"] == "dev" and not s["fingerprint"]["variants"]],
+        "protected": {name: sum(not item["variants"] for item in right) for name, right in protected
+                      if name != "development_validation" and any(not item["variants"] for item in right)},
+    }
 
 
 def assemble(sources, reviews, proposal, labels, fingerprints, protected) -> tuple[list[dict], dict]:
-    """Statuses, the frozen proposal and a fresh near-duplicate scan yield the final rows."""
-    protected = list(protected.items())
-    samples = build_samples(sources, reviews, labels, fingerprints, root=reviews["root"],
-                            image_checker=reviews["image_checker"])
+    """Bound inputs, the frozen proposal and a fresh near-duplicate scan yield the final rows."""
+    samples = build_samples(sources, reviews, labels, fingerprints, reviews["image_checker"])
+    bind_inputs(samples, reviews["parent_rows"], reviews["parent_path"], proposal)
     apply_proposal(samples, proposal)
     for sample in samples:
-        finalize(sample, labels)
-    report = {"rescan_quarantined": [], "development_near_duplicates": [], "automatic_check_near_duplicates": []}
-    # The development rows of this manifest are a protected list of their own.
-    protect_training(samples, [*protected, ("development_validation", items(
-        [sample for sample in samples if sample["usage"] == "dev"]))], report)
-    dev = [sample for sample in samples if sample["usage"] == "dev"]
-    # Rows that passed only the automatic checks are not training candidates, but a near
-    # duplicate across splits is part of that check and is recorded now.
-    for name, right in protected:
-        if not name.startswith(("sealed_test", "external_evaluation")):
-            continue
-        for (i, j), distance in near_pairs(items(dev), right).items():
-            code = "near_duplicate_of_sealed_test_image" if name == "sealed_test" else "near_duplicate_of_external_evaluation_image"
-            dev[i]["reasons"].append(reason(code, "quarantine", f"Hamming distance {distance} to {right[j]['id']}", "rescan.json"))
-            report["development_near_duplicates"].append({"development": dev[i]["sample_id"], "protected_list": name,
-                                                          "protected": right[j]["id"], "distance": distance})
-    automatic = [sample for sample in samples if sample["source"] in AUTO_CHECK_SOURCES
-                 and sample["split"] == "train" and sample["usage"] != "train"]
-    for name, right in protected:
-        for (i, j), distance in near_pairs(items(automatic), right).items():
-            report["automatic_check_near_duplicates"].append({"train": automatic[i]["sample_id"], "protected_list": name,
-                                                               "protected": right[j]["id"], "distance": distance})
-            automatic[i]["reasons"].append(reason(
-                "automatic_check_near_duplicate_across_split", "quarantine",
-                f"Hamming distance {distance} to {right[j]['id']} in {name}", "rescan.json"))
+        assess(sample, labels)
+    report = {"protection_holds": [], "development_exposure": [], "adjudicated_false_positives": [],
+              "without_fingerprint": {}}
+    protected = [*protected.items(), ("development_validation", items(
+        [sample for sample in samples if sample["usage"] == "dev"]))]
+    protect_training(samples, protected, proposal, report)
+    expose_development(samples, protected, report)
+    report["without_fingerprint"] = without_fingerprints(samples, protected)
     for sample in samples:
-        finalize(sample, labels)
+        assess(sample, labels)
     return samples, report
 
 
@@ -695,44 +800,41 @@ def map_evaluation(lists, samples, fingerprints) -> list[dict]:
         sample = by_path.get(entry["path"])
         if sample is not None:
             entry.update(role="current_manifest_row", sample_id=sample["sample_id"], split=sample["split"],
-                         usage=sample["usage"], status=sample["status"], review_status=sample["base_status"])
+                         usage=sample["usage"], status=sample["status"], review_status=sample["review"]["decision"])
             continue
-        found = fingerprints.by_path.get(entry["path"].replace("\\", "/"), ())
+        found = fingerprints.by_path.get(entry["path"].replace(chr(92), "/"), ())
         duplicate = by_path.get(entry["duplicate_of"])
         entry.update(role="not_in_current_manifest", sample_id=UNKNOWN, split=UNKNOWN, usage=UNKNOWN, status=UNKNOWN,
                      review_status=UNKNOWN, fingerprint="found_by_path" if found else "missing",
-                     pixel_identical_to=current(duplicate) if duplicate else UNKNOWN)
+                     pixel_identical_to=(f"{duplicate['sample_id']} ({duplicate['split']}, {duplicate['usage']}, "
+                                         f"{duplicate['status']})") if duplicate else UNKNOWN)
     return [entries[path] for path in sorted(entries)]
-
-
-def current(sample) -> str:
-    return f"{sample['sample_id']} ({sample['split']}, {sample['usage']}, {sample['status']})"
 
 
 def expected_draws(train) -> dict:
     """Draws per image per epoch when classes and the groups inside each class are sampled evenly.
 
     An epoch keeps the training row count N. Every class receives N/K draws, every group inside a
-    class an equal share, and every image inside a group an equal share.
+    class an equal share of them, and every image inside a group an equal share of its group.
     """
     by_label = defaultdict(list)
     for sample in train:
         by_label[sample["label"]].append(sample)
-    total, per_image = len(train), []
-    per_class = {}
+    total, per_image, per_class = len(train), [], {}
     for label, rows in sorted(by_label.items()):
         sizes = Counter(sample["group_near"] for sample in rows)
         draws = total / len(by_label) / len(sizes)
         per_class[label] = {"rows": len(rows), "groups": len(sizes), "largest_group": max(sizes.values()),
-                            "draws_per_group": round(draws, 4), "most_drawn_image": round(draws, 4),
+                            "draws_per_group": round(draws, 4),
+                            "most_drawn_image": round(draws / min(sizes.values()), 4),
                             "least_drawn_image": round(draws / max(sizes.values()), 4)}
-        per_image.extend(draws / size for size in sizes.values())
+        per_image.extend(draws / size for size in sizes.values() for _ in range(size))
     return {"epoch_rows": total, "classes": len(by_label), "per_class": per_class,
             "max_draws_of_one_image": round(max(per_image), 4) if per_image else 0,
             "mean_draws_of_one_image": round(sum(per_image) / len(per_image), 4) if per_image else 0}
 
 
-def compute_stats(samples) -> dict:
+def compute_stats(samples, report) -> dict:
     def counted(rows, *keys):
         return {"|".join(values): count for values, count in sorted(
             Counter(tuple(sample[key] for key in keys) for sample in rows).items())}
@@ -740,51 +842,56 @@ def compute_stats(samples) -> dict:
     def nested(rows):
         return {label: dict(sorted(Counter(sample["source"] for sample in rows if sample["label"] == label).items()))
                 for label in sorted({sample["label"] for sample in rows})}
+
     usage = {name: [sample for sample in samples if sample["usage"] == name] for name in ("train", "dev", "reference")}
-    quarantined = [sample for sample in samples if sample["status"] == "quarantine"]
-    excluded = [sample for sample in samples if sample["status"] == "excluded"]
+    by_status = {name: [sample for sample in samples if sample["status"] == name]
+                 for name in ("quarantine", "excluded", "review", "pending")}
     shares = {}
-    for label, sources_ in nested(usage["train"]).items():
-        rows = sum(sources_.values())
-        shares[label] = {source: round(count / rows, 4) for source, count in sources_.items()}
-    weak = [sample for sample in usage["train"] + usage["dev"]
-            if sample["review"]["review_type"] == "blind_label_hidden_vote" and sample["review"].get("decision") in {"accepted_proxy", "保留"}
-            and sum(vote["stance"] == "support" for vote in sample["review"]["votes"]) < 2]
+    for label, sources in nested(usage["train"]).items():
+        rows = sum(sources.values())
+        shares[label] = {source: round(count / rows, 4) for source, count in sources.items()}
     return {
         "rows": len(samples), "trainable_rows": len(usage["train"]),
         "usage_counts": {name: len(rows) for name, rows in usage.items()},
         "status_counts": dict(sorted(Counter(sample["status"] for sample in samples).items())),
         "status_by_original_split": counted(samples, "split", "status"),
-        "train_rows_by_label_source": nested(usage["train"]), "train_rows_by_source_label": counted(usage["train"], "source", "label"),
-        "dev_rows_by_label_source": nested(usage["dev"]), "dev_rows_by_source_label": counted(usage["dev"], "source", "label"),
-        "quarantine_rows_by_label_source": nested(quarantined), "quarantine_rows_by_source_label": counted(quarantined, "source", "label"),
-        "excluded_rows_by_label_source": nested(excluded), "excluded_rows_by_source_label": counted(excluded, "source", "label"),
-        "reference_rows_by_status_source": counted(usage["reference"], "status", "source"),
-        "status_reasons": dict(sorted(Counter(f"{sample['status']}:{entry['code']}" for sample in samples for entry in sample["reasons"]).items())),
+        "train_rows_by_label_source": nested(usage["train"]),
         "train_source_share_within_label": shares,
+        "dev_rows_by_label_source": nested(usage["dev"]),
+        "dev_status_by_source": counted(usage["dev"], "source", "status"),
+        "dev_rows_with_exposure_flags": len({entry["development"] for entry in report["development_exposure"]}),
+        "quarantine_rows_by_label_source": nested(by_status["quarantine"]),
+        "quarantine_rows_by_source_status": counted(by_status["quarantine"], "source", "split"),
+        "quarantine_reason_codes": dict(sorted(Counter(entry["code"] for sample in by_status["quarantine"]
+                                                       for entry in sample["reasons"]).items())),
+        "review_rows_by_label_source": nested(by_status["review"]),
+        "review_reason_codes": dict(sorted(Counter(entry["code"] for sample in by_status["review"]
+                                                    for entry in sample["reasons"]).items())),
+        "pending_rows_by_source": dict(sorted(Counter(sample["source"] for sample in by_status["pending"]).items())),
+        "excluded_rows_by_label_source": nested(by_status["excluded"]),
         "train_groups_by_label": {label: len({sample["group_near"] for sample in usage["train"] if sample["label"] == label})
                                   for label in nested(usage["train"])},
-        "dev_groups_by_label": {label: len({sample["group_near"] for sample in usage["dev"] if sample["label"] == label})
-                                for label in nested(usage["dev"])},
+        "train_rows_with_fewer_than_two_support_votes": sum(
+            sum(vote["stance"] == "support" for vote in sample["review"]["votes"]) < 2 for sample in usage["train"]),
         "group_balanced_sampling": expected_draws(usage["train"]),
-        "automatic_check": {"note": AUTO_CHECK_NOTE, **counted(
-            [sample for sample in samples if sample["source"] in AUTO_CHECK_SOURCES], "status")},
-        "accepted_with_fewer_than_two_support_votes": len(weak),
+        "protection_holds": dict(Counter(entry["kind"] for entry in report["protection_holds"])),
+        "registered_aliases_in_training": sorted(sample["sample_id"] for sample in usage["train"] if sample["registered_alias"]),
+        "automatic_checks": {"note": AUTOMATIC_NOTE, **counted(
+            [sample for sample in samples if sample["source"] in AUTOMATIC_SOURCES], "split", "status")},
     }
 
 
 # ---------------------------------------------------------------- output
 def manifest_row(sample, context) -> dict:
     review, fingerprint = sample["review"], sample["fingerprint"]
-    votes = review.get("votes", [])
-    stances = Counter(vote["stance"] for vote in votes)
+    stances_ = Counter(vote["stance"] for vote in review["votes"])
     return {
         "sample_id": sample["sample_id"], "parent_image_id": sample["parent_image_id"],
         "source_version": sample["source"],
         "source_locator": f"{sample['archive']}::{sample['member']}" if sample["member"] else sample["path"],
         "archive": sample["archive"] or UNKNOWN, "member": sample["member"] or UNKNOWN,
         "source_label": sample["source_label"] or UNKNOWN, "source_split": sample["source_split"] or UNKNOWN,
-        "license": sample["license"] or UNKNOWN, "rights_status": sample["rights_status"],
+        "license": sample["license"] or UNKNOWN, "rights_status": sample["rights_status"] or UNKNOWN,
         "path": sample["path"], "crop_box": sample["crop_box"] or UNKNOWN,
         "sha256": sample["sha256"],
         "phash": [f"{value:016x}" for value in fingerprint["variants"]] or UNKNOWN,
@@ -802,30 +909,34 @@ def manifest_row(sample, context) -> dict:
         "blind_reviewed": review["review_type"] == "blind_label_hidden_vote",
         "review_id": review.get("review_id") or UNKNOWN,
         "review_ref": f"{context['review_file']}#{sample['sample_id']}",
-        "votes": votes, "votes_support": stances["support"], "votes_oppose": stances["oppose"],
-        "votes_abstain": stances["abstain"], "reviewer": review.get("reviewer", UNKNOWN),
+        "votes": review["votes"], "votes_support": stances_["support"], "votes_oppose": stances_["oppose"],
+        "votes_abstain": stances_["abstain"], "reviewer": review.get("reviewer", UNKNOWN),
         "reviewed_at": review.get("reviewed_at", UNKNOWN), "decision_basis": review["review_type"],
         "decision_reason": review["why"], "label_evidence_level": review["label_evidence_level"],
         "auto_check": sample["auto_check"] or UNKNOWN,
         "status": sample["status"], "status_reasons": sample["reasons"],
         "trainable": sample["trainable"], "trainable_checks": sample["trainable_checks"],
         "split": sample["split"], "usage": sample["usage"],
-        "exposure": (f"listed as a {sample['split']} row of the previous multisource manifest; "
-                     "that manifest is referenced by the existing maize-archive training configurations"),
+        **({"usage_if_valid": sample["usage_if_valid"]} if context["diagnostic"] else {}),
+        "exposure_flags": sample["exposure"],
+        "exposure_history": (f"listed as a {sample['split']} row of the previous multisource manifest; "
+                             "that manifest is referenced by the existing maize-archive training configurations"),
         "exposure_version": context["previous_manifest"],
+        "diagnostic": context["diagnostic"],
     }
 
 
 def review_row(sample, context) -> dict:
     review = sample["review"]
-    stances = Counter(vote["stance"] for vote in review.get("votes", []))
+    stances_ = Counter(vote["stance"] for vote in review["votes"])
     return {
         "sample_id": sample["sample_id"], "source": sample["source"], "path": sample["path"],
         "sha256": sample["sha256"], "label": sample["label"], "split": sample["split"],
-        **review, "votes_support": stances["support"], "votes_oppose": stances["oppose"],
-        "votes_abstain": stances["abstain"], "final_status": sample["status"], "final_usage": sample["usage"],
+        **review, "votes_support": stances_["support"], "votes_oppose": stances_["oppose"],
+        "votes_abstain": stances_["abstain"], "final_status": sample["status"], "final_usage": sample["usage"],
         "final_reasons": [entry["code"] for entry in sample["reasons"]],
         "review_file": context["review_file"], "source_files": context["source_files"],
+        "diagnostic": context["diagnostic"],
     }
 
 
@@ -835,7 +946,7 @@ def quarantine_row(sample, context) -> dict:
         "source": sample["source"], "label": sample["label"], "split": sample["split"],
         "status": sample["status"], "usage": sample["usage"], "reasons": sample["reasons"],
         "review_ref": f"{context['review_file']}#{sample['sample_id']}",
-        "review_decision": sample["review"]["why"],
+        "review_decision": sample["review"]["why"], "diagnostic": context["diagnostic"],
     }
 
 
@@ -844,43 +955,45 @@ def group_crossings(samples) -> list[dict]:
     sides = {"train": defaultdict(list), "dev": defaultdict(list)}
     for sample in samples:
         if sample["usage"] in sides:
-            for kind, value in (("group_near", sample["group_near"]), ("group_declared", sample["group_declared"]),
-                                ("sha256", sample["sha256"]), ("parent", sample["parent_token"])):
-                if value:
-                    sides[sample["usage"]][(kind, value)].append(sample["sample_id"])
+            for token in sample_tokens(sample):
+                sides[sample["usage"]][token].append(sample["sample_id"])
     return [{"kind": kind, "value": value, "train": train, "dev": sides["dev"][(kind, value)]}
             for (kind, value), train in sorted(sides["train"].items()) if (kind, value) in sides["dev"]]
 
 
-def rescan(samples, protected, report) -> dict:
+def rescan(samples, protected, report, proposal) -> dict:
     train = [sample for sample in samples if sample["usage"] == "train"]
     dev = [sample for sample in samples if sample["usage"] == "dev"]
     left, right = items(train), items(dev)
+    aliases = {sample["sample_id"] for sample in train if sample["registered_alias"]}
     scans = [scan(left, right_list, f"train x {name}") for name, right_list in protected]
     scans.append(scan(left, left, "train x train", same_list=True))
     scans += [scan(right, right_list, f"dev x {name}") for name, right_list in protected
               if name == "sealed_test" or name.startswith("external_evaluation")]
+    for entry in scans:
+        entry["registered_alias_hits"] = [hit for hit in entry["hits"] if hit["left"] in aliases
+                                          and entry["scan"].startswith("train x external_evaluation")]
+        entry["other_hits"] = len(entry["hits"]) - len(entry["registered_alias_hits"])
     crossings = group_crossings(samples)
-    unmerged = unmerged_near_pairs(samples)
-    checks = {
-        "train_hits_protected_images": sum(entry["hit_pairs"] for entry in scans if entry["scan"].startswith("train x ") and entry["scan"] != "train x train"),
-        "train_internal_near_pairs_outside_one_group": len(unmerged),
-        "train_internal_near_pairs_outside_one_group_detail": unmerged,
-        "original_capture_groups_split_among_training_rows": len(split_capture_groups(samples)),
-        "original_capture_groups_split_among_training_rows_detail": split_capture_groups(samples),
-        "train_dev_group_crossings": len(crossings),
-        "train_dev_group_crossings_detail": crossings,
-        "excluded_or_quarantined_rows_in_train": sum(sample["usage"] == "train" and sample["status"] in {"quarantine", "excluded"} for sample in samples),
-        "training_rows_without_fingerprint": sum(not sample["fingerprint"]["variants"] for sample in train),
-        "protected_images_without_fingerprint": sum(entry["right_without_fingerprint"] for entry in scans if entry["scan"].startswith("train x ") and entry["scan"] != "train x train"),
-    }
-    unsealed = [name for name, right_list in protected if any(entry["right_without_fingerprint"] for entry in scans if entry["scan"] == f"train x {name}")]
-    return {"radius": NEAR_RADIUS, "method": "minimum Hamming distance over every stored pHash variant on both sides; identical SHA256 counts as an exact hit; the sealed test set, external evaluation lists and earlier validation lists are read only",
-            "scans": scans, "checks": checks,
-            "protected_lists_with_unscanned_images": {name: next(entry["right_without_fingerprint"] for entry in scans if entry["scan"] == f"train x {name}") for name in unsealed},
-            "rescan_quarantined": report["rescan_quarantined"],
-            "development_near_duplicates": report["development_near_duplicates"],
-            "automatic_check_near_duplicates": report["automatic_check_near_duplicates"]}
+    unmerged, exempted = unmerged_near_pairs(samples, proposal)
+    split = split_capture_groups(samples)
+    return {"radius": NEAR_RADIUS, "method": "identical SHA256, or the minimum Hamming distance over every stored pHash variant on both sides, within radius 6; the sealed test set, external evaluation lists and earlier validation lists are read only",
+            "scans": scans, "adjudicated_false_positives_exempt": exempted,
+            "protection_holds": report["protection_holds"], "development_exposure": report["development_exposure"],
+            "checks": {
+                "train_hits_protected_images": sum(entry["other_hits"] for entry in scans if entry["scan"].startswith("train x ") and entry["scan"] != "train x train"),
+                "registered_alias_hits_in_external_evaluation_lists": sum(len(entry["registered_alias_hits"]) for entry in scans),
+                "train_internal_near_pairs_outside_one_group": len(unmerged),
+                "train_internal_near_pairs_outside_one_group_detail": unmerged,
+                "original_capture_groups_split_among_training_rows": len(split),
+                "original_capture_groups_split_among_training_rows_detail": split,
+                "train_dev_group_crossings": len(crossings),
+                "train_dev_group_crossings_detail": crossings,
+                "excluded_or_quarantined_rows_in_train": sum(sample["usage"] == "train" and sample["status"] != "accepted_proxy"
+                                                             and sample["status"] != "verified" for sample in samples),
+                "images_without_fingerprint": {name: len(values) if isinstance(values, list) else values
+                                               for name, values in report["without_fingerprint"].items()},
+            }}
 
 
 def to_jsonl(rows) -> str:
@@ -891,47 +1004,69 @@ def to_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, indent=1) + "\n"
 
 
+def external_items(pairs, fingerprints) -> list[dict]:
+    """Protected images that are not manifest rows; fingerprints come from the stores by path or SHA256."""
+    items_ = []
+    for path, sha in pairs:
+        found = list(fingerprints.by_sha.get(sha, ())) + list(fingerprints.by_path.get(path, ()))
+        variants = sorted({value for _, record in found for value in phashes(record)})
+        items_.append({"id": f"{Path(path).name}@{sha[:16]}" if sha else f"{path}@path", "path": path, "sha": sha,
+                       "variants": variants})
+    return items_
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=ROOT, help="repository holding the inputs and receiving data/")
-    for key in ("sources", "field-review", "plantwild-review", "plantwild-meta", "fieldplant-review", "proposal",
-                "labels", "sealed-test", "sealed-test-root"):
-        parser.add_argument(f"--{key}", default=DEFAULTS[key])
-    for key in ("evaluation", "legacy-validation", "fingerprints"):
-        parser.add_argument(f"--{key}", action="append", help="repeatable; defaults to the recorded layout")
+    for key in ("sources", "field_review", "plantwild_review", "plantwild_meta", "fieldplant_review", "proposal",
+                "labels", "sealed_test", "sealed_test_root"):
+        parser.add_argument(f"--{key.replace('_', '-')}", default=DEFAULTS[key])
+    parser.add_argument("--parent-manifest", default=None, help="default: the manifest named in FROZEN.json")
+    for key in ("evaluation", "legacy_validation", "fingerprints"):
+        parser.add_argument(f"--{key.replace('_', '-')}", action="append",
+                            help="repeatable; given values replace the default list")
     parser.add_argument("--version", required=True, help="dataset version, vYYYYMMDD-NN")
     parser.add_argument("--task", default=TASK)
     parser.add_argument("--allow-invalid", action="store_true",
-                        help="diagnostic build: record split capture groups or unmerged near pairs instead of stopping")
-    parser.add_argument("--force", action="store_true", help="replace an existing version built from other inputs")
+                        help="diagnostic build: record invalid findings instead of stopping, write only under "
+                             f"{DIAGNOSTIC_FOLDER} and mark every row as not trainable")
+    parser.add_argument("--force", action="store_true", help="replace a formal version built from other inputs")
     options = parser.parse_args(argv)
     for key in ("evaluation", "legacy_validation", "fingerprints"):
-        setattr(options, key, getattr(options, key) or DEFAULTS[key.replace("_", "-")])
+        setattr(options, key, getattr(options, key) or DEFAULTS[key])
     if not re.fullmatch(r"v\d{8}-\d{2}", options.version):
         raise BuildError("Version must be written vYYYYMMDD-NN")
+    diagnostic = options.allow_invalid
     root = Path(options.root).resolve()
     pins = []
 
     def pinned(role, relative):
+        # Arguments may use backslashes or be absolute; the record always names the file relative to the root.
         path = root / relative
-        pins.append({"role": role, "path": Path(relative).as_posix(), "sha256": file_digest(path)})
+        name = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+        pins.append({"role": role, "path": name, "sha256": file_digest(path)})
         return path
 
     labels, label_sha = load_labels(pinned("class_table", options.labels))
-    sources = read_csv(pinned("source_table", options.sources))
     fingerprints = Fingerprints()
     for store in options.fingerprints:
         fingerprints.add_store(pinned("fingerprint_store", store))
-    refs = {key: getattr(options, key) for key in ("field_review", "plantwild_review", "fieldplant_review")}
+    refs = {key: pinned(f"{key}_record", getattr(options, key)).as_posix()
+            for key in ("field_review", "plantwild_review", "fieldplant_review")}
     reviews = {
         "root": root, "image_checker": decode_check, "refs": refs,
         "field": load_field_review(pinned("field_review", options.field_review)),
-        "plantwild": load_plantwild(pinned("plantwild_review", options.plantwild_review), pinned("plantwild_meta", options.plantwild_meta)),
+        "plantwild": load_plantwild(pinned("plantwild_review", options.plantwild_review),
+                                    pinned("plantwild_meta", options.plantwild_meta)),
         "fieldplant": load_fieldplant(pinned("fieldplant_review", options.fieldplant_review)),
     }
     proposal = load_proposal(pinned("dedup_proposal", f"{options.proposal}/FROZEN.json").parent)
     for name in proposal["frozen"]["output_sha256"]:
         pinned("dedup_proposal_file", f"{options.proposal}/{name}")
+    parent = options.parent_manifest or proposal["frozen"]["parent_manifest"]
+    reviews["parent_rows"] = read_csv(pinned("parent_manifest", parent))
+    reviews["parent_path"] = root / parent
+    sources = read_csv(pinned("source_table", options.sources))
     used = {row["path"] for row in sources}
     protected = {"sealed_test": external_items([
         (f"{options.sealed_test_root}/{row['path']}", row["sha256"])
@@ -949,105 +1084,110 @@ def main(argv=None) -> int:
     evaluation = map_evaluation([(Path(path).name, read_csv(root / path)) for path in options.evaluation], samples, fingerprints)
     by_path = {sample["path"]: sample for sample in samples}
     for entry in evaluation:
-        sample, match = by_path.get(entry["path"]), DATETIME.match(str(entry["capture_datetime"]))
+        sample, match = by_path.get(entry["path"]), DATETIME.match(entry["capture_datetime"])
         if sample is not None and match:
             sample["capture_date"] = "-".join(match.group(1, 2, 3)) + " " + match.group(4)
     gap = [entry for entry in evaluation if entry["role"] == "not_in_current_manifest" and entry["fingerprint"] == "missing"]
     errors = {"original_capture_groups_split_among_training_rows": split_capture_groups(samples),
-              "train_internal_near_pairs_outside_one_group": unmerged_near_pairs(samples)}
-    if any(errors.values()) and not options.allow_invalid:
-        raise BuildError("Invalid deduplication proposal; rebuild it and run again, or pass --allow-invalid for a diagnostic build:\n"
-                         + json.dumps({name: {"count": len(items), "first": items[:10]} for name, items in errors.items() if items},
-                                       ensure_ascii=False, indent=1))
+              "train_internal_near_pairs_outside_one_group": unmerged_near_pairs(samples, proposal)[0],
+              "images_without_fingerprint": {name: values for name, values in report["without_fingerprint"].items() if values}}
+    if any(errors.values()) and not diagnostic:
+        raise BuildError("Invalid inputs; rebuild the deduplication proposal or complete the fingerprint stores and run "
+                         "again, or pass --allow-invalid for a diagnostic build:\n"
+                         + json.dumps({name: {"count": len(values) if isinstance(values, (list, dict)) else values,
+                                              "first": values[:5] if isinstance(values, list) else values}
+                                       for name, values in errors.items() if values}, ensure_ascii=False, indent=1))
     protected_lists = [*protected.items(), ("development_validation", items(
         [sample for sample in samples if sample["usage"] == "dev"]))]
-    result = rescan(samples, protected_lists, report)
+    result = rescan(samples, protected_lists, report, proposal)
     checks = result["checks"]
     fatal = {name: checks[name] for name in ("train_hits_protected_images", "train_dev_group_crossings",
                                              "excluded_or_quarantined_rows_in_train") if checks[name]}
     if fatal:
         raise BuildError(f"The built manifest fails its own rescan: {fatal}")
 
+    script = Path(__file__).resolve()
+    identity = digest(json.dumps({"inputs": pins, "script": file_digest(script), "task": options.task,
+                                  "diagnostic": diagnostic}, sort_keys=True).encode())
+    if diagnostic:
+        folder = root / DIAGNOSTIC_FOLDER / options.version
+        review_path, quarantine_path = folder / "reviews.jsonl", folder / "quarantine.jsonl"
+    else:
+        folder = root / "data/datasets" / options.task / CROP / options.version
+        review_path = root / "data/reviews" / CROP / f"{options.version}.jsonl"
+        quarantine_path = root / "data/quarantine" / f"{CROP}-{options.version}.jsonl"
+        previous = folder / "provenance.json"
+        if previous.is_file() and read_json(previous).get("identity") != identity and not options.force:
+            raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
     context = {
         "label_mapping_version": f"{options.labels}@{label_sha[:12]}",
-        "previous_manifest": "data/maize/prepared-multisource/manifest.csv (source table "
-                             f"{options.sources}@{pins[1]['sha256'][:12]})",
-        "review_file": f"data/reviews/{CROP}/{options.version}.jsonl",
-        "source_files": {role: {"path": getattr(options, key), "sha256": next(
-            pin["sha256"] for pin in pins if pin["path"] == getattr(options, key))}
-            for role, key in (("field_review", "field_review"), ("plantwild_review", "plantwild_review"),
-                              ("plantwild_meta", "plantwild_meta"), ("fieldplant_review", "fieldplant_review"))},
+        "previous_manifest": f"{Path(parent).as_posix()} ({proposal['frozen']['parent_manifest_sha256'][:12]})",
+        "review_file": review_path.relative_to(root).as_posix(),
+        "source_files": {pin["role"]: {"path": pin["path"], "sha256": pin["sha256"]} for pin in pins
+                         if pin["role"].endswith("_record")},
+        "diagnostic": diagnostic,
     }
-    dataset = root / "data/datasets" / options.task / CROP / options.version
-    script = Path(__file__).resolve()
-    identity = digest(json.dumps({"inputs": pins, "script": file_digest(script), "task": options.task}, sort_keys=True).encode())
-    previous = dataset / "provenance.json"
-    if previous.is_file():
-        old = read_json(previous).get("identity")
-        if old != identity and not options.force:
-            raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
-    review_rows = [review_row(sample, context) for sample in samples]
+    for sample in samples:
+        if diagnostic:
+            # A diagnostic copy never offers a trainable row, whatever the findings would allow.
+            sample["usage_if_valid"], sample["usage"], sample["trainable"] = sample["usage"], "reference", False
     manifest = [manifest_row(sample, context) for sample in samples]
     quarantined = [quarantine_row(sample, context) for sample in samples if sample["status"] in {"quarantine", "excluded"}]
-    stats = compute_stats(samples)
+    stats = compute_stats(samples, report)
     stats["evaluation_lists"] = {
         "rows": len(evaluation),
         "current_manifest_rows": sum(entry["role"] == "current_manifest_row" for entry in evaluation),
         "not_in_current_manifest": sum(entry["role"] != "current_manifest_row" for entry in evaluation),
         "originals_without_fingerprint": len(gap)}
+    if diagnostic:
+        stats["note"] = "Diagnostic copy: usage_counts count the rows that would be usable if the recorded findings were resolved; no row here is trainable."
     provenance = {
         "dataset": f"{options.task}/{CROP}/{options.version}", "crop": CROP, "task": options.task,
-        "training_admission": False, "identity": identity,
-        "script": {"path": script.relative_to(ROOT).as_posix(), "sha256": file_digest(script)},
+        "diagnostic": diagnostic, "training_admission": False, "identity": identity,
+        "script": {"path": script.name, "sha256": file_digest(script)},
         "inputs": pins, "fingerprint_stores": fingerprints.stores,
-        "sealed_test": {"list": options.sealed_test, "rows": len(protected["sealed_test"]),
+        "proposal": {"folder": Path(options.proposal).as_posix(), "frozen": proposal["frozen"],
+                     "alias_files": proposal["alias_files"]},
+        "sealed_test": {"list": Path(options.sealed_test).as_posix(), "rows": len(protected["sealed_test"]),
                         "note": "read only for the rescan; not included in the manifest and not changed"},
         "rules": [
-            "usage is what this version permits: train = rows passing every trainable condition; dev = development validation rows, kept with their status; reference = everything else",
-            "status comes from the recorded review conclusions and is never rewritten here",
-            "PlantVillage rows passed automatic checks only and stay pending_review until a blind review",
-            "development validation keeps every row that is not excluded, including quarantined ones, so results can be grouped by status",
-            "a training row is held when it, or an image associated with it, is a near duplicate of a protected image",
+            "usage train needs every trainable condition and an accepted review status; usage dev keeps every validation row that is not excluded, with its review status",
+            "review conclusions are copied as recorded; an accepted row with an opposing vote waits as review",
+            "rows without a blind review passed automatic checks only and stay pending",
+            "protective holds spread over all training-side rows through the same parent image, identical bytes and near pairs; development rows only record exposure",
+            "a registered alias of a training original is recorded as exposed, row by row, and is not held for its copy in an external evaluation list",
         ],
-        "validation_errors": errors, "rescan_checks": {name: value for name, value in checks.items() if not name.endswith("_detail")},
+        "validation_errors": errors,
+        "rescan_checks": {name: value for name, value in checks.items() if not name.endswith("_detail")},
         "limitations": [
-            "The deduplication proposal is an input under revision; this manifest depends on its current frozen state.",
-            f"{len(gap)} evaluation originals have no cached fingerprint, so they are not compared with training images.",
             "accepted_proxy means a machine-supported source label, not an expert diagnosis.",
+            "This build never admits training; admission is a separate decision.",
         ],
     }
     outputs = {
-        root / context["review_file"]: to_jsonl(review_rows),
-        dataset / "manifest.jsonl": to_jsonl(manifest),
-        root / "data/quarantine" / f"{CROP}-{options.version}.jsonl": to_jsonl(quarantined),
-        dataset / "evaluation-list-map.jsonl": to_jsonl(evaluation),
-        dataset / "fingerprint-gap.jsonl": to_jsonl(gap),
-        dataset / "splits.json": to_json({
-        "dataset": provenance["dataset"], "training_admission": False, "sealed_test": provenance["sealed_test"],
-        **{name: [sample["sample_id"] for sample in samples if sample["usage"] == name] for name in ("train", "dev", "reference")},
-        "original_split_of_dev_rows": dict(sorted(Counter(sample["split"] for sample in samples if sample["usage"] == "dev").items()))}),
-        dataset / "stats.json": to_json(stats),
-        dataset / "rescan.json": to_json(result),
-        dataset / "provenance.json": to_json(provenance),
+        review_path: to_jsonl(review_row(sample, context) for sample in samples),
+        folder / "manifest.jsonl": to_jsonl(manifest),
+        quarantine_path: to_jsonl(quarantined),
+        folder / "evaluation-list-map.jsonl": to_jsonl(evaluation),
+        folder / "fingerprint-gap.jsonl": to_jsonl(gap),
+        folder / "splits.json": to_json({
+            "dataset": provenance["dataset"], "diagnostic": diagnostic, "training_admission": False,
+            "sealed_test": provenance["sealed_test"],
+            **{name: [row["sample_id"] for row in manifest if row["usage"] == name] for name in ("train", "dev", "reference")}}),
+        folder / "stats.json": to_json(stats),
+        folder / "rescan.json": to_json({**result, "diagnostic": diagnostic}),
+        folder / "provenance.json": to_json(provenance),
     }
     for path, text in outputs.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-    print(json.dumps({"dataset": provenance["dataset"], "rows": len(manifest), "usage": stats["usage_counts"],
-                      "status": stats["status_counts"], "validation_errors": {name: len(items) for name, items in errors.items()},
+        path.write_text(text, encoding="utf-8", newline=chr(10))
+    print(json.dumps({"dataset": provenance["dataset"], "diagnostic": diagnostic, "rows": len(manifest),
+                      "usage": {name: sum(row["usage"] == name for row in manifest) for name in ("train", "dev", "reference")},
+                      "status": stats["status_counts"],
+                      "validation_errors": {name: len(values) if isinstance(values, (list, dict)) else values
+                                            for name, values in errors.items()},
                       "rescan": provenance["rescan_checks"], "fingerprint_gap": len(gap)}, ensure_ascii=False, indent=1))
     return 0
-
-
-def external_items(pairs, fingerprints) -> list[dict]:
-    """Protected images that are not manifest rows; fingerprints come from the stores by path or SHA256."""
-    items_ = []
-    for path, sha in pairs:
-        found = list(fingerprints.by_sha.get(sha, ())) + list(fingerprints.by_path.get(path, ()))
-        variants = sorted({value for _, record in found for value in phashes(record)})
-        items_.append({"id": f"{Path(path).name}@{sha[:16]}" if sha else f"{path}@path", "path": path, "sha": sha,
-                       "variants": variants})
-    return items_
 
 
 if __name__ == "__main__":

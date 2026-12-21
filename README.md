@@ -148,6 +148,7 @@ npm run build:app
 # 需要本地明细时才写报告
 .\.venv\Scripts\python.exe scripts/audit_dataset_layout.py --report docs/local/dataset-layout-audit.json
 # 用已记录的审核结论、冻结的查重提案和现有指纹合成玉米 3.0 清单到 data/ 下；只读输入，不计算指纹，产物不构成训练准入
+# 加 --allow-invalid 只在 docs/local/maize-clean-manifest-diagnostic/ 下生成不可训练的诊断副本，不写 data/
 .\.venv\Scripts\python.exe scripts/build_maize_clean_manifest.py --version vYYYYMMDD-NN
 ```
 
