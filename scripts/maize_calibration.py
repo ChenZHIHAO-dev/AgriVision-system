@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ml.agrivision_ml.adaptation import assert_fusion_compatible, average_state_dicts
 from ml.agrivision_ml.teacher_features import rows_for_plan, validation_metrics
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 ALPHAS = (0.0, 0.25, 0.5, 0.75, 1.0)
 
@@ -364,7 +365,7 @@ def main():
     if not args.execute:
         print(json.dumps(expected, indent=2)); return
     approval = load(contained(args.approval)) if args.approval else {}
-    if (approval.get("decision") != "approved" or approval.get("reviewer") != "independent_gpt_6_1_sol"
+    if (approval.get("decision") != "approved" or not has_accepted_reviewer(approval)
             or approval.get("conditions_satisfied") is not True or approval.get("identity") != expected):
         raise ValueError("Exact independent calibration phase approval required")
     if args.phase != "wise":
