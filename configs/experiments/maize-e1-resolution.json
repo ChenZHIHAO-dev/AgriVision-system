@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "experiment": "maize-e1-resolution",
+  "purpose": "E1 分辨率对照：除输入改为 384 外与 C0 完全相同。显存不足时先减小微批并增加累积步数，仍不足则退到 320。",
+  "task": "disease_classification",
+  "crop": "maize",
+  "organ": "leaf",
+  "label_file": "configs/labels/maize.json",
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "data_root": ".",
+  "dataset": {
+    "task": "disease",
+    "crop": "maize",
+    "version": "v20261222-01",
+    "path": "data/datasets/disease/maize/v20261222-01"
+  },
+  "pretrained": {
+    "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+    "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+  },
+  "train": {
+    "architecture": "convnext_tiny",
+    "input_size": 384,
+    "batch_size": 4,
+    "accumulation_steps": 8,
+    "epochs": 4,
+    "freeze_epochs": 1,
+    "patience": 5,
+    "lr": 0.0003,
+    "head_lr_multiplier": 1.0,
+    "precision": "bf16",
+    "resize": "letterbox",
+    "augmentation": "field",
+    "train_loss": "ce",
+    "label_smoothing": 0.03,
+    "grad_clip": 1.0,
+    "adaptation": "full",
+    "seed": 42,
+    "device": "cuda",
+    "threads": 2,
+    "workers": 0,
+    "fallbacks": [
+      {
+        "input_size": 384,
+        "batch_size": 2,
+        "accumulation_steps": 16
+      },
+      {
+        "input_size": 320,
+        "batch_size": 4,
+        "accumulation_steps": 8
+      },
+      {
+        "input_size": 320,
+        "batch_size": 2,
+        "accumulation_steps": 16
+      }
+    ]
+  },
+  "sampling": {
+    "mode": "class-group",
+    "class_weight_power": 0.0,
+    "exposure": {
+      "power": 0.5,
+      "max_ratio": 4,
+      "max_image_draws_per_epoch": 2,
+      "max_group_draws_per_epoch": 8
+    }
+  },
+  "selection": {
+    "split": "dev",
+    "metric": "macro_f1"
+  },
+  "report": {
+    "recall_label": "maize_common_rust",
+    "source_prefix": "plantvillage",
+    "cpu_latency": {
+      "device": "cpu",
+      "threads": 2,
+      "repeats": 80,
+      "warmup": 8,
+      "split": "train",
+      "images_per_class": 2
+    }
+  },
+  "output_root": "artifacts/experiments/disease_classification/maize"
+}

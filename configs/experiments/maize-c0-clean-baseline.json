@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "experiment": "maize-c0-clean-baseline",
+  "purpose": "C0 清洁基线：ConvNeXt-Tiny、224 输入、交叉熵，沿用候选包 20261219-204621 的训练策略，采样改用曝光上限规则。",
+  "task": "disease_classification",
+  "crop": "maize",
+  "organ": "leaf",
+  "label_file": "configs/labels/maize.json",
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "data_root": ".",
+  "dataset": {
+    "task": "disease",
+    "crop": "maize",
+    "version": "v20261222-01",
+    "path": "data/datasets/disease/maize/v20261222-01"
+  },
+  "pretrained": {
+    "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+    "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+  },
+  "train": {
+    "architecture": "convnext_tiny",
+    "input_size": 224,
+    "batch_size": 4,
+    "accumulation_steps": 8,
+    "epochs": 4,
+    "freeze_epochs": 1,
+    "patience": 5,
+    "lr": 0.0003,
+    "head_lr_multiplier": 1.0,
+    "precision": "bf16",
+    "resize": "letterbox",
+    "augmentation": "field",
+    "train_loss": "ce",
+    "label_smoothing": 0.03,
+    "grad_clip": 1.0,
+    "adaptation": "full",
+    "seed": 42,
+    "device": "cuda",
+    "threads": 2,
+    "workers": 0,
+    "fallbacks": []
+  },
+  "sampling": {
+    "mode": "class-group",
+    "class_weight_power": 0.0,
+    "exposure": {
+      "power": 0.5,
+      "max_ratio": 4,
+      "max_image_draws_per_epoch": 2,
+      "max_group_draws_per_epoch": 8
+    }
+  },
+  "selection": {
+    "split": "dev",
+    "metric": "macro_f1"
+  },
+  "report": {
+    "recall_label": "maize_common_rust",
+    "source_prefix": "plantvillage",
+    "cpu_latency": {
+      "device": "cpu",
+      "threads": 2,
+      "repeats": 80,
+      "warmup": 8,
+      "split": "train",
+      "images_per_class": 2
+    }
+  },
+  "output_root": "artifacts/experiments/disease_classification/maize"
+}
