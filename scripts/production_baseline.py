@@ -26,7 +26,10 @@ import sys
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "services/api"))
+# Run as a script, the interpreter puts scripts/ first; the shared model and API modules live under the root.
+for folder in (ROOT, ROOT / "services/api"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
 
 SCORING_FILES = [
     "scripts/production_baseline.py",
