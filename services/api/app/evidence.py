@@ -1,5 +1,19 @@
 """Summarize per-image evidence without averaging classification probabilities."""
 
+from .auto_routing import stop_reason
+
+
+def leaf_stop(result):
+    """The stop reason of one image's needs_leaf_photo result.
+
+    Before routing records and stop reasons existed, a photo only stopped here
+    after a declared or recognised non-leaf organ, so such a record is read as
+    "not a leaf". It is never read as an unverified organ check.
+    """
+    if result["status"] != "needs_leaf_photo":
+        return None
+    return result["stop_reason"] or "organ_not_leaf"
+
 
 def outside_scope(result):
     candidates = result.get("candidates") or []
@@ -54,10 +68,14 @@ def aggregate_images(case):
                 "rejection_reason": prediction.get("rejection_reason"),
                 "ood": prediction.get("ood"),
                 "routing": prediction.get("routing"),
+                # Each image keeps its own reason; a group is not described by one image's reason.
+                "stop_reason": stop_reason(prediction.get("routing")),
                 "decision_policy": prediction.get("decision_policy"),
                 "confidence_passed": prediction.get("confidence_passed"),
             }
         )
+        if prediction.get("expert_called") is not None:
+            results[-1]["expert_called"] = prediction["expert_called"]
         if prediction.get("manual_trial") is not None:
             results[-1]["manual_trial"] = prediction["manual_trial"]
         if prediction.get("prediction_type") == "lesion_detection":
@@ -152,9 +170,16 @@ def aggregate_images(case):
         if healthy:
             summary += f"另有 {len(healthy)} 张未见已支持病害的明显特征。"
         if unresolved:
-            summary += (
-                f"仍有 {len(unresolved)} 张未判明或需要补拍，不能代表整组均已确认。"
-            )
+            # A photo stopped only by the unverified organ check needs no other photo;
+            # it is named apart from the ones that are still unresolved or need a retake.
+            unverified = [item for item in unresolved if leaf_stop(item) == "organ_not_model_certified"]
+            pending = [item for item in unresolved if item not in unverified]
+            if unverified:
+                summary += f"另有 {len(unverified)} 张暂无法验证叶片，未进入病害识别，不需要因此补拍。"
+            if pending:
+                summary += (
+                    f"仍有 {len(pending)} 张未判明或需要补拍，不能代表整组均已确认。"
+                )
         steps = []
     elif healthy and not unresolved:
         status, outcome = "identified", "healthy_reference"
@@ -176,15 +201,38 @@ def aggregate_images(case):
                     + steps
                 )
             )
+        elif statuses == {"awaiting_crop_confirmation"}:
+            status, outcome = "awaiting_crop_confirmation", "crop_confirmation_pending"
+            title = results[0]["title"] if len(results) == 1 else "已识别作物，确认后开始识别病害"
+            summary = "照片已收到，已识别作物；确认后才调用病害模型。"
+            steps = ["确认照片中的作物后识别；识别不符时可更换作物"]
         elif statuses == {"needs_crop_confirmation"}:
             status, outcome, title = "needs_crop_confirmation", "crop_confirmation_needed", "请核对照片中的作物"
             summary = "照片已收到，作物尚未可靠确认，未调用病害模型。"
             steps = ["核对结果中的候选作物；识别不符时可以更正作物"]
         elif statuses == {"needs_leaf_photo"}:
             status, outcome = "needs_leaf_photo", "leaf_photo_needed"
-            title = results[0]["title"] if len(results) == 1 else "请补充清晰的症状叶片近照"
-            summary = "照片已收到，本次未进入叶片病症模型。" + title + "。"
-            steps = ["对准有症状的叶片拍摄近照，保持自然光和清晰对焦"]
+            # Only an image whose own stop reason is the unverified organ check is excused
+            # from a retake; an older record or a non-leaf photo in the same group still is not.
+            unverified = [item for item in results if leaf_stop(item) == "organ_not_model_certified"]
+            if len(unverified) == len(results):
+                outcome = "organ_not_verified"
+                title = results[0]["title"] if len(results) == 1 else "当前暂无法验证照片部位，病害识别暂不可用"
+                summary = "照片已收到，本次未进入叶片病症模型。" + title + "。"
+                # An unvalidated organ check is not a reason to ask for another photo.
+                steps = ["可先确认或更正作物，继续描述症状并查阅资料"]
+            else:
+                # One photo keeps its own reason; a group is described per photo below.
+                title = results[0]["title"] if len(results) == 1 else (
+                    "部分照片暂无法验证叶片，其余照片需要清晰的症状叶片近照" if unverified
+                    else "请补充清晰的症状叶片近照")
+                summary = "照片已收到，本次未进入叶片病症模型。" + title + "。"
+                steps = []
+                for item in unverified:
+                    steps.append(f"第{item['image_index']}张暂无法验证叶片，不需要因此补拍，可先确认或更正作物")
+                for item in results:
+                    if item not in unverified:
+                        steps.append(f"第{item['image_index']}张对准有症状的叶片拍摄近照，保持自然光和清晰对焦；整株或果实照片可裁剪出叶片部分后重新上传")
         elif statuses == {"unsupported_crop_disease"}:
             status, outcome = "unsupported_crop_disease", "disease_model_unavailable"
             title = results[0]["title"] if len(results) == 1 else "当前作物的病害模型尚未就绪"
@@ -206,6 +254,14 @@ def aggregate_images(case):
             )
             summary = "照片已保存，识别服务暂时出错；这不表示没有病害。"
             steps = ["稍后重试识别，期间可先补充症状描述"]
+        elif unresolved and all(
+            item.get("rejection_reason") in {"crop_ood", "crop_ood_uncalibrated"} for item in unresolved
+        ):
+            # The crop model could not place the photo: say so instead of a generic disease verdict.
+            status, outcome = "uncertain", "crop_out_of_scope"
+            title = results[0]["title"] if len(results) == 1 else "照片可能不是本版支持的作物，或不是植物"
+            summary = "照片已收到，但可能不是本版支持的作物或不是植物，未调用病害模型。"
+            steps = ["重新拍摄单一的作物叶片，或裁剪出叶片部分后上传；也可以手动选择作物"]
         else:
             other = any(outside_scope(item) for item in unresolved)
             status, outcome, title = (

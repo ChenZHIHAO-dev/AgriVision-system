@@ -2,9 +2,16 @@
 import { ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ContentReference from './ContentReference.vue'
-import type { RecognitionReceipt } from '../lib/api'
+import type { ImageEvidence, RecognitionReceipt } from '../lib/api'
+import { leafStopReason } from '../lib/cropChoice'
 defineProps<{ result: RecognitionReceipt; compact?: boolean }>()
 const expanded = ref(false)
+// 每张照片按自己的停止原因显示；只有器官验证未开放的那张不提示补拍。
+function imageState(image: ImageEvidence) {
+  return leafStopReason(image) === 'organ_not_model_certified'
+    ? '暂无法验证叶片'
+    : state(image.status)
+}
 function state(status: string) {
   return (
     (
@@ -13,9 +20,10 @@ function state(status: string) {
         uncertain: '未判明',
         needs_retake: '需补拍',
         needs_model: '模型未就绪',
-        needs_crop_confirmation: '待核对作物',
+        awaiting_crop_confirmation: '待确认作物',
+        needs_crop_confirmation: '待选择作物',
         needs_leaf_photo: '需叶片近照',
-        unsupported_crop_disease: '模型未覆盖',
+        unsupported_crop_disease: '暂不支持',
         model_error: '需重试',
         pending: '待处理',
       } as Record<string, string>
@@ -39,7 +47,7 @@ function state(status: string) {
           ><text v-if="image.quality_issues?.length" class="receipt-issue">{{
             image.quality_issues.join('；')
           }}</text></view
-        ><text class="receipt-state">{{ state(image.status) }}</text></view
+        ><text class="receipt-state">{{ imageState(image) }}</text></view
       ></view
     >
     <button

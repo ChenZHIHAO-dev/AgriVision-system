@@ -75,6 +75,16 @@ class Store:
         with self.connection() as db:
             db.executemany("INSERT INTO messages(case_id,payload) VALUES(?,?)", [(case_id, json.dumps(message, ensure_ascii=False)) for message in (user, assistant)])
 
+    def update_messages(self, case_id, change):
+        """Rewrite each message for which `change` returns True; messages are never removed here."""
+        with self.connection() as db:
+            rows = db.execute("SELECT id, payload FROM messages WHERE case_id=? ORDER BY id", (case_id,)).fetchall()
+            for row in rows:
+                message = json.loads(row["payload"])
+                if change(message):
+                    db.execute("UPDATE messages SET payload=? WHERE id=?",
+                               (json.dumps(message, ensure_ascii=False), row["id"]))
+
     def messages(self, case_id):
         with self.connection() as db:
             rows = db.execute("SELECT payload FROM messages WHERE case_id=? ORDER BY id", (case_id,)).fetchall()

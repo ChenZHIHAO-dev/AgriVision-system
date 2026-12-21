@@ -7,24 +7,64 @@ import ContentReference from './ContentReference.vue'
 import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
 import { dateLabel, statusLabel } from '../lib/options'
+import { filterCropOptions, leafConfirmationApplies, type CropOption } from '../lib/cropChoice'
 const props = defineProps<{
   record: CaseRecord
   receipt?: RecognitionReceipt
   busy: boolean
-  cropOptions?: { id: string; name: string }[]
+  cropOptions?: CropOption[]
   ownerManualTrial?: boolean
   manualTrialCrops?: { id: string; name: string }[]
+  // 仅本机 live 模式的管理员试用：器官检查未经认证时可勾选“这是清晰的叶片照片”。
+  leafConfirmation?: boolean
+  // 作物确认或纠正提交后、收到回应前显示的文字；此时旧结果不显示。
+  pending?: string
 }>()
 const emit = defineEmits<{
   photo: [id?: string]
   source: [source: Source]
   edit: []
   retry: []
-  'confirm-crop': [imageId: string, cropId: string, manualTrial?: boolean]
+  'confirm-crop': [imageId: string, cropId: string, manualTrial?: boolean, leafConfirmed?: boolean]
   scope: []
 }>()
 const details = ref(false)
 const correctingCrop = ref(false)
+const cropQuery = ref('')
+const cropLeafConfirmed = ref(false)
+// 列表里当前选中的作物。叶片确认只与“当前照片的 ID + 这个作物 ID”绑定。
+const draftCrop = ref('')
+const draftCropName = computed(
+  () => props.cropOptions?.find((item) => item.id === draftCrop.value)?.name || '',
+)
+// 只有带就绪试用专家的作物才会带叶片确认标记；其余作物不带，避免误报专家未就绪。
+const leafTrialCrops = computed(
+  () => new Set((props.manualTrialCrops || []).map((item) => item.id)),
+)
+const percent = (value?: number | null) =>
+  value === undefined || value === null ? '' : Math.round(value * 100) + '%'
+// 作物可信、等待用户确认；排名靠前的作物不会被自动提交。
+const confirmingCrop = computed(
+  () => props.record.status === 'awaiting_crop_confirmation' && !!routing.value?.crop_id,
+)
+const choosingCrop = computed(
+  () =>
+    props.record.status === 'needs_crop_confirmation' && !!routing.value?.crop_candidates.length,
+)
+const cropChoices = computed(() => filterCropOptions(props.cropOptions || [], cropQuery.value))
+const leafConfirmationAllowed = computed(() => {
+  const photo = props.record.images.find((item) => item.id === photoEvidence.value?.image_id)
+  return (
+    !!props.leafConfirmation &&
+    !!photo &&
+    photo.quality?.issues?.length === 0 &&
+    leafConfirmationApplies(routing.value)
+  )
+})
+// 作物不可信时直接给出可搜索的列表，不默认提交排在前面的作物。
+const cropListOpen = computed(
+  () => correctingCrop.value || leafConfirmationAllowed.value || choosingCrop.value,
+)
 const manualTrialOpen = ref(false)
 const leafConfirmed = ref(false)
 const photoEvidence = computed(() => {
@@ -44,21 +84,51 @@ const manualTrialAllowed = computed(() => {
     photoEvidence.value?.quality_issues?.length === 0
   )
 })
-watch(
-  () => [props.record.id, photoEvidence.value?.image_id, manualTrialAllowed.value],
-  () => {
-    manualTrialOpen.value = false
-    leafConfirmed.value = false
-  },
-)
-function confirmCrop(id: string) {
+// 记录里识别结果的次数。发送对话消息只会更新记录的更新时间，不改变它，所以下面的重置以它为准。
+// 每个监听都按各个来源的值比较，换成新的记录对象本身不会触发重置。
+const resultCount = computed(() => props.record.versions?.length ?? 0)
+watch([() => props.record.id, () => photoEvidence.value?.image_id, manualTrialAllowed], () => {
+  manualTrialOpen.value = false
+  leafConfirmed.value = false
+})
+// 叶片确认只对当前这张照片和选中的作物有效；换照片、换作物或结果更新后要重新勾选。
+watch([() => props.record.id, () => photoEvidence.value?.image_id, resultCount], () => {
+  cropLeafConfirmed.value = false
+  draftCrop.value = ''
+})
+// 切换记录或识别结果更新后，纠正面板和搜索词回到初始状态。
+watch([() => props.record.id, resultCount], () => {
+  correctingCrop.value = false
+  cropQuery.value = ''
+})
+function confirmCrop(id: string, leafConfirmed = false) {
   const imageId = photoEvidence.value?.image_id
-  if (imageId && !props.busy) emit('confirm-crop', imageId, id)
+  if (imageId && !props.busy) emit('confirm-crop', imageId, id, undefined, leafConfirmed)
+}
+// 选择作物：不提供叶片确认的作物立即提交；提供时先选中，勾选叶片确认后再确认。
+function pickCrop(id: string) {
+  if (props.busy) return
+  if (!leafConfirmationAllowed.value || !leafTrialCrops.value.has(id)) {
+    confirmCrop(id)
+    return
+  }
+  if (draftCrop.value !== id) {
+    // 勾选属于上一个作物，换作物后立即失效。
+    draftCrop.value = id
+    cropLeafConfirmed.value = false
+    return
+  }
+  confirmCrop(id, cropLeafConfirmed.value)
+}
+function confirmDraft() {
+  if (draftCrop.value && !props.busy) confirmCrop(draftCrop.value, cropLeafConfirmed.value)
 }
 function toggleCropCorrection() {
   correctingCrop.value = !correctingCrop.value
+  cropQuery.value = ''
   manualTrialOpen.value = false
-  leafConfirmed.value = false
+  cropLeafConfirmed.value = false
+  draftCrop.value = ''
 }
 function toggleManualTrial() {
   manualTrialOpen.value = !manualTrialOpen.value
@@ -117,169 +187,278 @@ const retryable = computed(
       >
       <view class="result-copy">
         <text v-if="routing?.crop_id" class="photo-route">
-          {{ routing.crop_name }} · {{ routing.organ_name }} ·
+          <template v-if="confirmingCrop">照片可能是</template>{{ routing.crop_name
+          }}<template v-if="routing.crop_source === 'model' && routing.crop_score != null">
+            （作物判断分数 {{ percent(routing.crop_score) }}）</template
+          >
+          · {{ routing.organ_name
+          }}<template
+            v-if="
+              routing.organ_source === 'model' &&
+              routing.organ_verified &&
+              routing.organ_score != null
+            "
+          >
+            （部位判断分数 {{ percent(routing.organ_score) }}）</template
+          >
+          ·
           {{
             routing.crop_source === 'model'
-              ? '自动识别'
+              ? '模型判断'
               : routing.crop_source === 'user_manual_trial'
                 ? '手动试用（实验）'
-                : '已核对作物'
+                : '已确认作物'
           }}
         </text>
         <view class="result-state"
-          ><text>{{ statusLabel(record.status) }}</text
+          ><text>{{ statusLabel(record.status, (receipt || record.recognition)?.outcome) }}</text
           ><text v-if="record.experimental">实验识别</text></view
         >
-        <view class="diagnosis-heading"
-          ><text class="diagnosis-name">{{ record.title }}</text
-          ><view v-if="score !== null" class="diagnosis-score"
-            ><text>{{ (score * 100).toFixed(1) }}<text>%</text></text
-            ><text>模型匹配分数</text></view
-          ></view
-        >
-        <text class="diagnosis-summary">{{ record.advice.summary }}</text>
-        <view
-          v-if="record.status === 'needs_crop_confirmation' && routing?.crop_candidates.length"
-          class="crop-confirmation"
-        >
-          <text>这张照片更像哪种作物？</text>
-          <view
-            ><button
-              v-for="item in routing.crop_candidates"
-              :key="item.id"
-              class="button quiet"
-              :disabled="busy"
-              @click="confirmCrop(item.id)"
-            >
-              {{ item.name }}
-            </button></view
+        <text v-if="pending" class="correction-pending" role="status">{{ pending }}</text>
+        <template v-else>
+          <view class="diagnosis-heading"
+            ><text class="diagnosis-name">{{ record.title }}</text
+            ><view v-if="score !== null" class="diagnosis-score"
+              ><text>{{ (score * 100).toFixed(1) }}<text>%</text></text
+              ><text>模型匹配分数</text></view
+            ></view
           >
-        </view>
-        <view v-if="photoEvidence && !record.is_demo" class="crop-correction">
-          <button
-            class="text-button"
-            :disabled="busy"
-            :aria-expanded="correctingCrop"
-            @click="toggleCropCorrection"
-          >
-            {{ routing?.crop_id ? '识别错了？更正作物' : '手动核对作物' }}
-          </button>
+          <text class="diagnosis-summary">{{ record.advice.summary }}</text>
           <view
-            v-if="correctingCrop"
+            v-if="confirmingCrop"
             class="crop-confirmation"
             role="group"
-            aria-label="更正照片中的作物"
+            aria-label="确认照片中的作物"
           >
-            <button
-              v-for="item in cropOptions || []"
-              :key="item.id"
-              class="button quiet"
-              :disabled="busy"
-              @click="confirmCrop(item.id)"
-            >
-              {{ item.name }}
-            </button>
-          </view>
-          <button v-if="record.crop" class="text-button" :disabled="busy" @click="emit('scope')">
-            查看识别范围
-          </button>
-          <button
-            v-if="manualTrialAllowed"
-            class="text-button"
-            :disabled="busy"
-            :aria-expanded="manualTrialOpen"
-            @click="toggleManualTrial"
-          >
-            手动试用叶病模型（实验）
-          </button>
-          <view
-            v-if="manualTrialAllowed && manualTrialOpen"
-            class="crop-confirmation"
-            role="group"
-            aria-label="手动试用叶病模型"
-          >
-            <text>实验模型可能误判。确认照片主体是叶片，再选择作物。</text>
-            <button
-              class="button quiet"
-              :disabled="busy"
-              :aria-pressed="leafConfirmed"
-              @click="leafConfirmed = !leafConfirmed"
-            >
-              我确认这是叶片近照
-            </button>
+            <text>照片中的作物是{{ routing?.crop_name }}吗？确认后才会识别病害。</text>
+            <text class="crop-score-note">分数用于比较候选，不代表实际识别正确率。</text>
             <view>
               <button
-                v-for="item in manualTrialCrops || []"
-                :key="item.id"
-                class="button quiet"
-                :disabled="busy || !leafConfirmed"
-                @click="confirmManualTrial(item.id)"
+                class="button primary"
+                :disabled="busy"
+                @click="confirmCrop(routing?.crop_id || '')"
               >
-                {{ item.name }}
+                确认{{ routing?.crop_name }}并识别
+              </button>
+              <button
+                class="button quiet"
+                :disabled="busy"
+                :aria-expanded="correctingCrop"
+                @click="toggleCropCorrection"
+              >
+                更换作物
               </button>
             </view>
           </view>
-          <text v-if="photoEvidence.manual_trial" class="photo-route">
-            已按你确认的作物与叶片试用模型，原自动判断记录继续保留。
-          </text>
-        </view>
-        <ContentReference kind="recognition" />
-        <text v-if="score !== null" class="score-explanation"
-          >分数用于比较候选类别，不代表确诊概率。</text
-        >
-        <view class="brief-advice"
-          ><text class="advice-title">建议</text
-          ><view v-for="(action, index) in record.advice.actions.slice(0, 3)" :key="action"
-            ><text>{{ index + 1 }}</text
-            ><text>{{ action }}</text></view
-          ></view
-        >
-        <view v-if="record.advice.products.length" class="matched-products"
-          ><view v-for="product in record.advice.products" :key="product.id"
-            ><text>{{ product.name }}</text
-            ><text>{{ product.instructions }}</text
-            ><button
-              @click="emit('source', { title: product.name, url: product.label_url, date: '' })"
+          <view v-if="choosingCrop" class="crop-confirmation">
+            <text>暂不能确认作物。请从列表中选择，不会自动采用排在前面的作物。</text>
+            <view
+              ><button
+                v-for="item in routing?.crop_candidates || []"
+                :key="item.id"
+                class="button quiet"
+                :disabled="busy"
+                @click="pickCrop(item.id)"
+              >
+                {{ item.name }}
+              </button></view
             >
-              查看产品标签 ↗
-            </button></view
-          ></view
-        >
-        <button
-          v-if="retryable"
-          class="button quiet full-width result-retry"
-          :disabled="busy"
-          @click="emit('retry')"
-        >
-          重新识别现有照片
-        </button>
-        <RecognitionSummary
-          v-if="receipt && (record.images.length > 1 || record.status !== 'identified' || details)"
-          :result="receipt"
-        />
-        <button
-          v-if="record.images.length === 1 && record.status === 'identified'"
-          class="details-toggle"
-          :aria-expanded="details"
-          @click="details = !details"
-        >
-          {{ details ? '收起识别详情' : '查看识别详情' }}<text>{{ details ? '−' : '＋' }}</text>
-        </button>
-        <view v-if="record.advice.sources.length" class="brief-sources"
-          ><text>参考资料</text
-          ><button
-            v-for="source in record.advice.sources"
-            :key="source.url"
-            @click="emit('source', source)"
+          </view>
+          <view v-if="photoEvidence && !record.is_demo" class="crop-correction">
+            <button
+              v-if="!confirmingCrop && !choosingCrop && !leafConfirmationAllowed"
+              class="text-button"
+              :disabled="busy"
+              :aria-expanded="cropListOpen"
+              @click="toggleCropCorrection"
+            >
+              {{ routing?.crop_id ? '识别错了？更正作物' : '手动核对作物' }}
+            </button>
+            <view
+              v-if="cropListOpen"
+              class="crop-confirmation"
+              role="group"
+              aria-label="更正照片中的作物"
+            >
+              <template v-if="leafConfirmationAllowed">
+                <text class="crop-score-note"
+                  >叶片确认只对当前照片和你选中的作物有效，换作物后需要重新勾选。</text
+                >
+                <button
+                  class="button quiet"
+                  :disabled="busy || !draftCrop"
+                  :aria-pressed="cropLeafConfirmed"
+                  @click="cropLeafConfirmed = !cropLeafConfirmed"
+                >
+                  {{ cropLeafConfirmed ? '✓ ' : ''
+                  }}{{
+                    draftCrop
+                      ? `我确认这是${draftCropName}的清晰叶片照片（本机试用）`
+                      : '先选择作物，再确认这是它的清晰叶片照片（本机试用）'
+                  }}
+                </button>
+              </template>
+              <input
+                v-model="cropQuery"
+                class="crop-search"
+                type="text"
+                placeholder="搜索作物"
+                aria-label="搜索作物"
+                confirm-type="search"
+              />
+              <view>
+                <button
+                  v-for="item in cropChoices"
+                  :key="item.id"
+                  class="button quiet"
+                  :disabled="busy"
+                  :aria-pressed="draftCrop === item.id || undefined"
+                  @click="pickCrop(item.id)"
+                >
+                  {{ item.name }}<text v-if="item.supported === false">暂不支持</text>
+                </button>
+                <text v-if="!cropChoices.length" class="crop-score-note">没有匹配的作物</text>
+                <!-- 确认或更正作物后仍可撤回：服务端用 expected_request_id 判断这次操作基于的结果。 -->
+                <button class="button quiet" :disabled="busy" @click="confirmCrop('other')">
+                  不确定/其他
+                </button>
+                <button
+                  v-if="leafConfirmationAllowed && draftCrop"
+                  class="button primary"
+                  :disabled="busy"
+                  @click="confirmDraft"
+                >
+                  确认{{ draftCropName }}并识别
+                </button>
+              </view>
+            </view>
+            <button v-if="record.crop" class="text-button" :disabled="busy" @click="emit('scope')">
+              查看识别范围
+            </button>
+            <button
+              v-if="manualTrialAllowed"
+              class="text-button"
+              :disabled="busy"
+              :aria-expanded="manualTrialOpen"
+              @click="toggleManualTrial"
+            >
+              手动试用叶病模型（实验）
+            </button>
+            <view
+              v-if="manualTrialAllowed && manualTrialOpen"
+              class="crop-confirmation"
+              role="group"
+              aria-label="手动试用叶病模型"
+            >
+              <text>实验模型可能误判。确认照片主体是叶片，再选择作物。</text>
+              <button
+                class="button quiet"
+                :disabled="busy"
+                :aria-pressed="leafConfirmed"
+                @click="leafConfirmed = !leafConfirmed"
+              >
+                我确认这是叶片近照
+              </button>
+              <view>
+                <button
+                  v-for="item in manualTrialCrops || []"
+                  :key="item.id"
+                  class="button quiet"
+                  :disabled="busy || !leafConfirmed"
+                  @click="confirmManualTrial(item.id)"
+                >
+                  {{ item.name }}
+                </button>
+              </view>
+            </view>
+            <text v-if="photoEvidence.manual_trial" class="photo-route">
+              已按你确认的作物与叶片试用模型，原自动判断记录继续保留。
+            </text>
+          </view>
+          <ContentReference kind="recognition" />
+          <text v-if="score !== null" class="score-explanation"
+            >分数用于比较候选类别，不代表确诊概率。</text
           >
-            {{ source.title }} ↗
-          </button></view
-        >
+          <view class="brief-advice"
+            ><text class="advice-title">建议</text
+            ><view v-for="(action, index) in record.advice.actions.slice(0, 3)" :key="action"
+              ><text>{{ index + 1 }}</text
+              ><text>{{ action }}</text></view
+            ></view
+          >
+          <view v-if="record.advice.products.length" class="matched-products"
+            ><view v-for="product in record.advice.products" :key="product.id"
+              ><text>{{ product.name }}</text
+              ><text>{{ product.instructions }}</text
+              ><button
+                @click="emit('source', { title: product.name, url: product.label_url, date: '' })"
+              >
+                查看产品标签 ↗
+              </button></view
+            ></view
+          >
+          <button
+            v-if="retryable"
+            class="button quiet full-width result-retry"
+            :disabled="busy"
+            @click="emit('retry')"
+          >
+            重新识别现有照片
+          </button>
+          <RecognitionSummary
+            v-if="
+              receipt && (record.images.length > 1 || record.status !== 'identified' || details)
+            "
+            :result="receipt"
+          />
+          <button
+            v-if="record.images.length === 1 && record.status === 'identified'"
+            class="details-toggle"
+            :aria-expanded="details"
+            @click="details = !details"
+          >
+            {{ details ? '收起识别详情' : '查看识别详情' }}<text>{{ details ? '−' : '＋' }}</text>
+          </button>
+          <view v-if="record.advice.sources.length" class="brief-sources"
+            ><text>参考资料</text
+            ><button
+              v-for="source in record.advice.sources"
+              :key="source.url"
+              @click="emit('source', source)"
+            >
+              {{ source.title }} ↗
+            </button></view
+          >
+        </template>
       </view></view
     >
   </view>
 </template>
 <style scoped>
+.correction-pending {
+  display: block;
+  margin: 14px 0 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.crop-score-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.crop-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
 .photo-route {
   display: block;
   color: var(--muted);

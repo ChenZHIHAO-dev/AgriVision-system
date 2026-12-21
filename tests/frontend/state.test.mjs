@@ -200,6 +200,20 @@ test('demo login opens the selected photo case without simulating a new question
   await assert.rejects(app.previewRequest(path, 'GET'), /已不存在/)
 })
 
+test('choosing "unsure/other" in the preview clears the confirmed crop instead of failing', async () => {
+  const app = fresh('preview')
+  const record = await app.previewUpload('/api/cases', previewPhoto, { crop: 'wheat' })
+  const updated = await app.previewRequest(
+    `/api/cases/${record.id}/images/${record.images[0].id}/crop`,
+    'POST',
+    { crop: 'other' },
+  )
+  assert.equal(updated.crop, null)
+  assert.equal(updated.crop_name, '作物待补充')
+  assert.equal(updated.status, 'needs_crop_confirmation')
+  assert.equal(updated.disease_id, null)
+})
+
 async function demoMember() {
   const app = fresh('preview')
   await app.auth.previewLogin()
