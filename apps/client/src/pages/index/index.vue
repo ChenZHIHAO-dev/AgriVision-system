@@ -92,6 +92,9 @@ import {
   type DataMode,
 } from '../../lib/api'
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
+import { type CropOption } from '../../lib/cropChoice'
+import { createCropCorrection } from '../../lib/cropCorrection'
+import { diseaseModelReady } from '../../lib/crops'
 import { knowledgeModelSupported } from '../../lib/knowledgeGroups'
 import { auth, user, accountAvatarSource, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
@@ -164,12 +167,52 @@ const meta = ref<Meta | null>(null),
   busyText = ref(''),
   error = ref('')
 const correctionCrops = computed(() => {
-  const names = new Map<string, string>(crops.map((item) => [item.id, item.name]))
+  const options: Record<string, CropOption> = {}
+  for (const item of crops)
+    options[item.id] = { id: item.id, name: item.name, aliases: item.aliases }
   for (const id of meta.value?.crop_recognition?.labels || []) {
-    if (!['other', 'unknown'].includes(id))
-      names.set(id, meta.value?.crop_recognition?.label_names?.[id] || id)
+    if (!['other', 'unknown'].includes(id) && !options[id])
+      options[id] = { id, name: meta.value?.crop_recognition?.label_names?.[id] || id }
   }
-  return [...names].map(([id, name]) => ({ id, name }))
+  // 没有就绪病害专家的作物仍可选择，结果页会标明暂不支持。
+  const choices = Object.values(options).map((item) => ({
+    ...item,
+    supported: diseaseModelReady(meta.value?.models || [], item.id),
+  }))
+  // 有就绪病害模型的作物排在前面，其余标明暂不支持。
+  return [...choices.filter((item) => item.supported), ...choices.filter((item) => !item.supported)]
+})
+// 作物确认或纠正提交后、收到回应前显示的文字；此时页面不显示旧的病害结果。
+const cropPending = ref('')
+// 作物确认与纠正：只有最新且仍属于当前记录的请求会更新页面、解除“处理中”或报告错误；
+// 遇到 409 或没有回应（超时、断网）时只读取最新记录交给用户再次确认，不自动重放。
+const cropCorrection = createCropCorrection({
+  send: ({ caseId, imageId, cropId, expectedRequestId, manualTrial, leafConfirmed }) =>
+    request<CaseRecord>(`/api/cases/${caseId}/images/${imageId}/crop`, 'POST', {
+      crop: cropId,
+      // 告诉服务端这次操作基于哪一次识别结果；结果已被更新时，服务端会拒绝覆盖。
+      ...(expectedRequestId ? { expected_request_id: expectedRequestId } : {}),
+      ...(manualTrial ? { manual_trial: true, leaf_confirmed: true } : {}),
+      ...(leafConfirmed ? { leaf_confirmed: true } : {}),
+    }),
+  reload: (caseId) => request<CaseRecord>('/api/cases/' + caseId),
+  currentCaseId: () => current.value?.id ?? null,
+  onPending: (_caseId, text) => {
+    cropPending.value = text
+    busyText.value = text
+  },
+  onRestored: () => {
+    cropPending.value = ''
+  },
+  onApplied: (record) => {
+    cropPending.value = ''
+    current.value = record
+    lastPhotoCase.value = record
+  },
+  onError: showError,
+  onBusy: (value) => {
+    busy.value = value
+  },
 })
 const records = ref<CaseRecord[]>([]),
   cards = ref<KnowledgeCard[]>([]),
@@ -307,6 +350,13 @@ const resultOpen = computed(() =>
 const inspecting = computed(
   () => viewPath.value.layers[viewPath.value.layers.length - 1] === 'inspector',
 )
+// 打开结果页时清掉上一条记录留下的错误提示。
+watch(resultOpen, (open) => {
+  if (open) {
+    error.value = ''
+    cropPending.value = ''
+  }
+})
 const backLabel = computed(() =>
   !chatMode.value && tab.value === 'knowledge'
     ? libraryParent.value === 'identify'
@@ -462,7 +512,13 @@ function showToast(text: string) {
   }, 2600)
 }
 function showError(value: unknown) {
-  error.value = value instanceof Error ? value.message : '操作未完成，请重试'
+  // 作物确认与纠正报告的原因（已载入最新记录、结果不确定、未完成）是文字；ApiError 仍在下面按 401 处理。
+  error.value =
+    typeof value === 'string' && value.trim()
+      ? value
+      : value instanceof Error
+        ? value.message
+        : '操作未完成，请重试'
   if (value instanceof ApiError && value.status === 401 && mode.value === 'live') {
     // 只恢复页面与未发送草稿；重新登录不能自动重复付费提问。
     const targetId = current.value?.id
@@ -916,6 +972,9 @@ async function openCase(id: string) {
     requestConsultationLogin('history', null, id)
     return
   }
+  // 切换记录：上一条记录里尚未返回的作物请求不再影响页面。
+  cropCorrection.invalidate()
+  cropPending.value = ''
   rememberDraft()
   busy.value = true
   busyText.value = '正在读取记录…'
@@ -949,24 +1008,33 @@ async function retryRecognition() {
     busy.value = false
   }
 }
-async function confirmPhotoCrop(imageId: string, cropId: string, manualTrial = false) {
+async function confirmPhotoCrop(
+  imageId: string,
+  cropId: string,
+  manualTrial = false,
+  leafConfirmed = false,
+) {
   if (!current.value || busy.value) return
   if (manualTrial && !manualTrialCrops.value.some((item) => item.id === cropId)) return
-  busy.value = true
-  busyText.value = manualTrial ? '正在试用叶病模型…' : '正在核对照片并更新结果…'
-  try {
-    current.value = await request<CaseRecord>(
-      `/api/cases/${current.value.id}/images/${imageId}/crop`,
-      'POST',
-      { crop: cropId, ...(manualTrial ? { manual_trial: true, leaf_confirmed: true } : {}) },
-    )
-    lastPhotoCase.value = current.value
-    await refresh()
-  } catch (value) {
-    showError(value)
-  } finally {
-    busy.value = false
-  }
+  // 叶片确认只在本机 live 模式的管理员试用中发送；服务端还会独立校验身份与环境。
+  const confirmedLeaf = !manualTrial && leafConfirmed && isAdmin.value && mode.value === 'live'
+  const caseId = current.value.id
+  // 告诉服务端这次操作基于哪一次识别结果；结果已被更新时，服务端会拒绝覆盖。
+  const seenVersions = current.value.versions.filter((item) => item.image_id === imageId)
+  const seen = seenVersions.length ? seenVersions[seenVersions.length - 1].request_id : undefined
+  const cropName = correctionCrops.value.find((item) => item.id === cropId)?.name || ''
+  const outcome = await cropCorrection.run(
+    { caseId, imageId, cropId, expectedRequestId: seen, manualTrial, leafConfirmed: confirmedLeaf },
+    manualTrial
+      ? '正在试用叶病模型…'
+      : cropId === 'other'
+        ? '正在清除旧结果并记录你的选择…'
+        : `作物已改为${cropName}，正在重新检查并识别…`,
+  )
+  // 未完成、结果待核对或已丢弃的请求由 cropCorrection 显示说明；这里不重放。
+  if (outcome !== 'applied') return
+  if (cropId === 'other') showToast('已记录：暂不确定作物。可稍后再选择，或补充整株照片')
+  await refresh()
 }
 function openResultScope() {
   if (!current.value?.crop) return
@@ -1698,6 +1766,7 @@ function newFromDrawer() {
                 <RecognitionSummary
                   v-if="
                     currentReceipt?.image_received &&
+                    !cropPending &&
                     (!current.messages.length || pendingImages.length)
                   "
                   :result="currentReceipt"
@@ -1750,16 +1819,26 @@ function newFromDrawer() {
                       v-if="
                         message.role === 'assistant' &&
                         message.recognition &&
+                        !message.superseded &&
                         !['recognition', 'clarification'].includes(message.provider)
                       "
                       :result="message.recognition"
                       compact
-                    /><MarkdownMessage
-                      v-if="message.role === 'assistant'"
+                    /><text
+                      v-else-if="message.role === 'assistant' && message.superseded"
+                      class="superseded-note"
+                      >这条识别回执已被更正后的结果取代，不再代表当前结果。</text
+                    ><MarkdownMessage
+                      v-if="
+                        message.role === 'assistant' &&
+                        !(message.superseded && message.provider === 'recognition')
+                      "
                       :content="message.text"
-                    /><text v-else class="message-bubble" :selectable="true">{{
-                      message.text
-                    }}</text
+                    /><text
+                      v-else-if="message.role !== 'assistant'"
+                      class="message-bubble"
+                      :selectable="true"
+                      >{{ message.text }}</text
                     ><ContentReference
                       v-if="message.role === 'assistant'"
                       :kind="
@@ -1992,7 +2071,9 @@ function newFromDrawer() {
                       ><text class="muted small"
                         >{{ record.crop_name }} · {{ dateLabel(record.updated_at) }}</text
                       ></view
-                    ><text class="badge">{{ statusLabel(record.status) }}</text></button
+                    ><text class="badge">{{
+                      statusLabel(record.status, record.recognition?.outcome)
+                    }}</text></button
                   ><button class="icon-button" aria-label="删除记录" @click="deleteTarget = record">
                     <AppIcon name="trash" :size="18" /></button></view
               ></view>
@@ -2047,9 +2128,11 @@ function newFromDrawer() {
         :record="current"
         :receipt="currentReceipt"
         :busy="busy"
+        :pending="cropPending"
         :crop-options="correctionCrops"
         :owner-manual-trial="manualTrialCrops.length > 0"
         :manual-trial-crops="manualTrialCrops"
+        :leaf-confirmation="manualTrialCrops.length > 0"
         @photo="viewPhoto"
         @source="openSource"
         @edit="editCase"
@@ -2664,6 +2747,12 @@ function newFromDrawer() {
   font-size: 10px;
   color: var(--muted);
   margin-left: 8px;
+}
+.superseded-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--muted);
 }
 .message-bubble {
   white-space: pre-wrap;

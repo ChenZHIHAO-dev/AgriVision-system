@@ -43,6 +43,21 @@ class ModelRegistry:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
+    def unavailable_reason(self, crop):
+        """Why `metadata` rejected an expert; never loads weights or evidence files."""
+        path = self.settings.models / crop / "metadata.json"
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return "expert_not_found"
+        except (OSError, ValueError):
+            return "expert_unreadable"
+        if not isinstance(raw, dict):
+            return "expert_unreadable"
+        if is_owner_trial(raw):
+            return "expert_not_permitted"
+        return "expert_disabled"
+
     def status(self):
         torch_available = importlib.util.find_spec("torch") is not None
         statuses = []

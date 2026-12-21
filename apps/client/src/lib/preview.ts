@@ -270,6 +270,16 @@ export async function previewRequest(
     const record = get(cropCorrection[1])
     if (!record.images.some((image) => image.id === cropCorrection[2]))
       throw new Error('照片不存在')
+    if (data.crop === 'other') {
+      // “不确定/其他”与联网模式一致：不假定作物，清除之前的病害结论和已确认的作物。
+      record.crop = null
+      record.crop_name = '作物待补充'
+      record.disease_id = null
+      record.candidates = []
+      record.status = 'needs_crop_confirmation'
+      record.title = '暂不能确认作物，请从列表中选择照片中的作物'
+      return put(record)
+    }
     if (!Object.prototype.hasOwnProperty.call(cropNames, data.crop))
       throw new Error('该作物不在本版可核对范围内')
     record.crop = data.crop as Crop

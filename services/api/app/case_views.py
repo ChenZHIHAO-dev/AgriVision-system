@@ -25,6 +25,7 @@ def case_advice(case, receipt, knowledge):
         advice["sources"] = list(sources.values())
     return advice
 
+
 def serialize_case(case, *, store, auth, knowledge, session_token):
     result = dict(case)
     record_owner = store.owner_of(case["id"])
@@ -47,6 +48,27 @@ def serialize_case(case, *, store, auth, knowledge, session_token):
     result["advice"] = case_advice(case, result["recognition"], knowledge)
     result["messages"] = store.messages(case["id"])
     return result
+
+
+def supersede_receipts(store, case_id, image_ids, *, superseded_by, created_at):
+    """Mark the recognition receipts that a new result of these photos replaces.
+
+    The messages stay in the transcript as audit history. A receipt is linked
+    to a photo when its per-image results name that photo, so a receipt about
+    other photos of the same record is left alone.
+    """
+    def mark(message):
+        receipt = message.get("recognition")
+        if not receipt or message.get("superseded"):
+            return False
+        linked = [item.get("image_id") for item in receipt.get("image_results") or []
+                  if item.get("image_id") in image_ids]
+        if not linked:
+            return False
+        message["superseded"] = {"image_ids": linked, "request_id": superseded_by, "created_at": created_at}
+        return True
+    store.update_messages(case_id, mark)
+
 
 def seed_photo_transcript(case, *, store, knowledge):
     receipt = recognition_state(case)

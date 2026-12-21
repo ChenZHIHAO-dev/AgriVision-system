@@ -35,7 +35,9 @@ export function dateLabel(value: string) {
     hour12: false,
   })
 }
-export function statusLabel(status: string) {
+export function statusLabel(status: string, outcome?: string) {
+  // 器官检查未经模型认证时，停下来的原因不是照片不合格，不提示重拍。
+  if (status === 'needs_leaf_photo' && outcome === 'organ_not_verified') return '暂无法验证叶片'
   return (
     (
       {
@@ -45,9 +47,10 @@ export function statusLabel(status: string) {
         uncertain: '待补充信息',
         needs_retake: '建议补拍',
         needs_model: '待模型识别',
-        needs_crop_confirmation: '待核对作物',
+        awaiting_crop_confirmation: '待确认作物',
+        needs_crop_confirmation: '待选择作物',
         needs_leaf_photo: '请补充叶片近照',
-        unsupported_crop_disease: '模型准备中',
+        unsupported_crop_disease: '暂不支持',
         model_error: '识别待重试',
       } as Record<string, string>
     )[status] || '历史记录'
