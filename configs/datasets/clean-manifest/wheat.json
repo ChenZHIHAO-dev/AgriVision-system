@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "crop": "wheat",
+  "task": "disease",
+  "organs": [
+    "leaf"
+  ],
+  "splits": [
+    "train",
+    "val",
+    "test"
+  ],
+  "rights_rule": "allowed-uses-v1",
+  "catalog": "data/catalog/sources.jsonl",
+  "labels": "configs/labels/wheat-review.json",
+  "data_root": "data/wheat",
+  "source_table": {
+    "path": "data/wheat/prepared/sources.csv",
+    "joins": [
+      {
+        "path": "data/wheat/prepared/manifest.csv",
+        "on": "path",
+        "columns": {
+          "sha256": "sha256",
+          "group": "group",
+          "split": "split"
+        }
+      }
+    ]
+  },
+  "organ": {
+    "column": "part",
+    "match": "exact",
+    "values": {
+      "叶片": "leaf"
+    }
+  },
+  "automatic_checks": {
+    "checked_at": "unknown",
+    "note": "仅自动检查"
+  },
+  "sources": {
+    "henan-yuanyang-15621359": {
+      "catalog_id": "zenodo_15621359_henan_yuanyang_wheat"
+    },
+    "mswdd2022": {
+      "catalog_id": "mswdd2022"
+    },
+    "jic-7307816": {
+      "catalog_id": "zenodo_7307816_jic_wheat"
+    }
+  },
+  "reviews": {},
+  "exposure_history": "listed as a {split} row of the previous wheat manifest; that manifest is referenced by the existing wheat training configurations",
+  "protected": {
+    "sealed_test": {
+      "list": "data/wheat/prepared/manifest.csv",
+      "root": "",
+      "split": "test"
+    },
+    "evaluation": [],
+    "legacy_validation": []
+  },
+  "fingerprints": [
+    "docs/local/reviews/wheat/dedup/fingerprints.jsonl"
+  ],
+  "rules": [
+    "Draft: the wheat review and deduplication are in progress; no source has a review rule, so every row stays pending and nothing is trainable.",
+    "Rows of the test split of the previous manifest are listed as reference rows and are the sealed test list."
+  ]
+}

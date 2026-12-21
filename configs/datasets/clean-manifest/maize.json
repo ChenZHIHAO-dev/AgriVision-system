@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "crop": "maize",
+  "task": "disease",
+  "organs": [
+    "leaf"
+  ],
+  "splits": [
+    "train",
+    "val"
+  ],
+  "rights_rule": "allowed-uses-v1",
+  "catalog": "data/catalog/sources.jsonl",
+  "labels": "configs/labels/maize.json",
+  "data_root": "",
+  "source_table": {
+    "path": "docs/local/overnight-20261220/data/archive-training-metadata/multisource/maize/sources.csv"
+  },
+  "proposal": "docs/local/reviews/maize/dedup-phash/maize-revised-proposal-v2",
+  "organ": {
+    "column": "organ",
+    "match": "prefix",
+    "values": {
+      "leaf": "leaf"
+    },
+    "fingerprint_values": {
+      "leaf": "leaf"
+    },
+    "folder_markers": {
+      "leaf": [
+        "leaf_images/",
+        "cornleafdiseasecollection/"
+      ]
+    }
+  },
+  "automatic_checks": {
+    "checked_at": "2026-12-22",
+    "note": "仅自动检查"
+  },
+  "sources": {
+    "pretoria-field-20237613-v1": {
+      "catalog_id": "pretoria_field_20237613_v1",
+      "review": "field"
+    },
+    "mendeley-w56xxnykcc-v1": {
+      "catalog_id": "mendeley_w56xxnykcc_v1",
+      "review": "field"
+    },
+    "plantwild_v1": {
+      "catalog_id": "plantwild_v1_v2",
+      "review": "plantwild",
+      "labels": {
+        "corn gray leaf spot": "maize_gray_leaf_spot",
+        "corn northern leaf blight": "maize_northern_blight"
+      }
+    },
+    "fieldplant-rf-v11": {
+      "catalog_id": "fieldplant_rf_v11",
+      "review": "fieldplant",
+      "labels": {
+        "Corn Healthy": "healthy",
+        "Corn Gray leaf spot": "maize_gray_leaf_spot"
+      },
+      "parent": {
+        "marker": ".rf.",
+        "prefix": "fieldplant:"
+      }
+    },
+    "plantvillage-maize-color": {
+      "catalog_id": "plantvillage_maize_color",
+      "review": "automatic"
+    }
+  },
+  "reviews": {
+    "field": {
+      "kind": "blind_vote",
+      "title": "Field",
+      "record": "docs/local/reviews/maize/field/final-decisions.json",
+      "key": "sha256",
+      "decision_field": "status",
+      "label_check": "standard",
+      "check_path": true,
+      "require_reason": true,
+      "rounds": [
+        "vote1",
+        "vote2",
+        "vote3"
+      ],
+      "votes": {
+        "none_or_healthy": "healthy",
+        "gray_leaf_spot": "maize_gray_leaf_spot",
+        "northern_blight": "maize_northern_blight",
+        "common_rust": "maize_common_rust"
+      },
+      "healthy_vote": "none_or_healthy",
+      "decisions": {
+        "accepted_proxy": "accepted_proxy",
+        "quarantine": "quarantine"
+      },
+      "accepted": "accepted_proxy",
+      "capture_type": "reason_prefix",
+      "reason_prefix": "拍摄类型不是叶片",
+      "reviewer": "GLM-5.4 subagents, source label hidden",
+      "reviewed_at": "2026-12-22",
+      "evidence": {
+        "min_support": 1,
+        "min_judgements": 1,
+        "need": "one supporting round"
+      },
+      "missing": {
+        "code": "blind_review_missing",
+        "detail": "no blind conclusion"
+      }
+    },
+    "plantwild": {
+      "kind": "blind_vote",
+      "title": "PlantWild",
+      "record": "docs/local/reviews/maize/plantwild/final-decisions.json",
+      "member_index": "docs/local/reviews/maize/plantwild/meta.json",
+      "key": "member",
+      "label_check": "vote",
+      "rounds": [
+        "A",
+        "B",
+        "C"
+      ],
+      "votes": {
+        "none_or_healthy": "healthy",
+        "gray_leaf_spot": "maize_gray_leaf_spot",
+        "northern_blight": "maize_northern_blight",
+        "common_rust": "maize_common_rust"
+      },
+      "healthy_vote": "none_or_healthy",
+      "decisions": {
+        "保留": "accepted_proxy",
+        "排除": "excluded",
+        "隔离": "quarantine"
+      },
+      "accepted": "保留",
+      "capture_type": "vote_types",
+      "vote_types": true,
+      "shot": true,
+      "reviewer": "unknown (blind rounds A/B/C; model version not recorded in the review file)",
+      "reviewed_at": "2026-12-22",
+      "evidence": {
+        "min_support": 1,
+        "min_judgements": 2,
+        "need": "two judgements, at least one of them supporting"
+      },
+      "missing": {
+        "code": "blind_review_missing",
+        "detail": "no blind conclusion"
+      }
+    },
+    "fieldplant": {
+      "kind": "owner_manual",
+      "record": "docs/local/reviews/maize/fieldplant/review.csv",
+      "missing": {
+        "code": "fieldplant_review_missing",
+        "detail": "no owner conclusion"
+      },
+      "key": "member"
+    }
+  },
+  "excluded_sources": {
+    "leafnet2-main": {
+      "code": "source_license_unresolved",
+      "evidence": "ruling of 2026-12-22"
+    }
+  },
+  "ruling": "ruling of 2026-12-22",
+  "legacy_rights": {
+    "note": "The rule of the maize versions up to v20261222-04, read only to compare a rebuild with them.",
+    "sources": {
+      "pretoria-field-20237613-v1": {
+        "license": "CC BY 4.0"
+      },
+      "mendeley-w56xxnykcc-v1": {
+        "license": "CC-BY-4.0"
+      },
+      "plantwild_v1": {
+        "license": "CC BY-NC-ND 4.0",
+        "pending_rights_admitted": true
+      },
+      "fieldplant-rf-v11": {
+        "license": "CC BY 4.0",
+        "pending_rights_admitted": true
+      },
+      "plantvillage-maize-color": {
+        "license": "CC BY-SA 3.0"
+      }
+    }
+  },
+  "exposure_history": "listed as a {split} row of the previous multisource manifest; that manifest is referenced by the existing maize-archive training configurations",
+  "protected": {
+    "sealed_test": {
+      "list": "data/maize/prepared/manifest.csv",
+      "root": "data/maize/prepared/images",
+      "split": "test"
+    },
+    "evaluation": [
+      "data/maize/evaluation/pretoria-field.csv",
+      "data/maize/evaluation/pretoria-field-single-supported.csv"
+    ],
+    "legacy_validation": [
+      "data/maize/prepared/manifest.csv",
+      "data/maize/prepared-archive/manifest.csv",
+      "data/maize/prepared-field/manifest.csv",
+      "data/maize/prepared-field/manifest-admitted.csv",
+      "data/maize/prepared-field/manifest-mobile.csv"
+    ]
+  },
+  "fingerprints": [
+    ".cache/archive-intake/fingerprints.jsonl",
+    ".cache/archive-intake/protected-fingerprints.jsonl",
+    "docs/local/overnight-20261220/data/maize-healthy-local-fingerprints.jsonl",
+    "docs/local/reviews/maize/dedup-phash/fingerprints-added.jsonl"
+  ]
+}
