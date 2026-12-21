@@ -102,6 +102,8 @@ DINOv2-L reg4和BioCLIP 2 ViT-L已取得单份官方权重并固定SHA/许可；
 
 本轮核对六种分类病害清单，任意train/val/test之间的路径、原字节SHA和记录组交集均为0。作者物理叶ID不全，仍不能据此宣称完全没有未知同叶关系或已获得广泛田间独立样本。
 
+2026-12-22起，`scripts/prepare_archive_cohorts.py`、`scripts/audit_training_overlap.py`和`scripts/collect_archive_images.py`的pHash查重在两侧都索引并比较每种视图的全部四种变体（原图、镜像、上下翻转、旋转180度），FieldPlant标注框裁图的变体也参与，每一对图片按最小汉明距离只计一次。此前的SHA和pHash查重里，pHash每一侧只索引每种视图的第一个变体，可能漏掉只在其他变体上相近的图片对；本文别处引用的旧查重结果，例如萝卜“经全局SHA+pHash检查保守隔离378张近似候选”和作物叶域适配“联合缓存SHA/pHash与来源组检查0已知跨划分关系”，都是按旧方法得到的。按修正后的方法，玉米已对照各验证清单、封存测试集和外部评估清单重新扫描：16张训练图片在旧评估清单中有副本（15张文件字节相同，1张解码后像素相同），修订提案隔离29个训练行和1个验证行，复扫后跨划分命中为零；该提案尚未采用。番茄只重跑了归档候选的全局提案，找回35对跨划分的LeafNet2近似图片，现用番茄清单尚未逐项处置和复扫。其他作物尚未按修正后的方法复核。
+
 ## 3. 病害数据：来源、处理与固定规模
 
 标准入口为 `data/<作物>/prepared/{manifest.csv,labels.json,sources.csv,manifest.report.json}`。图片根通常是同目录 `images`；**萝卜的data_root为项目根**。胡萝卜检测使用 `data/carrot/optima-detection/prepared/manifest.json` 和COCO标注，data_root为 `data`。
