@@ -130,10 +130,11 @@ def resolution_counts(sources):
 
 # 总入口依次整理临时图片、构建带分组的清单、留存选中的图，然后一起发布产物。
 def build_dataset(selection, labels, output, seed=42, *, crop="wheat"):
+
     if not selection.photos:
         raise ValueError("筛选表没有可预处理的 keep 照片。请先确认类别和路径。")
-    selected_labels = {photo.label for photo in selection.photos}
-    labels = {label: name for label, name in labels.items() if label in selected_labels}
+    selected_labels = {photo.label for photo in selection.photos}  # set
+    labels = {label: name for label, name in labels.items() if label in selected_labels} # (键, 值) 
     output = output.resolve()
     if output.exists():
         raise FileExistsError(f"输出目录已存在，请使用新的目录名：{output}")

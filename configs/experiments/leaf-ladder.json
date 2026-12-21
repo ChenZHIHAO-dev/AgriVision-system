@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "run_id": "leaf-ladder-20261220",
+  "task": "disease_classification",
+  "crop": "radish",
+  "organ": "leaf",
+  "data_root": ".",
+  "prepared": "data/radish/prepared-5class",
+  "manifest": "data/radish/prepared-5class/manifest-admitted.csv",
+  "output": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220",
+  "inputs": {
+    "data/radish/prepared/manifest.csv": "4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced",
+    "data/radish/prepared/sources.csv": "420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2",
+    "data/radish/prepared/unsupported-mosaic.csv": "f01eb635bb318196f6ee373708accff97d269bdf4fc83c9f6f9a886ba4a9c303",
+    "data/radish/prepared/unsupported-mosaic-sources.csv": "eb130174af7472d9a6a8c06907f07b6e5cc19c0eef4c62e664bad414626dddcc",
+    "data/radish/review/visual-groups.json": "16d2771ef86c05017f0b24b78db65a282a0bc7622bd1ee09b5fc471da5103ca5",
+    "data/crop-identification/leaf-expansion/prepared/radish-prior-disease-mosaic.csv": "0ba34941230bf2a7b527686e603219a2cb17b94854a7e1b79d5cee58ba2ee522",
+    "docs/local/overnight-20261220/data/radish-train-quarantine.csv": "ab2a991a05556e68c9f48507d60e846830761ec3a6b2e5072b8b56001a8e1d17",
+    "docs/local/overnight-20261220/data/radish-overlap-summary.json": "efe5f0252c758ab99e0665b514ddf2819a7e89a34a2a16aafde4b821eba20898",
+    "docs/local/overnight-20261220/review/overlap-result-review.json": "4be1d4c4c919657d18134df7d728229ce2c6e5773b8ea84556f377a12562a6a1"
+  },
+  "labels": {
+    "healthy": "未发现本模型已支持病虫害的明显特征",
+    "radish_black_leaf_spot": "萝卜叶片黑斑（来源标签）",
+    "radish_downy_mildew": "萝卜霜霉病参考",
+    "radish_mosaic_virus": "萝卜花叶症状（来源标签，非病原确诊）",
+    "radish_flea_beetle": "萝卜跳甲取食痕参考"
+  },
+  "mosaic_group_roles": {
+    "c8a3ad4b1ccfa0edb82c": "train",
+    "f4e8b69a684e1387a548": "val"
+  },
+  "development_retirement_exceptions": [
+    "data/radish/prepared/unsupported-mosaic.csv",
+    "data/radish/prepared/unsupported-mosaic-sources.csv",
+    "data/crop-identification/leaf-expansion/prepared/radish-prior-disease-mosaic.csv"
+  ],
+  "expected_counts_before_global_overlap_exclusion": {"train": 1226, "val": 835},
+  "expected_groups_before_global_overlap_exclusion": {"train": 6, "val": 5},
+  "quarantine": {
+    "path": "docs/local/overnight-20261220/data/radish-train-quarantine.csv",
+    "sha256": "ab2a991a05556e68c9f48507d60e846830761ec3a6b2e5072b8b56001a8e1d17",
+    "input_manifest_sha256": "cb73280792da5e5c6651b77c1a04fc5ef20e8815cb9e905d4f397bff059f7017",
+    "count": 378,
+    "phash_hamming_threshold": 6,
+    "expected_counts_after": {"train": 848, "val": 835},
+    "expected_groups_after": {"train": 6, "val": 5},
+    "coverage_complete": false,
+    "known_missing_protected_identities": 7926,
+    "policy": "Exclude all 378 approximate pHash candidates conservatively; no same-leaf proof or false-positive exemptions. Historical wheat render gaps remain unresolved; EXPERIMENTAL_ONLY."
+  },
+  "development_only": true,
+  "low_group_warning": true,
+  "pretrained": {
+    "convnext_tiny": {
+      "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+      "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+    },
+    "dinov2_vitb14_reg4": {
+      "path": ".cache/torch/hub/checkpoints/dinov2_vitb14_reg4_pretrain.pth",
+      "sha256": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71"
+    }
+  },
+  "recipe": {
+    "input_size": 336,
+    "resize": "letterbox",
+    "seed": 42,
+    "batch_size": 2,
+    "threads": 2,
+    "c_values": [0.1, 1.0, 10.0],
+    "sample_weighting": "class-group",
+    "temperature": 1.0,
+    "threshold": 0.8,
+    "margin": 0.2,
+    "precision": "float32; matmul/cudnn TF32=false; highest",
+    "selection": "Each arm: earliest C maximizing fixed val Macro-F1. No seen-test, OOD or final-test selection."
+  },
+  "resources": {
+    "prepare_seconds": 180,
+    "admit_seconds": 180,
+    "profile_seconds": 180,
+    "probe_seconds": 900,
+    "dino-probe_seconds": 1200,
+    "adaptation-profile_seconds": 360,
+    "loss-profile_seconds": 360,
+    "fit_seconds": 3600,
+    "fusion_seconds": 1800,
+    "cpu_threads": 2,
+    "min_disk_bytes": 10000000000,
+    "min_gpu_free_start_bytes": 2147483648,
+    "max_cuda_allocated_bytes": 4831838208,
+    "max_cuda_reserved_bytes": 5368709120,
+    "min_gpu_free_bytes": 536870912,
+    "profile_images_per_class": 2,
+    "automatic_retry": false
+  },
+  "adaptation_profile": [
+    {"id": "lora-batch8", "adaptation": "lora", "batch_size": 8, "accumulation_steps": 1, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0},
+    {"id": "lp-ft-batch2", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0},
+    {"id": "supcon-batch4", "adaptation": "lora", "batch_size": 4, "accumulation_steps": 2, "training_views": 2, "train_loss": "supcon", "sam_rho": 0.0},
+    {"id": "sam-batch8", "adaptation": "lora", "batch_size": 8, "accumulation_steps": 1, "training_views": 1, "train_loss": "ce", "sam_rho": 0.05}
+  ],
+  "loss_profile": [
+    {"id": "full-ce-batch8", "adaptation": "full", "batch_size": 8, "accumulation_steps": 1, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0},
+    {"id": "full-supcon-batch4", "adaptation": "full", "batch_size": 4, "accumulation_steps": 2, "training_views": 2, "train_loss": "supcon", "sam_rho": 0.0},
+    {"id": "full-sam-batch2", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "ce", "sam_rho": 0.05}
+  ],
+  "fit_recipe": {
+    "epochs": 8,
+    "precision": "bf16",
+    "lora_rank": 4,
+    "lora_alpha": 8.0,
+    "gradient_checkpointing": true,
+    "weight_decay": 0.01,
+    "augmentation": "field",
+    "grad_clip": 1.0,
+    "supcon_temperature": 0.1,
+    "supcon_weight": 0.1,
+    "logitnorm_temperature": 0.04,
+    "logit_adjustment_tau": 1.0,
+    "label_smoothing": 0.0,
+    "initial_bundle": "L2-dino-probe/bundle",
+    "selection": "Earliest epoch maximizing fixed val Macro-F1; all eight epochs completed, no early stopping."
+  },
+  "fit_arms": {
+    "lora-ce": {"rung": "L2", "adaptation": "lora", "batch_size": 8, "accumulation_steps": 1, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0, "lr": 0.0001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "lora-batch8"},
+    "lp-ft": {"rung": "L2", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "lp-ft-batch2"},
+    "supcon-ce": {"rung": "L3", "adaptation": "full", "batch_size": 4, "accumulation_steps": 2, "training_views": 2, "train_loss": "ce", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "full-supcon-batch4", "profile_phase": "loss-profile"},
+    "supcon": {"rung": "L3", "adaptation": "full", "batch_size": 4, "accumulation_steps": 2, "training_views": 2, "train_loss": "supcon", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "full-supcon-batch4", "profile_phase": "loss-profile"},
+    "natural-ce": {"rung": "L3", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "ce", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "shuffle", "class_weight_power": 0.0, "profile": "lp-ft-batch2"},
+    "logit-adjustment": {"rung": "L3", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "logit-adjustment", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "shuffle", "class_weight_power": 0.0, "profile": "lp-ft-batch2"},
+    "logitnorm": {"rung": "L3", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "logitnorm", "sam_rho": 0.0, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "lp-ft-batch2"},
+    "sam": {"rung": "L3", "adaptation": "full", "batch_size": 2, "accumulation_steps": 4, "training_views": 1, "train_loss": "ce", "sam_rho": 0.05, "lr": 0.00001, "head_lr_multiplier": 5.0, "sampling": "class-group", "class_weight_power": 0.0, "profile": "full-sam-batch2", "profile_phase": "loss-profile"}
+  },
+  "fusion": {
+    "alphas": [0.0, 0.25, 0.5, 0.75, 1.0],
+    "selection": "WiSE: earliest alpha maximizing val Macro-F1. Soup: sort all completed DINO fine-tune arms by val Macro-F1, ties by configured order; accept addition only if val F1 does not decrease. No unknown/final selection.",
+    "expected_architecture": "dinov2_vitb14_reg4"
+  },
+  "method_notes": [
+    "Mosaic was an already-seen unsupported symptom diagnostic. User explicitly requests admission as a fifth known symptom. Original four-class manifests and roles stay unchanged; this new five-class development task has no independent mosaic final test.",
+    "Group assignment is fixed before new predictions: lexicographically first conservative mosaic group to train and the other to val. No image-level random split. Only one train and one val mosaic group; EXPERIMENTAL_ONLY.",
+    "Full training requires an independently approved global val/test SHA+pHash overlap exclusion receipt. Prepare/profile approval does not authorize fitting.",
+    "Threshold/margin are uncalibrated display defaults; no real unknown rejection claim. Old unsupported mosaic cannot also be counted as unknown."
+  ]
+}

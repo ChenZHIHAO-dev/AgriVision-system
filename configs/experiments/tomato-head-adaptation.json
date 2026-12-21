@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "tomato",
+  "device": "cpu",
+  "threads": 2,
+  "source_plan": {
+    "path": "configs/experiments/tomato-dinov2-large.json",
+    "sha256": "cdefa7b4c7e571e039bf32250d0db3528f799d5d7378d6f9c3e5ae6c3bd6936c"
+  },
+  "initial_head": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/head.npz",
+  "initial_metadata": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/metadata.json",
+  "inputs": {
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/head.npz": "fd07bdb75fcd2c717d963db2a913142ccf344f510cf09627b26b9e4bfda14fc0",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/metadata.json": "290ca7ff011051f71af1b0e91c395ed1a2c736f624af24e7271dc80a13cb87db",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/result.json": "2930a5774071b69bbf77f33d590bd3f26a3bb6286ec1d188cf6116b3d3904d54",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/search.json": "82c2796a9f1de35202e37152f2d411415a269ec7b2e3886cc5e8123bc8abcb73",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/identity.json": "9018bc3ac78a07771fc2811139d3310c9284a8f4c40c6f65fbf446df41a3be47",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/fit/source-snapshot.json": "7d92bbf9587841c3c2db327f6e3c7a1ba5e1715ff4cc448405dc5863f8d9b473",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/source/7474987612c493566cb87a06dcdc0f633bd5cebeac8b85cf0f1c015c581b3c3e.zip": "c198d9bc1e15eac4068adee734d783ddc5aacd725147f43c879afff970434e15"
+  },
+  "output": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads",
+  "resources": {
+    "fit_seconds": 300,
+    "max_rss_bytes": 4294967296,
+    "interpolate_seconds": 60,
+    "export_seconds": 60,
+    "knn_seconds": 120
+  },
+  "fit": {
+    "epochs": 20,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "seed": 42,
+    "grad_clip": 1.0,
+    "label_smoothing": 0.0,
+    "feature_dropout": 0.1,
+    "supcon_weight": 0.1,
+    "supcon_temperature": 0.1,
+    "logitnorm_temperature": 0.04
+  },
+  "interpolation_alphas": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "initializer_eligibility_proposal": "Protocol ambiguity clarification B: retain three field-trained LPs as initializer-eligible, PV-only matched source control fully reported alongside. Not an originally preregistered eligibility rule.",
+  "limitations": [
+    "Research-only author disease/healthy proxy labels; original pending-human, training_admission=false and rights flags preserved, not expert-confirmed pathology.",
+    "Canonical12609train/2577val includes PV12323+PlantWild38+Taiwan248 train. Original2590PVfinal and its held associations are excluded; no final image pixels read.",
+    "Whole Taiwan622 is seen development, retired as independent external. Only authorTrain248(healthy84/late77/bacterial87) in246 cached-similarity proxy components; authorTest127/associated/unsupported/original/aug/related holds excluded, groups are not plant counts.",
+    "Pre-registered engineering heuristic: equal class mass; within-class field total=min(.5,n_field_images/20); within-field source mass proportional to min(n_class_source_images,20), then fixed source groups/rows. Capped image counts are not independent information estimates. No inverse-frequency loss.",
+    "Compared with old proposed policy, Taiwan additions + total field cap + fixed source table change jointly; cannot attribute an observed difference to any single factor.",
+    "C/heads/epochs select only unchanged known PV val2577. No independent complete10class field validation exists here. Every class/source support, recall/confusion and sampling mass must be reported.",
+    "PlantDoc19 remains explicit external reference containing only early10/late6/bacterial3; seven supported classes absent. No model/C/method/threshold chosen from this subset; observed-class scores cannot establish complete-task field performance.",
+    "Far15 references remain already-seen other-species, single-source/pending-human diagnostic. Cached current-train association coverage is linked by original field-unknown-overlap plus Taiwan622 inclusion evidence; no near-tomato-unknown claim.",
+    "Frozen clean224 DINO-L/Bio encoders only; raw old14938 vectors retained bitwise, new248 appended. CPU affine head fitting reads cached train/val tensors, no encoder/text fitting or image pixels.",
+    "No API architecture/model pointers, development_only, field_verified, OOD policy or deployment flags are changed.",
+    "Only fixed-feature affine/factorized1024-head optimization, not image/fullencoder LogitNorm/SupCon reproduction. Matched affineCE/LN and factorized feature-dropoutCE/SupCon retain same initializer/RNG/draws/budget and no inverse-frequency loss.",
+    "20full epochs, N12609 replacement draws/epoch and uniform CE loss weights. Batch64 has a final singleton image(two views); its SupCon term has no cross-image negatives. Keep matched tail, do not claim larger contrastive batch.",
+    "No complete fieldval exists. Repeated knownPV model selection is development only, cannot prove field improvement or mature product. No authorTest/Doc/unknown used for initializer/C/epoch choice.",
+    "No API activation, Student training or OOD fitting authorized by this head-only request.",
+    "Initializer eligibility B clarifies a previously ambiguous cross-plan protocol, not an originally preregistered eligible set. Existing exact PV-only request describes a matched source control and makes no promise of selecting a winner across allfour. PV-only results must still be fully reported alongside, without a field-repair claim.",
+    "KNN diagnostic locks raw DINO1024 features and final knownPV-selected head. K50 train-only index, unchanged knownPV val95 coverage threshold; no unknown-based K/head/threshold choice.",
+    "Confidence conjunction uses raw head T=1 and existing Tomato cutoff values.6/margin.2 solely as a fixed engineering control. The old ConvNeXt model temperature.9 is NOT transplanted to this new teacher and no claim of calibrated deployment confidence is made.",
+    "Unweighted KNN bank contains12323PV and286field originals; analytic classifier source weights do not resample the index. Field rejection coverage is unmeasured because knownval is PV only. Far15 are seen other-species references, not near-tomato disease or field acceptance. Legacy global fingerprint gaps, unknown physical groups and pretrained-data overlap remain unresolved."
+  ],
+  "eligibility_freeze": {
+    "kind": "protocol_ambiguity_clarification_not_original_preregistration",
+    "known_PV_control_result_viewed": false,
+    "frozen_utc": "2026-12-19T20:27:27.427938+00:00",
+    "control_role_reference": {
+      "path": "docs/local/overnight-20261220/field-teachers/tomato-closeup-pv-control-fit-request.json",
+      "sha256": "a7877ffe1a02c96020764df90e6420679b9bb0469c4b1e315643a8a1937b2bd2"
+    },
+    "initialization_metric": "same knownPVval MacroF1, field-trained DINO/Bio/dual only",
+    "control_reporting": "complete side-by-side same knownPV metrics; no field superiority or data-effect causality claim"
+  },
+  "locked_head": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/head.npz",
+  "locked_metadata": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/metadata.json",
+  "knn_k": 50,
+  "known_coverage": 0.95,
+  "confidence_threshold": 0.6,
+  "confidence_margin": 0.2,
+  "unknown_reference": {
+    "manifest": "docs/local/overnight-20261220/data/radish-unknown-leaves.csv",
+    "sha256": "6322637ec008d8d9c29010c422dde4bdf0441c732f156dca3fa4a275956afd03",
+    "count": 15
+  },
+  "unknown_features": [
+    {
+      "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/unknown/features.npz",
+      "known_source": {
+        "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/source/eab6c37217c441651e9c3a68dfdd9116ab61ba68001567a4f18d02bbba99c2ee.zip",
+        "sha256": "9bc17bf1710fb9b88b51521acb45bc1b0ade9d70fe0955c9c889d77cf71734a3",
+        "config_member": "configs/experiments/tomato-dinov2-large.json"
+      },
+      "unknown_source": {
+        "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/source/6ea1db2439f99ff271286ebf03d6dbc73e3b522a7af2f4d72aca59e1528d0003.zip",
+        "sha256": "664975bb18d238adaf83d44782ac2f4efd096964ac5219a298eb929a61b285c0",
+        "config_member": "configs/experiments/tomato-dinov2-large.json"
+      }
+    }
+  ],
+  "knn_inputs": {
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/head.npz": "a716a01b5ad990c4b35016f570599cad284c3e6341e55340dda6ce2cfb487cf4",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/metadata.json": "b5cabc807ece06b5e8ba6b80092b8bc434521f75602e45bd587c255e87867e91",
+    "docs/local/overnight-20261220/data/radish-unknown-leaves.csv": "6322637ec008d8d9c29010c422dde4bdf0441c732f156dca3fa4a275956afd03",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/unknown/features.npz": "07472e5932bd61129ae8c55953c476a37e47403f4233a099d08d0caf9ca6d2bc",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/result.json": "4c2bf029320067b9a4400aa45885ea7cf94876dd3e1332593154ed1a2a2326b0",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/source/eab6c37217c441651e9c3a68dfdd9116ab61ba68001567a4f18d02bbba99c2ee.zip": "9bc17bf1710fb9b88b51521acb45bc1b0ade9d70fe0955c9c889d77cf71734a3",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/source/6ea1db2439f99ff271286ebf03d6dbc73e3b522a7af2f4d72aca59e1528d0003.zip": "664975bb18d238adaf83d44782ac2f4efd096964ac5219a298eb929a61b285c0",
+    "docs/local/overnight-20261220/data/field-unknown-overlap.json": "4a351a2898b92ca9ed0d1b4970fb9117c13239103cc231e4cf8f868abdcadb6b",
+    "docs/local/overnight-20261220/review/field-unknown-overlap-result.json": "f53413102aa2a3f0342050b5fec8ec1c88ee42da0504e2bae18c9f9af5159607",
+    "docs/local/overnight-20261220/data/field-unknown-taiwan-coverage-evidence.json": "87de5080e43f646e7c631db358d253fe2680c3b0f582a5083c39e07fb9d6cdcb",
+    "docs/local/overnight-20261220/data/radish-ood-semantic-screening.json": "e40770fdc0123f9061e0bcebbc2930644b671c83efdc54ddccb22d66ae7247b0",
+    "artifacts/models/tomato/metadata.json": "b458c139c292e2afa380161150d99fef4e3f2573d74405329dc169b25c84c147"
+  },
+  "export_inputs": {
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/head.npz": "a716a01b5ad990c4b35016f570599cad284c3e6341e55340dda6ce2cfb487cf4",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/metadata.json": "b5cabc807ece06b5e8ba6b80092b8bc434521f75602e45bd587c255e87867e91",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/result.json": "4c2bf029320067b9a4400aa45885ea7cf94876dd3e1332593154ed1a2a2326b0",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/identity.json": "51c8eb0e165b1741f0ea17ab9b23c1eee6cf2032f597c0ca634f0073551497bf",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/source.zip": "5bed7d8ec8a4ec3618045a42b8675e7df4659220c465f0d93868d8fe78eee918",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/heads/interpolate/supervisor.json": "62a4f553253248a079f8a4e05a4f80216d1dd4b2f1f9364d68dd31e6f3a90559"
+  }
+}

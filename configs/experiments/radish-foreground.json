@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "data_root": ".",
+  "manifest": "data/radish/prepared-5class/manifest-admitted.csv",
+  "manifest_sha256": "9205fb157c266f984b424bdf483065e231165d70ece195af5134d020f19392eb",
+  "labels": [
+    "healthy",
+    "radish_black_leaf_spot",
+    "radish_downy_mildew",
+    "radish_mosaic_virus",
+    "radish_flea_beetle"
+  ],
+  "counts": {
+    "train": 848,
+    "val": 835
+  },
+  "weights": "artifacts/pretrained/u2netp/u2netp.onnx",
+  "weights_sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+  "output": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L1-mask-cache",
+  "cache": ".cache/foreground/309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+  "process_receipt": "docs/local/overnight-20261220/foreground/cache-worker.json",
+  "audit_inputs": {
+    "docs/local/overnight-20261220/foreground/pilot/result.json": "51d92224c480369181bed5327d5e811fd5e29dbb1286b8796c0ec897aa0bb68b",
+    "docs/local/overnight-20261220/foreground/pilot-plan.json": "64214f9e5387514697cb7bb5db957e09be785399f1dcecaacadd6c677b5139e9",
+    "docs/local/overnight-20261220/foreground/pilot-supervisor.json": "a368635d9a268d727e5fcef3ec4cb2e52d3827cfa079119dda93a8a972356c1d",
+    "docs/local/overnight-20261220/foreground/download-result.json": "698c30a143419ddc0c162796389b86b8c9f267ee12f80ed2714c60ed86d67391"
+  },
+  "reuse_indexes": [
+    {
+      "index": "docs/local/overnight-20261220/foreground/pilot/result.json",
+      "plan": "docs/local/overnight-20261220/foreground/pilot-plan.json"
+    }
+  ],
+  "resources": {
+    "wall_seconds": 600,
+    "external_wall_seconds": 650,
+    "max_rss_bytes": 1610612736,
+    "threads": 2
+  },
+  "scope": "Same1683 train/val rows, generic research masks only; no label-specific processing, training, exclusions or product activation",
+  "auto_screened_pending_human": true,
+  "development_only": true
+}

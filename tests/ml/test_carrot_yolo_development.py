@@ -123,7 +123,7 @@ def test_validator_selects_exact_coco_ap50_and_keeps_prediction_hash(tmp_path):
 
     recipe = y.load_json(y.RECIPE)
     _, validator_type = y.make_runtime_classes(object, object, Validator, rows(), recipe,
-        tmp_path, lambda path, predictions: {"AP50": .2, "AP50_95": .1, "model_output_cap": 50})
+        tmp_path, lambda path, predictions, *, model_output_cap: {"AP50": .2, "AP50_95": .1, "model_output_cap": model_output_cap})
     validator = validator_type()
     validator.original_predictions = [{"image_id": 2, "boxes": [], "scores": []}]
     stats = validator.get_stats()

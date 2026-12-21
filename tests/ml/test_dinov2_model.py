@@ -57,6 +57,29 @@ def test_dino_input_must_match_patch_grid_before_build(timm_calls):
     assert not timm_calls
 
 
+def test_local_convnext_initialization_is_strict_and_never_requests_download(tmp_path, monkeypatch):
+    class SmallConv(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.stem = nn.Linear(3, 4)
+            self.classifier = nn.Sequential(nn.Linear(4, 1000))
+    original = SmallConv()
+    checkpoint = tmp_path / 'official-fixture.pth'
+    torch.save(original.state_dict(), checkpoint)
+    def create(*, weights):
+        assert weights is None
+        return SmallConv()
+    monkeypatch.setattr(networks.models, 'convnext_tiny', create)
+    loaded = networks.build_model('convnext_tiny', 4, pretrained=True, pretrained_weights=checkpoint)
+    torch.testing.assert_close(loaded.stem.weight, original.stem.weight)
+    assert loaded.classifier[-1].out_features == 4
+    with pytest.raises(ValueError, match='pretrained=True'):
+        networks.build_model('convnext_tiny', 4, pretrained_weights=checkpoint)
+    torch.save({'wrong': torch.zeros(1)}, checkpoint)
+    with pytest.raises(RuntimeError, match='Missing key'):
+        networks.build_model('convnext_tiny', 4, pretrained=True, pretrained_weights=checkpoint)
+
+
 def test_dino_bundle_reloads_metadata_size_without_original_pretraining_file(tmp_path, timm_calls):
     # 推理只使用本项目导出的权重。删去原始预训练文件也不应触发下载或改回224的位置编码。
     model = networks.build_model('dinov2_vitb14_reg4', 3, input_size=112).eval()

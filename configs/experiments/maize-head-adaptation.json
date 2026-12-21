@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "maize",
+  "device": "cpu",
+  "threads": 2,
+  "source_plan": {
+    "path": "configs/experiments/maize-role-control.json",
+    "sha256": "8a93536aa5558322793f72e9ce827b5dbe293d7606243f962682d16d4a82c11e"
+  },
+  "initial_head": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/head.npz",
+  "initial_metadata": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/metadata.json",
+  "inputs": {
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/head.npz": "9eda600778053352d4abbeddd8e791792cbf33df88f1c50b07f2064b3e757951",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/metadata.json": "6dcb0b8847c145a3b87284553961b54e3c39e45114b5aa51d70f0ea3288f23ef",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/result.json": "64d69247495994026bc6ec5ec0598f83523e83cea3cd4bbcd165f2d69e061838",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/search.json": "a5eb4e3946ef0be285d8ab3b93795891dcee4515922246f5295a2cf38ccbc377",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/identity.json": "89adef951aa9fd48bcc34d263fac1bcc168a9efc21e688d512b10adda157cf3d",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/fit/source-snapshot.json": "4f1c788e9950034f7be190753a52674fb6f95c12c2c932c01bd43d65a4035de0",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control/source/745e4cdb4e4ab53e6448cc7d6305f5b421536a4ce6d0657774c0cee5d72eb93d.zip": "33506e4e91185ba0f4968e13855bfb2a6ba4752d500f172885f74eb5cbc03405"
+  },
+  "output": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads",
+  "resources": {
+    "fit_seconds": 300,
+    "max_rss_bytes": 4294967296,
+    "interpolate_seconds": 60,
+    "export_seconds": 60,
+    "knn_seconds": 120
+  },
+  "fit": {
+    "epochs": 20,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "seed": 42,
+    "grad_clip": 1.0,
+    "label_smoothing": 0.0,
+    "feature_dropout": 0.1,
+    "supcon_weight": 0.1,
+    "supcon_temperature": 0.1,
+    "logitnorm_temperature": 0.04
+  },
+  "interpolation_alphas": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "limitations": [
+    "Research-proxy membership only; source-author labels are not expert confirmed, rights/upstream and pending-human flags remain unchanged.",
+    "Original train/val roles and final exclusion remain fixed. No original final image is opened. Historical internal CV reuse is seen development, not a new permanent final.",
+    "PlantWild adds only fixed train members. Entire approved PlantDoc subset remains explicit external role and never chooses C, method, model or threshold.",
+    "External subset is missing supported classes: maize_northern_blight,maize_common_rust,healthy. Report observed-class metrics, all-class confusion/support and pending-human/physical-group limits; no complete-task or fresh-field claim.",
+    "PV553 and Pretoria370 remain already-seen validation sources, field val one conservative date group. Preserve source-wise recall and healthy/common-rust limitations.",
+    "No registered API architecture, model flags, background masks or deployment changes. No generated lesions or augmented image copies.",
+    "231 author-healthy mobile close-up originals from Ecuador added to train only under a limited development exception; N1=93/N2=138 whole-plantation proxy groups, not independent plant counts.",
+    "All200 generic rust records from this source remain held; no Southern/Common reassignment. Author healthy is not expert pathology confirmation; pending-human/original false source fields preserved.",
+    "Fixed unit-normalized DINO1024 and BioCLIP768 blocks concatenate then unit-normalize1792 features. Only affine logistic head fit; neither encoder, image transform nor unknown/external scores are used to choose C.",
+    "Finite post-hoc known-val diagnostic after source-uniform mobile heads: same3554/923, same two raw frozen features and fiveC grid, restore original class-role-group weighting to isolate within-role source policy. Not pre-registered before viewing mobile known-val results; no unknown/external/final selection.",
+    "Only fixed-feature affine/factorized head optimization; no encoder updates or image augmentation. SupCon is cached-feature dropout projection, not original encoder/image paper reproduction.",
+    "Matched affine CE/LogitNorm and matched factorized feature-dropout CE/SupCon share initialLP/seed/draws/optimizer/budget; all20epochs with epoch0 eligible.",
+    "Current3554cohort LP initializer selected by known-val source-mean across the three source-uniform LPs and one explicit posthoc legacyrole control; no external/unknown used.",
+    "SGD uses N train replacement draws per epoch from approved source probabilities and uniform CE loss weights. Independent group/source warnings remain; image counts and sampled draws are not independent plant counts.",
+    "No API model replacement, release, Student training, OOD fit or external scoring authorized by this head-only request.",
+    "Locked far-reference diagnostic only: K50, train-only index and known-val95 coverage threshold; old predeclared maize confidence .7/margin.12 only for conjunction control. No unknown-based model/K/threshold/policy selection or clinical/near-disease claim. Known PV and seen Pretoria coverage reported separately; original4orientation cached overlap has legacy gaps and no pretrained-data audit."
+  ],
+  "locked_head": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/head.npz",
+  "locked_metadata": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/metadata.json",
+  "export_inputs": {
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/head.npz": "fe82069424d25c0b9638663901774ad563c369ae0adebb9c5e22a27bfe80fbc7",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/metadata.json": "8aa731b2ba17b0ba37a78bcf9bde3d47c564bbe3585a45562a188772b6420954",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/result.json": "bcb12b84792d6c1df77221ea6e05ed585c6b8fc421dc5f171856b047f2702712",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/identity.json": "9fbbdd955307004c4f49aa4a1714af22cdffc7ad6327ddaa9d4eac58861c258c",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/source.zip": "5632aa07c446e529ca5587e4cbd6ea72c45470dbd0373b843e348aa7f80f2bc9",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/supervisor.json": "5092825bdbddd55ac4d1d50f038b69647e9944f2ea731431918c1b8d54b53c88"
+  },
+  "knn_k": 50,
+  "known_coverage": 0.95,
+  "confidence_threshold": 0.7,
+  "confidence_margin": 0.12,
+  "unknown_reference": {
+    "manifest": "docs/local/overnight-20261220/data/radish-unknown-leaves.csv",
+    "sha256": "6322637ec008d8d9c29010c422dde4bdf0441c732f156dca3fa4a275956afd03",
+    "count": 15
+  },
+  "unknown_block_weights": [
+    1.0,
+    1.0
+  ],
+  "unknown_features": [
+    {
+      "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/unknown/features.npz",
+      "known_source": {
+        "path": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/source/24e9107578b0f9c1f8811ebce9fbeef1f78bf14922950e884fcd20c74a6c9730.zip",
+        "sha256": "188395e2af062d2fda030f77fd71e4dc5ac9e182b5c36376e6db0069f7e655da",
+        "config_member": "configs/experiments/maize-dinov2-large.json"
+      },
+      "unknown_source": {
+        "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/source/6ea1db2439f99ff271286ebf03d6dbc73e3b522a7af2f4d72aca59e1528d0003.zip",
+        "sha256": "664975bb18d238adaf83d44782ac2f4efd096964ac5219a298eb929a61b285c0",
+        "config_member": "configs/experiments/tomato-dinov2-large.json"
+      }
+    },
+    {
+      "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/bioclip/unknown/features.npz",
+      "known_source": {
+        "path": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/source/a12b5973bd2166b1ba761db24871f60b7a28f5e0d6d902e603b793516e9172a1.zip",
+        "sha256": "5bcb5960e284f2a3f514a8ba2bbc100275a4d2c3c5ced8f5979c34d27b84f27c",
+        "config_member": "configs/experiments/maize-bioclip.json"
+      },
+      "unknown_source": {
+        "path": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/bioclip/source/717a7b7aca32d4cb7ddc87d9c62c41167419f93e4e59f2f84c8c1ddda9e6384a.zip",
+        "sha256": "040d75792c3faadc8e560ba5f83f1e6f6d0e0261b6debc281b2b35c6dc4d17d2",
+        "config_member": "configs/experiments/tomato-bioclip.json"
+      }
+    }
+  ],
+  "knn_inputs": {
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/head.npz": "fe82069424d25c0b9638663901774ad563c369ae0adebb9c5e22a27bfe80fbc7",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/metadata.json": "8aa731b2ba17b0ba37a78bcf9bde3d47c564bbe3585a45562a188772b6420954",
+    "docs/local/overnight-20261220/data/radish-unknown-leaves.csv": "6322637ec008d8d9c29010c422dde4bdf0441c732f156dca3fa4a275956afd03",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/unknown/features.npz": "07472e5932bd61129ae8c55953c476a37e47403f4233a099d08d0caf9ca6d2bc",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/source/24e9107578b0f9c1f8811ebce9fbeef1f78bf14922950e884fcd20c74a6c9730.zip": "188395e2af062d2fda030f77fd71e4dc5ac9e182b5c36376e6db0069f7e655da",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/source/6ea1db2439f99ff271286ebf03d6dbc73e3b522a7af2f4d72aca59e1528d0003.zip": "664975bb18d238adaf83d44782ac2f4efd096964ac5219a298eb929a61b285c0",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/bioclip/unknown/features.npz": "7532e3c7c33e3cda58a7c942b2719443f6acab3987ccf88c94836e8b52b6d1c7",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/source/a12b5973bd2166b1ba761db24871f60b7a28f5e0d6d902e603b793516e9172a1.zip": "5bcb5960e284f2a3f514a8ba2bbc100275a4d2c3c5ced8f5979c34d27b84f27c",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/bioclip/source/717a7b7aca32d4cb7ddc87d9c62c41167419f93e4e59f2f84c8c1ddda9e6384a.zip": "040d75792c3faadc8e560ba5f83f1e6f6d0e0261b6debc281b2b35c6dc4d17d2",
+    "docs/local/overnight-20261220/data/field-unknown-overlap.json": "4a351a2898b92ca9ed0d1b4970fb9117c13239103cc231e4cf8f868abdcadb6b",
+    "docs/local/overnight-20261220/review/field-unknown-overlap-result.json": "f53413102aa2a3f0342050b5fec8ec1c88ee42da0504e2bae18c9f9af5159607",
+    "docs/local/overnight-20261220/data/radish-ood-semantic-screening.json": "e40770fdc0123f9061e0bcebbc2930644b671c83efdc54ddccb22d66ae7247b0",
+    "configs/experiments/model-v3-diagnostics-20261212.json": "82b28920a38a4bbf5b38779d677137acc8ada42a8ba25211d577148491ef9ac4",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/heads/interpolate/result.json": "bcb12b84792d6c1df77221ea6e05ed585c6b8fc421dc5f171856b047f2702712"
+  }
+}

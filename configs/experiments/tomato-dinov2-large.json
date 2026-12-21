@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "tomato",
+  "organ": "leaf",
+  "data_root": ".",
+  "manifest": "data/tomato/prepared-field/manifest-admitted.csv",
+  "manifest_sha256": "57983a9d53ed1a2515e909335553497e2ff86f8684a8be6842a63b2f218eb829",
+  "counts": {
+    "train": 12609,
+    "val": 2577
+  },
+  "labels": [
+    "tomato_bacterial_spot",
+    "tomato_early_blight",
+    "tomato_late_blight",
+    "tomato_leaf_mold",
+    "tomato_septoria_leaf_spot",
+    "tomato_spider_mites",
+    "tomato_target_spot",
+    "tomato_yellow_leaf_curl",
+    "tomato_mosaic",
+    "healthy"
+  ],
+  "input_size": 224,
+  "batch_size": 16,
+  "threads": 2,
+  "seed": 42,
+  "feature_normalization": "l2_per_image",
+  "c_values": [
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0
+  ],
+  "development_only": true,
+  "low_group_warning": true,
+  "resources": {
+    "profile_seconds": 240,
+    "extract_seconds": 300,
+    "fit_seconds": 300,
+    "min_disk_bytes": 30000000000,
+    "min_start_free_bytes": 2147483648,
+    "max_allocated_bytes": 4831838208,
+    "max_reserved_bytes": 5368709120,
+    "min_free_bytes": 536870912,
+    "prepare_seconds": 240,
+    "external_seconds": 300,
+    "score-external_seconds": 60,
+    "unknown_seconds": 300
+  },
+  "limitations": [
+    "Research-only author disease/healthy proxy labels; original pending-human, training_admission=false and rights flags preserved, not expert-confirmed pathology.",
+    "Canonical12609train/2577val includes PV12323+PlantWild38+Taiwan248 train. Original2590PVfinal and its held associations are excluded; no final image pixels read.",
+    "Whole Taiwan622 is seen development, retired as independent external. Only authorTrain248(healthy84/late77/bacterial87) in246 cached-similarity proxy components; authorTest127/associated/unsupported/original/aug/related holds excluded, groups are not plant counts.",
+    "Pre-registered engineering heuristic: equal class mass; within-class field total=min(.5,n_field_images/20); within-field source mass proportional to min(n_class_source_images,20), then fixed source groups/rows. Capped image counts are not independent information estimates. No inverse-frequency loss.",
+    "Compared with old proposed policy, Taiwan additions + total field cap + fixed source table change jointly; cannot attribute an observed difference to any single factor.",
+    "C/heads/epochs select only unchanged known PV val2577. No independent complete10class field validation exists here. Every class/source support, recall/confusion and sampling mass must be reported.",
+    "PlantDoc19 remains explicit external reference containing only early10/late6/bacterial3; seven supported classes absent. No model/C/method/threshold chosen from this subset; observed-class scores cannot establish complete-task field performance.",
+    "Far15 references remain already-seen other-species, single-source/pending-human diagnostic. Cached current-train association coverage is linked by original field-unknown-overlap plus Taiwan622 inclusion evidence; no near-tomato-unknown claim.",
+    "Frozen clean224 DINO-L/Bio encoders only; raw old14938 vectors retained bitwise, new248 appended. CPU affine head fitting reads cached train/val tensors, no encoder/text fitting or image pixels.",
+    "No API architecture/model pointers, development_only, field_verified, OOD policy or deployment flags are changed."
+  ],
+  "teacher": "dinov2_vitl14_reg4",
+  "weights": "artifacts/pretrained/dinov2-large/dinov2_vitl14_reg4_pretrain.pth",
+  "weights_sha256": "36e4deffbaef061a2576705b0c36f93621e2ae20bf6274694821b0b492551b51",
+  "output": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large",
+  "preprocessing": "imagenet_letterbox",
+  "source_metadata": {
+    "path": "data/tomato/prepared-field/sources-admitted.csv",
+    "sha256": "8fe11dc2afbf108ba090c815ccb44ec88707f91b660ce7f65b108316935d761e"
+  },
+  "external": {
+    "manifest": "data/tomato/prepared-field/external.csv",
+    "sha256": "0f3847f24373a3005ba9321c4cfb9c4ce62c8161a08e9e7ab48bd77f90988042",
+    "count": 19
+  },
+  "sampling": "class-role-source-group",
+  "selection_metric": "macro_f1",
+  "view": "original",
+  "audit_inputs": {
+    "docs/local/overnight-20261220/data/field-data-role-proposal.json": "87d2ed3d7366c09233439d3d0cad37e9a89801516847ceb4f28f8ff12a0de9f9",
+    "docs/local/overnight-20261220/data/field-source-final-overlap.json": "6017bc89833063e96f269c1d6ff016666d4ddcaf209a746f727420e9630d9a11",
+    "docs/local/overnight-20261220/data/plantwild-core-semantic-screening.json": "7bc456ae41ecfbf88c824897f5c11e4b6414b583736029e19b5f4866d1d85c8e",
+    "docs/local/overnight-20261220/data/field-intake-semantic-review.json": "3a762d072d147fa7c34a88893b93a6ff1e204f88464cc983a8a172e30cbdec2c",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints.process.json": "c553cb912ab983746c2d635243bbd3d79db0174df9bd612a24bd5b77d95d16b0",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints-supervisor.json": "feb487ea6bba9a5f7e907cdf0d3ddd6a9a3fb1560b6c316a3d56cad577f9fc37",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints.jsonl": "1034dba373851a13f210a43755ca2e6a79059475b0c7b3f5a603e796f01ccbd0",
+    "docs/local/overnight-20261220/review/field-manifest-admission-approval.json": "2d774e8b74ebb4185f441b98cb60635256ecb1db545e537d0e4b97c274fcee47",
+    "docs/local/overnight-20261220/data/field-manifest-admission-result.json": "bac64b3db5a21c47fbdbf6e5466711d65bd7eff02cd68e8363c2b2967837de07",
+    "data/tomato/prepared/manifest.csv": "8189553ac6a6b04b7022180306838f3303b6b5e91c7d6c9b74826e07fcbc299f",
+    "data/tomato/prepared/sources.csv": "d1a6d0ce44df0cb32484b2e0fb2d61c80dc34e4b95bf53479169165ed9d95c59",
+    "data/tomato/prepared/labels.json": "5913fcbf2f005fd127f2dca10dd79a68f74682eb606ea8eaf9700fee64f7e0e7",
+    "data/tomato/prepared/manifest.report.json": "a876a1a4601795366297ad2653f17e0eb0f908484fa32ca9a643110c9e7ef70d",
+    "docs/local/overnight-20261220/field-teachers/tomato-metadata-audit.json": "48ef91398a70b412ded4eaf432c993f0bdafa015372ddd46072bde604529c947",
+    "docs/local/overnight-20261220/data/field-unknown-overlap.json": "4a351a2898b92ca9ed0d1b4970fb9117c13239103cc231e4cf8f868abdcadb6b",
+    "docs/local/overnight-20261220/review/field-unknown-overlap-result.json": "f53413102aa2a3f0342050b5fec8ec1c88ee42da0504e2bae18c9f9af5159607",
+    "docs/local/overnight-20261220/review/field-unknown-overlap-approval.json": "4e3a8ab499cd2a69e3f311f42fec75b0737de87a210e77745fecac96a0527c69",
+    "docs/local/overnight-20261220/data/field-unknown-overlap-supervisor.json": "8f147e0da3edde2c8d0a63261c2a4359a9b0e1230365825ba62d0b166679ba8e",
+    "docs/local/overnight-20261220/data/radish-ood-semantic-screening.json": "e40770fdc0123f9061e0bcebbc2930644b671c83efdc54ddccb22d66ae7247b0",
+    "docs/local/overnight-20261220/review/tomato-taiwan-admission.json": "577b3142ab399363ca05ab64b60387213782b506d67fc72be0f1807c1b59b900",
+    "docs/local/overnight-20261220/data/tomato-taiwan-audit-result.json": "834f3a85e4911e702b18e4038d846ce741cf0a99314f2de0ac1fee30429b84bb",
+    "data/tomato/review/taiwan-role-retirement.json": "5efa6c1352267e23d6a34db144e13ab5245db3ba2b96a11b4b07a134e87b76c5",
+    "docs/local/overnight-20261220/review/tomato-taiwan-audit-approval.json": "ec0bfd6719ac6d320d9feb81a4efc59fc64f15c049576666c5234a470e69d16f",
+    "data/tomato/review/taiwan-development-train.csv": "425bde8ce47cff74bb7e5c44e8b9d7bdf7ef7399e2b24bfd37b2a0c2cf1a7f1e",
+    "docs/local/overnight-20261220/field-teachers/tomato-fixed-source-mass-proposal.json": "f508f28e595f2a737b43eb919cb87fad88d0d8c4e7994767767c15f5946f87e3",
+    "docs/local/overnight-20261220/data/field-unknown-taiwan-coverage-evidence.json": "87de5080e43f646e7c631db358d253fe2680c3b0f582a5083c39e07fb9d6cdcb",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/extract/identity.json": "a4e77dd19684fef890f7433b3cd4c538c7e2361a960a733ca8beae0042077c3d",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/extract/result.json": "c1c27a7860de1127cc895ee81d19c5c68858f15afbaa1f7f3d91dfdf8baf81e0",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/extract/process-receipt.json": "a0c22cec1a05a0eef6c6f7ae7dddf74beded3f0ac0b4b0013f8411f124dc0ead",
+    "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/source-closeup/dinov2-large/extract/source-snapshot.json": "019124dec46aa394bd1419acadbe557a07b533b8ced9b53bd6454d6e9249b18f"
+  },
+  "field_recipe": {
+    "base_manifest": {
+      "path": "data/tomato/prepared-field/manifest.csv",
+      "sha256": "65c8edeaa8d9870a1d3fc207fcdae35efde5f737626252d943ce3288bbaecd12"
+    },
+    "base_sources": {
+      "path": "data/tomato/prepared-field/sources.csv",
+      "sha256": "b181f97d4743a666d30e339f7c41601d45d1ed8bbeb2d576c1931e193dc90038"
+    },
+    "new_train": {
+      "path": "data/tomato/review/taiwan-development-train.csv",
+      "sha256": "425bde8ce47cff74bb7e5c44e8b9d7bdf7ef7399e2b24bfd37b2a0c2cf1a7f1e"
+    },
+    "external": {
+      "path": "data/crop-identification/sources/plantdoc-github/review/disease-leaf-external.csv",
+      "sha256": "49edd05b2e5d1d3b360b9ed776a6728bb2c12a13662fe840856ce866e8013843"
+    },
+    "base_prefix": ""
+  },
+  "field_mass_reference_count": 20,
+  "field_mass_max": 0.5,
+  "profile_reference": "artifacts/experiments/disease_classification/tomato/leaf-teachers-20261220/dinov2-large/profile/result.json",
+  "allow_missing_role_cells": true,
+  "field_source_mass": {
+    "tomato_bacterial_spot": {
+      "mendeley-ngdgg79rzb-v1-taiwan": 0.8333333333333334,
+      "plantwild": 0.16666666666666666
+    },
+    "tomato_early_blight": {
+      "plantwild": 1.0
+    },
+    "tomato_late_blight": {
+      "mendeley-ngdgg79rzb-v1-taiwan": 0.9523809523809523,
+      "plantwild": 0.047619047619047616
+    },
+    "tomato_leaf_mold": {
+      "plantwild": 1.0
+    },
+    "tomato_septoria_leaf_spot": {
+      "plantwild": 1.0
+    },
+    "tomato_yellow_leaf_curl": {
+      "plantwild": 1.0
+    },
+    "tomato_mosaic": {
+      "plantwild": 1.0
+    },
+    "healthy": {
+      "mendeley-ngdgg79rzb-v1-taiwan": 1.0
+    }
+  }
+}

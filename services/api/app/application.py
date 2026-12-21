@@ -1,4 +1,5 @@
 import re
+import importlib.util
 import uuid
 from contextlib import contextmanager
 from io import BytesIO
@@ -6,14 +7,15 @@ from threading import Lock
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .access import AccountScopeMiddleware, require_account
+from .auto_routing import routing_decision
 from .attachments import extract_document
 from .account_routes import create_account_router
-from .auth import AuthManager
+from .auth import ADMIN_USER, AuthManager
 from .profile_routes import create_profile_router
 from .wechat_auth import WechatLogin, WechatProvider
 from .case_views import now, seed_photo_transcript, serialize_case
@@ -28,6 +30,8 @@ from .intake import optional_context_response
 from .crops import DEMO_CARDS
 from .knowledge import CROP_NAMES, Knowledge, crop_scope_conflicts, query_crop_scope
 from .models import ModelRegistry
+from .owner_trial import OwnerTrialMiddleware, trial_context_active, validate_trial_settings
+from .photo_scope import organ_rejection
 from .recognition import recognition_state
 from .repository import CaseRepository
 from .security import RequestBodyLimit
@@ -38,10 +42,20 @@ from .schemas import (
     ConsultationRequest,
     Crop,
     CropRecognitionResponse,
+    CropConfirmation,
     DemoRequest,
     MessageRequest,
+    PhotoOrgan,
     ResumeRequest,
 )
+
+
+OWNER_MANUAL_LEAF_CROPS = frozenset({"wheat", "maize", "peanut", "tomato", "cucumber"})
+
+
+def leaf_expert(metadata):
+    return bool(metadata and metadata.get("task", "disease_classification") == "disease_classification"
+                and metadata.get("organ", "leaf") == "leaf")
 
 
 def append_prediction_version(case, image_id, prediction, *, trigger=None):
@@ -59,6 +73,9 @@ def append_prediction_version(case, image_id, prediction, *, trigger=None):
 
 def create_app(settings=None):
     settings = settings or Settings.from_env()
+    validate_trial_settings(settings)
+    if getattr(settings, "allow_experimental_leaf_gate", False) and not settings.allow_experimental_models:
+        raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
     store = CaseRepository(settings.runtime / "agrivision.sqlite3")
     auth = AuthManager(settings.admin_password_hash, database=store.persistent)
     credentials = settings.get_wechat_credentials()
@@ -76,6 +93,15 @@ def create_app(settings=None):
     # 注册顺序与原实现一致：CORS 在最外层，其次鉴权/额度，再检查请求体。
     app.add_middleware(AccountScopeMiddleware, auth=auth, settings=settings)
     app.state.registry = registry
+    if getattr(settings, "allow_experimental_leaf_gate", False):
+        @app.middleware("http")
+        async def isolate_selective_leaf_service(request, call_next):
+            server, client = request.scope.get("server"), request.scope.get("client")
+            forwarded = any(key == "forwarded" or key.startswith("x-forwarded-") for key in request.headers)
+            if (not server or server[0] not in {"127.0.0.1", "::1"}
+                    or not client or client[0] not in {"127.0.0.1", "::1"} or forwarded):
+                return JSONResponse({"detail": "Selective leaf preview requires an isolated loopback connection"}, status_code=403)
+            return await call_next(request)
     app.state.crop_recognizer = crop_recognizer
     app.state.speech = speech
     app.include_router(create_speech_router(speech))
@@ -161,7 +187,43 @@ def create_app(settings=None):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    async def apply_upload(case, upload, client):
+    async def classify_photo(case, model_input, *, automatic=False, organ="unknown", override=None, expected_crop=None):
+        if automatic:
+            recognition = await run_in_threadpool(crop_recognizer.predict, model_input)
+            selective_options = ({"selective_leaf_labels": crop_recognizer.selective_leaf_labels()}
+                                 if getattr(settings, "allow_experimental_leaf_gate", False) else {})
+            prediction = routing_decision(recognition, registry, override=override,
+                label_names=crop_recognizer.status().get("label_names", {}), expected_crop=expected_crop,
+                **selective_options)
+            if prediction["status"] == "route_ready":
+                prediction.update(await run_in_threadpool(registry.predict, prediction["routing"]["crop_id"], model_input))
+            return prediction
+        rejected = organ_rejection(organ)
+        if rejected is not None:
+            return rejected
+        return await run_in_threadpool(registry.predict, case["crop"], model_input)
+
+    def update_photo_scope(case, image, prediction):
+        routing = prediction.get("routing")
+        if routing is None:
+            return
+        image.update(routing=routing, crop=routing["crop_id"], organ=routing["organ"], organ_source=routing["organ_source"])
+        if routing["crop_id"] and len(case["images"]) == 1:
+            case.update(crop=routing["crop_id"] if routing["crop_id"] in CROP_NAMES else None,
+                        crop_name=routing["crop_name"])
+
+    def stored_photo(case, image, client):
+        if store.temporary_owner(client):
+            content = store.get_image(client, case["id"], image["id"])
+            if content is None:
+                raise HTTPException(410, "照片已过期，请重新上传")
+            return BytesIO(content)
+        path = settings.runtime / "images" / case["id"] / (image["id"] + ".jpg")
+        if not path.is_file():
+            raise HTTPException(410, "原始照片已不可用，请重新上传")
+        return path
+
+    async def apply_upload(case, upload, client, organ="unknown", *, automatic=False):
         normalized, quality = await read_processed_photo(upload)
         image_id = uuid.uuid4().hex
         folder = settings.runtime / "images" / case["id"]
@@ -180,6 +242,9 @@ def create_app(settings=None):
                 "created_at": now(),
                 "crop": case["crop"],
                 "stage": case["stage"],
+                "organ": organ,
+                "organ_source": "user_confirmed" if organ != "unknown" else "unspecified",
+                "automatic_routing": automatic,
             }
         )
         if quality["issues"]:
@@ -191,9 +256,10 @@ def create_app(settings=None):
                 "model_version": None,
             }
         else:
-            prediction = await run_in_threadpool(
-                registry.predict, case["crop"], model_input
-            )
+            prediction = await classify_photo(case, model_input, automatic=automatic, organ=organ,
+                expected_crop=case["crop"] if len(case["images"]) > 1 else None)
+        prediction.setdefault("organ", organ)
+        update_photo_scope(case, case["images"][-1], prediction)
         case.update(prediction)
         append_prediction_version(case, image_id, prediction)
         case.update(aggregate_images(case))
@@ -207,10 +273,11 @@ def create_app(settings=None):
 
     @app.get("/api/meta")
     def meta():
-        return {
+        model_statuses = registry.status()
+        result = {
             "version": app.version,
             "build_commit": settings.build_commit,
-            "models": registry.status(),
+            "models": model_statuses,
             "deepseek_configured": bool(settings.get_deepseek_key()),
             "knowledge_count": len(knowledge.cards),
             "crop_recognition": crop_recognizer.status(),
@@ -223,6 +290,12 @@ def create_app(settings=None):
             "document_types": ["txt", "md", "pdf", "docx"],
             "stages": STAGES,
         }
+        if trial_context_active(settings):
+            trial_models = [{"crop": item["crop"], "name": item["name"], "version": item["version"]}
+                for item in model_statuses if item["ready"] and item["crop"] in OWNER_MANUAL_LEAF_CROPS
+                and leaf_expert(registry.metadata(item["crop"]))]
+            result["owner_local_trial"] = {"manual_leaf_trial": bool(trial_models), "crops": trial_models}
+        return result
 
     @app.get("/api/knowledge")
     def list_knowledge(q: str = "", crop: Crop | None = None):
@@ -279,14 +352,15 @@ def create_app(settings=None):
     @app.post("/api/cases", status_code=201)
     async def create_case(request: Request,
         file: UploadFile = File(...),
-        crop: Crop = Form(...),
+        crop: Crop | None = Form(default=None),
         location: str = Form(default="", max_length=120),
         stage: str = Form(default="不清楚", max_length=40),
         note: str = Form(default="", max_length=2000),
+        organ: PhotoOrgan = Form(default="unknown"),
         x_client_id: str = Header(default=""),
     ):
         client = owner(x_client_id)
-        case = await apply_upload(base_case(crop, location, stage, note), file, client)
+        case = await apply_upload(base_case(crop, location, stage, note), file, client, organ, automatic=crop is None)
         store.save(client, case)
         seed_photo_transcript(case, store=store, knowledge=knowledge)
         return serialize(case, request)
@@ -338,6 +412,7 @@ def create_app(settings=None):
         crop: Crop | None = Form(default=None),
         stage: str | None = Form(default=None, max_length=40),
         variety: str | None = Form(default=None, max_length=80),
+        organ: PhotoOrgan = Form(default="unknown"),
         x_client_id: str = Header(default=""),
     ):
         with mutation(case_id):
@@ -362,9 +437,78 @@ def create_app(settings=None):
                 case["stage"] = stage
             if variety is not None:
                 case["variety"] = variety
-            if not case.get("crop"):
-                raise HTTPException(422, "请先选择照片中的作物")
-            case = await apply_upload(case, file, owner(x_client_id))
+            case = await apply_upload(case, file, owner(x_client_id), organ, automatic=crop is None)
+            store.save(x_client_id, case)
+            return serialize(case, request)
+
+    @app.post("/api/cases/{case_id}/images/{image_id}/crop")
+    async def confirm_photo_crop(request: Request, case_id: str, image_id: str, body: CropConfirmation,
+                                 x_client_id: str = Header(default="")):
+        if body.manual_trial:
+            viewer = request.state.viewer
+            if (not trial_context_active(settings) or not viewer or viewer.get("role") != "admin"
+                    or viewer.get("id") != ADMIN_USER["id"]):
+                raise HTTPException(403, "手动实验仅供本机管理员试用")
+            if not body.leaf_confirmed:
+                raise HTTPException(422, "请先明确确认照片主体是清晰叶片")
+        with mutation(case_id):
+            case = get_case(x_client_id, case_id)
+            image = next((item for item in case["images"] if item["id"] == image_id), None)
+            if image is None:
+                raise HTTPException(404, "照片不存在")
+            if image.get("quality", {}).get("issues"):
+                raise HTTPException(422, "请先补拍清晰照片，再核对作物")
+            choices = (OWNER_MANUAL_LEAF_CROPS if body.manual_trial else
+                (set(CROP_NAMES) | set(crop_recognizer.status().get("labels", []))) - {"other", "unknown"})
+            if body.crop not in choices:
+                raise HTTPException(422, "该作物不在本版可核对范围内")
+            if any(item["id"] != image_id and item.get("crop") not in {None, body.crop} for item in case["images"]):
+                raise HTTPException(409, "不同作物请分别建立识别记录")
+            if body.manual_trial:
+                if case["is_demo"] or image.get("quality", {}).get("issues") != []:
+                    raise HTTPException(422, "请先上传并通过画质检查的真实叶片照片")
+                metadata = registry.metadata(body.crop)
+                if not leaf_expert(metadata) or importlib.util.find_spec("torch") is None:
+                    raise HTTPException(422, "该作物的叶病专家尚未就绪")
+                limits = request.state.request_limits
+                with limits.slot("recognition", settings.recognition_concurrency):
+                    limits.reserve(("recognition", x_client_id), settings.recognition_per_minute, 60)
+                    model_input = stored_photo(case, image, owner(x_client_id))
+                    try:
+                        content = model_input.getvalue() if isinstance(model_input, BytesIO) else model_input.read_bytes()
+                        _unused, quality = await run_in_threadpool(prepare_image, content)
+                    except (OSError, ValueError) as error:
+                        raise HTTPException(422, "照片无法读取，请重新上传清晰叶片") from error
+                    if quality["issues"]:
+                        raise HTTPException(422, "当前照片未通过画质检查，请补拍清晰叶片")
+                    prediction = await run_in_threadpool(registry.predict, body.crop, model_input)
+                original = image.get("routing") or {}
+                manual = {"source": "user_manual_trial", "crop_id": body.crop, "leaf_confirmed": True,
+                    "model_version": prediction.get("model_version"), "created_at": now(), "m1_quality": quality,
+                    "original_organ": image.get("organ", "unknown"),
+                    "original_organ_status": original.get("organ_status", "unavailable")}
+                routing = {**original, "crop_id": body.crop, "crop_name": CROP_NAMES[body.crop],
+                    "crop_source": "user_manual_trial", "crop_candidates": original.get("crop_candidates", []),
+                    "crop_model_version": original.get("crop_model_version"),
+                    "organ": image.get("organ", "unknown"), "organ_name": original.get("organ_name", "部位待判断"),
+                    "organ_source": image.get("organ_source", "unspecified"),
+                    "organ_status": original.get("organ_status", "unavailable"),
+                    "decision": "user_manual_trial", "disease_crop_id": body.crop}
+                prediction.update(manual_trial=manual, routing=routing, experimental=True,
+                                  validation_scope="owner-local-manual-leaf-trial", quality_gate_passed=False)
+                image.update(crop=body.crop, routing=routing, manual_trial=manual)
+                case.update(crop=body.crop, crop_name=CROP_NAMES[body.crop])
+                append_prediction_version(case, image_id, prediction, trigger="owner_manual_trial")
+                case.update({key: value for key, value in prediction.items() if key != "manual_trial"})
+            else:
+                prediction = await classify_photo(case, stored_photo(case, image, owner(x_client_id)),
+                                                  automatic=True, override=body.crop)
+                image["automatic_routing"] = True
+                update_photo_scope(case, image, prediction)
+                append_prediction_version(case, image_id, prediction, trigger="crop_confirmation")
+                case.update(prediction)
+            case.update(aggregate_images(case))
+            case["updated_at"] = now()
             store.save(x_client_id, case)
             return serialize(case, request)
 
@@ -427,24 +571,18 @@ def create_app(settings=None):
             for image in case["images"]:
                 if image.get("quality", {}).get("issues"):
                     continue
-                if store.temporary_owner(x_client_id):
-                    content = store.get_image(x_client_id, case_id, image["id"])
-                    if content is None:
-                        raise HTTPException(410, "照片已过期，请重新上传")
-                    model_input = BytesIO(content)
-                else:
-                    model_input = (
-                        settings.runtime / "images" / case_id / (image["id"] + ".jpg")
-                    )
-                    if not model_input.is_file():
-                        raise HTTPException(410, "原始照片已不可用，请重新上传")
+                model_input = stored_photo(case, image, x_client_id)
                 inputs.append((image, model_input))
             if not inputs:
                 raise HTTPException(422, "现有照片均需要补拍，请上传更清晰的照片")
             for image, model_input in inputs:
-                prediction = await run_in_threadpool(
-                    registry.predict, case["crop"], model_input
-                )
+                routing = image.get("routing") or {}
+                prediction = await classify_photo(case, model_input, automatic=image.get("automatic_routing", False),
+                    organ=image.get("organ", "unknown"),
+                    override=routing.get("crop_id") if routing.get("crop_source") == "user_confirmed" else None,
+                    expected_crop=case["crop"] if len(case["images"]) > 1 else None)
+                prediction.setdefault("organ", image.get("organ", "unknown"))
+                update_photo_scope(case, image, prediction)
                 append_prediction_version(case, image["id"], prediction, trigger="retry")
             case.update(aggregate_images(case))
             case["updated_at"] = now()
@@ -695,6 +833,8 @@ def create_app(settings=None):
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "X-Client-ID", "Authorization"],
     )
+    if getattr(settings, "allow_owner_local_trial", False):
+        app.add_middleware(OwnerTrialMiddleware, auth=auth, settings=settings)
 
     web = settings.root / "apps/client/dist/build/h5"
     if settings.serve_web and web.is_dir():

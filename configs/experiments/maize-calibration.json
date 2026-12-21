@@ -1,0 +1,133 @@
+{
+  "scope": "two_fixed_Maize_val_only_posthoc_candidates_no_newdata_no_encoder_training",
+  "parents": {
+    "old": "artifacts/experiments/disease_classification/maize/leaf-student/ce-cached/bundle",
+    "new": "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/bundle"
+  },
+  "new_predictions": "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/predictions.npz",
+  "source_plan": "configs/experiments/maize-archive-student.json",
+  "manifest_sha256": "145f394649028d391fc175d1a19d79efac6dcacecc512f2ce914e637fbd1801f",
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "image_cache": {
+    "loader": "docs/local/overnight-20261220/distillation/pixel_dataset.py",
+    "metadata": ".cache/archive-leaf-pixels/maize/metadata.json",
+    "data": ".cache/archive-leaf-pixels/maize/images.npy",
+    "manifest": "data/maize/prepared-multisource/manifest.csv",
+    "labels": [
+      "maize_northern_blight",
+      "maize_common_rust",
+      "healthy",
+      "maize_gray_leaf_spot"
+    ]
+  },
+  "bias_recipe": {
+    "steps": 200,
+    "learning_rate": 0.5,
+    "l2": 0.1,
+    "limit": 2.0
+  },
+  "policy": {
+    "pv_source": "plantvillage-maize-color",
+    "pretoria_source": "pretoria-field-20237613-v1",
+    "pv_floor": 0.9749093,
+    "pretoria_floor": 0.73464713,
+    "pretoria_rust_recall_floor": 0.4838709677419355,
+    "minimum_field_gain": 0.01,
+    "minimum_gain_interpretation": "one percentage point practical seen-val gain, not statistical significance",
+    "primary_metric": "full4argmax pooled391field MacroF1",
+    "tie_break": "fieldF1, PVF1, A before B; within A smaller alpha",
+    "fallback": "retain old checkpoint if neither A nor B meets every gate"
+  },
+  "resources": {
+    "wise": {
+      "wall_seconds": 600,
+      "max_rss_bytes": 6442450944,
+      "max_cuda_allocated_bytes": 4831838208,
+      "max_cuda_reserved_bytes": 5368709120,
+      "cpu_threads": 2,
+      "batch_size": 8,
+      "cuda_queue": ".cache/gpu-queue.lock"
+    },
+    "bias": {
+      "wall_seconds": 120,
+      "max_rss_bytes": 2147483648,
+      "cpu_threads": 2,
+      "GPU": false
+    },
+    "choose": {
+      "wall_seconds": 60,
+      "max_rss_bytes": 1073741824,
+      "cpu_threads": 2,
+      "GPU": false
+    }
+  },
+  "pins": {
+    "docs/local/overnight-20261220/distillation/build_pixel_cache.py": "3de44af89e08e3ccbe484f178132ae7c4d598a12a969316b415b0e2860b9a44c",
+    "docs/local/overnight-20261220/distillation/pixel_dataset.py": "8d64768b10ecc7d7ae87116329a02b8b64b9fd54fa67a6ed75796c5a5815a288",
+    "docs/local/overnight-20261220/distillation/run_student.py": "2eec76e43907b02a0618e29038ee6eeb22f7b53447f5ae06b3e63a6d32743452",
+    "ml/agrivision_ml/__init__.py": "e4e9a9c9cc3a1ae9014dda04a03823f968a66c1455b2bf52eebb30b3236d5730",
+    "ml/agrivision_ml/adaptation.py": "fae201178d9bcbe8d36bfea89ef30bb290c967a37d4a640f3a7b330ba5c2063d",
+    "ml/agrivision_ml/augmentation.py": "e53fb8851107e71c393f75209f85db18f317f3089a178de7b526fa436a4ebb33",
+    "ml/agrivision_ml/distillation.py": "da4eeaeb361c7767ec51475e60558cfe8b3d7dfbc52658299211b8ceb4767a14",
+    "ml/agrivision_ml/distillation_data.py": "5858c50d69975abf6796e756c06cae8b55244ce449556bbebc5aa966181ffeba",
+    "ml/agrivision_ml/gpu_queue.py": "6425ff9bc2f3f113690b889376ef4bcc4892484c06f7acd2bfccb4be3fe640e0",
+    "ml/agrivision_ml/head_adaptation.py": "6563790b5b23ff83eeda0605adde5f0b097e6816eaba9db6bef8d61044bb911f",
+    "ml/agrivision_ml/inference.py": "eac97325ef7314b4fb3240b93ba9bdf60dccb8baf291eac19c4b1bdbb6b9e878",
+    "ml/agrivision_ml/model.py": "92ea1ad4dd48b47f043554b1e3db8ec4e21a595443880e61d96b138c7c81e97e",
+    "ml/agrivision_ml/ood.py": "0f984cc4bf3224987ffa715fd0a48076f786cca832ad20199c8fc0163f0ba687",
+    "ml/agrivision_ml/organ.py": "a7f754bffc0d36f558be7db43988a76b06c2acc213b3b330698cdd9e267da04a",
+    "ml/agrivision_ml/preprocessing/__init__.py": "4932ff31a51f66a9086482aa349bc3e0385bae8ae7097bdd46d97953d56e36ff",
+    "ml/agrivision_ml/preprocessing/field_manifest.py": "1bc968f0b423b238803817130e178289e5c320c14d98711dc23ac1d55775ed7a",
+    "ml/agrivision_ml/preprocessing/image_sources.py": "984d6ac96a3cc42d4e6eb917e34155f67d1ba7fb8f40ee8a9f04af4b0e38f21d",
+    "ml/agrivision_ml/preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2",
+    "ml/agrivision_ml/sampling.py": "1afab0e355d3cc6c54e32c08db43638f16d2c69cae8bb8707d7cc49d896be689",
+    "ml/agrivision_ml/teacher_features.py": "b3b82870001154956c0c5334f451eff5a93a1e07323e72d58e369727c613ebbb",
+    "ml/agrivision_ml/train.py": "ed1529e91d6d5d9019a9dd3bb613bcafe6da3acd210ed9eb3e3a638af6b6af34",
+    "ml/agrivision_ml/training_curves.py": "d47225243a930f068df44456fe9b474ce0b22d7d81e92cf51ad2a3457fbeb2fc",
+    "scripts/audit_training_overlap.py": "2fd7f3e94109fbcc1c9e1ac74e82d43e34bbfcc80d5d872fa907a4b5932669b7",
+    "scripts/maize_field_development.py": "479bd8aed0d10fb47320a490084aff418f7be4287cfa2e48322d43a43aa7d93c",
+    "configs/experiments/maize-archive-student.json": "fc93fe34b453fd9b0ec39bad675d2f0d455a31dbef06c543b75c4439544f6d27",
+    "data/maize/prepared-multisource/manifest.csv": "145f394649028d391fc175d1a19d79efac6dcacecc512f2ce914e637fbd1801f",
+    "data/maize/prepared-multisource/sources.csv": "6f7359542d28b88672b54443ab329c34a62d82cc7fb4cc08411c5746b0fbf905",
+    "artifacts/experiments/disease_classification/maize/leaf-student/ce-cached/bundle/metadata.json": "87eb9b771118a6cab5a691b69390a741fe58adcecdb030dc8632594c47648388",
+    "artifacts/experiments/disease_classification/maize/leaf-student/ce-cached/bundle/weights.pt": "a8a8e034b9b06e8a3e5258c45126112f6fbb1e0416e4928becf27fbe734f5b8a",
+    "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/bundle/metadata.json": "d6a003b3337004a86840dd6e88ce007927a016a73b1581df2e9d4da4f3d8cdea",
+    "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/bundle/weights.pt": "8993a5d47c8c0087de1d8ebff11a2860b9028e0ab5dbe24ca7981fd12198a1d6",
+    "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/predictions.npz": "73332014e426411ffe3231647cf7c8a0666f52328d4bfa57e73362f905042fd3",
+    "artifacts/experiments/disease_classification/maize/leaf-student/ce-cached/result.json": "16de0016a778d60c36988a3b1e8a2ba029d86398016f8fcb897b0e68dd2f0b5c",
+    "artifacts/experiments/disease_classification/maize/multisource-archive/student-ce/result.json": "2da54af15c662fcb7559ab8cbdaa5768633486e77d7fdfd90433e15514b4109d",
+    ".cache/archive-leaf-pixels/maize/metadata.json": "7a1ec1f5b2cdccc5714f47b22d11d3d98243f2e0d7efc95c9fe265d59e86d23d",
+    ".cache/archive-leaf-pixels/maize/result.json": "67223ef4c54cfb9e2d00337292bbb8d21e6fba5c36f1d4b6ef57ef6b3769fe61",
+    ".cache/archive-leaf-pixels/maize/images.npy": "99ceb5e9ae04f6b185ef0f53508859385335f99c9fc8da5fcdfc4ea240140384"
+  },
+  "environment": {
+    "torch": "2.7.1+cu126",
+    "torchvision": "0.22.1+cu126",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.7.2",
+    "Pillow": "12.3.0",
+    "timm": "1.0.31"
+  },
+  "output": "artifacts/experiments/disease_classification/maize/multisource-calibration",
+  "process_receipts": {
+    "wise": "docs/local/overnight-20261220/maize-calibration/wise.process.json",
+    "bias": "docs/local/overnight-20261220/maize-calibration/bias.process.json",
+    "choose": "docs/local/overnight-20261220/maize-calibration/choose.process.json"
+  },
+  "development_only": true,
+  "scope_authorized_by_this_file": false,
+  "limitations": [
+    "Both parent samplers have equal expected class mass; B is an empirical field-val intercept fit, not correction of an imbalanced training prior.",
+    "A is true full-state interpolation, alpha0old/alpha1new, not logit averaging. Every point gets1748 fresh val forwards, including370Pretoria; no923-cache substitution.",
+    "B reads only val_* NPZ arrays, fits only391field records, then reports the same1748 including PV; all gains are seen calibration/selection.",
+    "RGB224 is the existing sole deterministic cache. The shared installer verifies its SHA/all row pixel hashes and24CPU augmentation parity checks before CUDA, without updating weights.",
+    "No final test, no new images/labels/groups, no encoder training, no weak-teacher KD, no third candidate family.",
+    "At most one eligible A standard bundle and one B proof bundle are exported; a single locked A/B winner or old fallback is selected in the separate choose phase.",
+    "No field_verified/validated/release activation; winner OOD recalibration, CPU latency and local functional review are separate work."
+  ]
+}

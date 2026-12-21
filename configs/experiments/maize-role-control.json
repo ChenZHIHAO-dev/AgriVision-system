@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "maize",
+  "organ": "leaf",
+  "data_root": ".",
+  "manifest": "data/maize/prepared-field/manifest-mobile.csv",
+  "manifest_sha256": "18d9d9e43ce21f6f47f025d7272178f9651d8e91414a7f778d1c8285337b3649",
+  "counts": {
+    "train": 3554,
+    "val": 923
+  },
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "input_size": 224,
+  "batch_size": 4,
+  "threads": 2,
+  "seed": 42,
+  "feature_normalization": "l2_per_image",
+  "c_values": [
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0
+  ],
+  "development_only": true,
+  "low_group_warning": true,
+  "resources": {
+    "profile_seconds": 240,
+    "extract_seconds": 300,
+    "fit_seconds": 300,
+    "min_disk_bytes": 30000000000,
+    "min_start_free_bytes": 2147483648,
+    "max_allocated_bytes": 4831838208,
+    "max_reserved_bytes": 5368709120,
+    "min_free_bytes": 536870912,
+    "prepare_seconds": 180,
+    "external_seconds": 300,
+    "score-external_seconds": 60
+  },
+  "limitations": [
+    "Research-proxy membership only; source-author labels are not expert confirmed, rights/upstream and pending-human flags remain unchanged.",
+    "Original train/val roles and final exclusion remain fixed. No original final image is opened. Historical internal CV reuse is seen development, not a new permanent final.",
+    "PlantWild adds only fixed train members. Entire approved PlantDoc subset remains explicit external role and never chooses C, method, model or threshold.",
+    "External subset is missing supported classes: maize_northern_blight,maize_common_rust,healthy. Report observed-class metrics, all-class confusion/support and pending-human/physical-group limits; no complete-task or fresh-field claim.",
+    "PV553 and Pretoria370 remain already-seen validation sources, field val one conservative date group. Preserve source-wise recall and healthy/common-rust limitations.",
+    "No registered API architecture, model flags, background masks or deployment changes. No generated lesions or augmented image copies.",
+    "231 author-healthy mobile close-up originals from Ecuador added to train only under a limited development exception; N1=93/N2=138 whole-plantation proxy groups, not independent plant counts.",
+    "All200 generic rust records from this source remain held; no Southern/Common reassignment. Author healthy is not expert pathology confirmation; pending-human/original false source fields preserved.",
+    "Fixed unit-normalized DINO1024 and BioCLIP768 blocks concatenate then unit-normalize1792 features. Only affine logistic head fit; neither encoder, image transform nor unknown/external scores are used to choose C.",
+    "Finite post-hoc known-val diagnostic after source-uniform mobile heads: same3554/923, same two raw frozen features and fiveC grid, restore original class-role-group weighting to isolate within-role source policy. Not pre-registered before viewing mobile known-val results; no unknown/external/final selection."
+  ],
+  "teacher": "dual_dinov2_large_bioclip2",
+  "weights": "artifacts/pretrained/dinov2-large/dinov2_vitl14_reg4_pretrain.pth",
+  "weights_sha256": "36e4deffbaef061a2576705b0c36f93621e2ae20bf6274694821b0b492551b51",
+  "output": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dual-role-control",
+  "preprocessing": "offline_feature_concat_unit_blocks",
+  "source_metadata": {
+    "path": "data/maize/prepared-field/sources-mobile.csv",
+    "sha256": "2ffaca32897b1495a948c868e011aac0dc90ad542fda7b5c456e8a57d9761ead"
+  },
+  "external": {
+    "manifest": "data/maize/prepared-field/external.csv",
+    "sha256": "1defb6ad6eccc1d2770b7875aac28c91e7d6271ab4a2d3532429c2030de7461c",
+    "count": 9
+  },
+  "sampling": "class-role-group",
+  "selection_metric": "mean_source_macro_f1",
+  "view": "dual_dinov2_large_bioclip2",
+  "audit_inputs": {
+    "docs/local/overnight-20261220/data/field-data-role-proposal.json": "87d2ed3d7366c09233439d3d0cad37e9a89801516847ceb4f28f8ff12a0de9f9",
+    "docs/local/overnight-20261220/data/field-source-final-overlap.json": "6017bc89833063e96f269c1d6ff016666d4ddcaf209a746f727420e9630d9a11",
+    "docs/local/overnight-20261220/data/plantwild-core-semantic-screening.json": "7bc456ae41ecfbf88c824897f5c11e4b6414b583736029e19b5f4866d1d85c8e",
+    "docs/local/overnight-20261220/data/field-intake-semantic-review.json": "3a762d072d147fa7c34a88893b93a6ff1e204f88464cc983a8a172e30cbdec2c",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints.process.json": "c553cb912ab983746c2d635243bbd3d79db0174df9bd612a24bd5b77d95d16b0",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints-supervisor.json": "feb487ea6bba9a5f7e907cdf0d3ddd6a9a3fb1560b6c316a3d56cad577f9fc37",
+    "docs/local/overnight-20261220/data/tomato-train-fingerprints.jsonl": "1034dba373851a13f210a43755ca2e6a79059475b0c7b3f5a603e796f01ccbd0",
+    "docs/local/overnight-20261220/review/field-manifest-admission-approval.json": "2d774e8b74ebb4185f441b98cb60635256ecb1db545e537d0e4b97c274fcee47",
+    "docs/local/overnight-20261220/data/field-manifest-admission-result.json": "bac64b3db5a21c47fbdbf6e5466711d65bd7eff02cd68e8363c2b2967837de07",
+    "data/maize/prepared-field/manifest.csv": "18776bab8980b1eefcb9fa2cac711eaec162d5ba096aaedd28a72ae74ad88090",
+    "data/maize/prepared-field/sources.csv": "11324539fae7dc37f90afbaab70678524628c2d5d39a04629fa4c6ef3c03c304",
+    "data/maize/prepared/labels.json": "e865879f1bbf9f917cb6a83edbba62ef219f8de00d427ec4b258f78e20fa21a2",
+    "data/maize/prepared/manifest.csv": "f53ea090bf1bb4cdc23d9d16d7909886270761c10a3b5e2afebdc4f5b10199d3",
+    "data/maize/prepared/sources.csv": "3ed9fa57976323ec3bcf007550fbd25e32110196a05c8008c5ed214959482b30",
+    "data/maize/prepared/manifest.report.json": "e1a85d91ce08bc67258056794cd86e9df2e16597bf748dd4dd691df96a5caa8f",
+    "docs/local/overnight-20261220/field-teachers/maize-metadata-audit.json": "11121f182a94f4032c7dac269e5401c44f53b8c840d74b46da06e25f83aa89f2",
+    "docs/local/overnight-20261220/review/maize-healthy-admission.json": "78d093b894c1ab3b44785423161abd274768b1be59edadd093e5de5f39f38058",
+    "docs/local/overnight-20261220/data/maize-healthy-admission-proposal.json": "e9cd0b5710e892a71a608ad022a603089398bcf16d01a00c6d7f2147bcbf45bc",
+    "docs/local/overnight-20261220/data/maize-healthy-local-result.json": "1289157b6366566ae5faab75215eecb659311503e6caf6d798f84448bda6817c",
+    "data/maize/prepared-field/manifest-admitted.csv": "2fc0912e3f5d1fdcf56ccdc8bf9d1ceb19294ba36aaced1f45b80b95bbe9f16f",
+    "data/maize/prepared-field/sources-admitted.csv": "5b133738acf30c9436a253aad1a6ab58560593a83a37a113f07c88fe55dafe53",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/extract/identity.json": "094b8ee2843996c9803affb64a8121e18381937061905f9981dd73e0f04cd2f3",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/extract/result.json": "08c2aa10dcc8da6f68d9ee5796b7ef323efd0b6e99a50605d95ce49488964eb1",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/extract/process-receipt.json": "2721096c8ff1bf0596cc151863ca0af77cafa8fd8dac6cd86afcf73a5c59aeb1",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/extract/identity.json": "583ec91bf97a47b8b7053d26f5faeee685e86800c8e8c737de913745e42b1586",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/extract/result.json": "4ca5dab2ba2638b266449481f60a7a45e1afca8e4e7c87abf4a81ee0f4cfe061",
+    "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/extract/process-receipt.json": "bdc99b15f56a63130d49e8104cc1dc571d94756f0757aa15683d7f67164cf0d3"
+  },
+  "field_recipe": {
+    "base_manifest": {
+      "path": "data/maize/prepared-field/manifest-admitted.csv",
+      "sha256": "2fc0912e3f5d1fdcf56ccdc8bf9d1ceb19294ba36aaced1f45b80b95bbe9f16f"
+    },
+    "base_sources": {
+      "path": "data/maize/prepared-field/sources-admitted.csv",
+      "sha256": "5b133738acf30c9436a253aad1a6ab58560593a83a37a113f07c88fe55dafe53"
+    },
+    "new_train": {
+      "path": "docs/local/overnight-20261220/data/maize-healthy-train-proposed.csv",
+      "sha256": "29fb8efd2f4f09fb57f42ba230592b2a0aba188a65243921e63f1f5b96685134"
+    },
+    "external": {
+      "path": "data/crop-identification/sources/plantdoc-github/review/disease-leaf-external.csv",
+      "sha256": "49edd05b2e5d1d3b360b9ed776a6728bb2c12a13662fe840856ce866e8013843"
+    },
+    "base_prefix": ""
+  },
+  "selection_sources": [
+    "plantvillage-maize-color",
+    "pretoria-field-20237613-v1"
+  ],
+  "feature_input": {
+    "path": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/dinov2-large/extract/features.npz",
+    "sha256": "99f051dcc7b72d11b85244b00c8eed53e64b1917b4600839f308a46e7351318f",
+    "normalize_l2": true,
+    "secondary": {
+      "path": "artifacts/experiments/disease_classification/maize/leaf-teachers-20261220/mobile-healthy/bioclip/extract/features.npz",
+      "sha256": "a2368db29afb24978a2952bd6e27a93f087ad927481c7ef8fe21b3d181bc7bc9",
+      "normalize_l2": true
+    },
+    "block_weights": [
+      1.0,
+      1.0
+    ]
+  }
+}

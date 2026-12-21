@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "task": "ood_diagnostic",
+  "crop": "radish",
+  "organ": "leaf",
+  "device": "cpu",
+  "threads": 2,
+  "bundle": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/bundle",
+  "manifest": "data/radish/prepared-5class/manifest-admitted.csv",
+  "manifest_sha256": "9205fb157c266f984b424bdf483065e231165d70ece195af5134d020f19392eb",
+  "known_predictions": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/predictions.npz",
+  "unknown_manifest": "docs/local/overnight-20261220/data/radish-unknown-leaves.csv",
+  "unknown_role": "development_unknown",
+  "counts": {
+    "train": 848,
+    "val": 835,
+    "unknown": 15
+  },
+  "labels": [
+    "healthy",
+    "radish_black_leaf_spot",
+    "radish_downy_mildew",
+    "radish_mosaic_virus",
+    "radish_flea_beetle"
+  ],
+  "inputs": {
+    "data/radish/prepared-5class/manifest-admitted.csv": "9205fb157c266f984b424bdf483065e231165d70ece195af5134d020f19392eb",
+    "docs/local/overnight-20261220/data/radish-unknown-leaves.csv": "6322637ec008d8d9c29010c422dde4bdf0441c732f156dca3fa4a275956afd03",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/bundle/metadata.json": "181fc18d88fb8c6f780e3fb4e66fb7cb7ff808831b246f67481bd45b8862ab52",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/bundle/weights.pt": "a9d4c42cc6777f323b2307fdf78380267a8f7eb969ec16467553d38a79b427ea",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/predictions.npz": "7ed7218c5b0c365ce85c8b3694da05221a0d28d3e667fce8e4645d28880c5549",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L3-logitnorm/result.json": "e2cc98f15e65855914955b713e26433b4d24fd676a7e3670ddbd64a7c8cdf830",
+    "docs/local/overnight-20261220/review/L3-logitnorm-result.json": "053d06e88134b46a3db6b0f8991aef5227ba15abf89bbf57a8ddb5c507380205",
+    "docs/local/overnight-20261220/data/radish-ood-semantic-screening.json": "e40770fdc0123f9061e0bcebbc2930644b671c83efdc54ddccb22d66ae7247b0",
+    "docs/local/overnight-20261220/data/radish-ood-overlap.json": "c1a468185c067700ffedcc255bc2f11b51a4dd8d615bd22343aa4b75fad6a89e"
+  },
+  "knn_k": 50,
+  "vim_principal_dim": 512,
+  "known_coverage": 0.95,
+  "score_temperature": 1.0,
+  "confidence_threshold": 0.8,
+  "confidence_margin": 0.2,
+  "resources": {
+    "wall_seconds": 300,
+    "max_rss_bytes": 4294967296
+  },
+  "output": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L5-ood",
+  "limitations": [
+    "Far-other-species leaf references only; not new radish pathogens, near-symptom OOD or independent field acceptance.",
+    "15 photos selected from 32 by pre-score semantic/contact screening, 17 held; one source, physical plant/leaf groups unknown, auto_screened_pending_human=true.",
+    "Global protection coverage remains incomplete: 7926 legacy wheat render identities missing. Current radish1683 known identities covered; zero detected pool overlap is not proof of universal cleanliness.",
+    "Frozen winner chosen solely on known val before these unknown scores. K50, ViM512, score T1 and known-val coverage95% fixed before scoring.",
+    "KNN/ViM fitted on cached848 train features only; thresholds on cached835 known val only. Unknown15 only forwarded once, never used for fitting/thresholds/model or method selection.",
+    "OOD-only coverage/FAR and confidence-plus-OOD conjunction reported separately. Existing raw confidence temperature1/threshold.8/margin.2 retained.",
+    "No model weights/metadata modification or API promotion; all results remain development diagnostics."
+  ]
+}

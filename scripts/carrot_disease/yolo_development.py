@@ -215,8 +215,7 @@ def make_runtime_classes(dataset_type, trainer_base, validator_base, rows, recip
         def get_stats(self):
             stats = super().get_stats()
             predictions = assert_prediction_coverage(rows, self.original_predictions)
-            metrics = coco_metrics(root / recipe["manifest"].replace("manifest.json", "coco-val.json"), predictions)
-            metrics["model_output_cap"] = 100  # historical helper has hardcoded50 metadata
+            metrics = coco_metrics(root / recipe["manifest"].replace("manifest.json", "coco-val.json"), predictions, model_output_cap=100)
             metrics["images_at_output_cap"] = sum(len(p["boxes"]) == 100 for p in predictions)
             iteration = getattr(self, "validation_iteration", 0) + 1
             self.validation_iteration = iteration

@@ -68,6 +68,9 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
         request.state.viewer = viewer
         request.state.owner = scope
         request.state.token = token
+        # A reviewed manual trial shares the upload inference bucket, while
+        # ordinary crop confirmation keeps its existing request behavior.
+        request.state.request_limits = self.limits
         # 客户端传来的 owner 不可信；后续路由只接收这里重写的服务端归属。
         headers = [(key, value) for key, value in request.scope["headers"] if key != b"x-client-id"]
         if scope:

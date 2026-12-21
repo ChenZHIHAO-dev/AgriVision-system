@@ -26,7 +26,11 @@
 
 ## DINOv2 实验权重
 
-作物种类识别对照使用 Meta 发布的 DINOv2 ViT-B/14 with registers，通过 timm 加载。代码和官方模型权重为 Apache License 2.0；参见[官方模型卡](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md)及[完整许可证](https://github.com/facebookresearch/dinov2/blob/main/LICENSE)。该权重保存在本地忽略缓存，不随本仓库或网页分发，项目自己的非商业条款不替换其原许可。实验配置记录下载 URL、SHA256 和实现版本。
+作物种类识别及叶片对照使用 Meta 发布的 DINOv2 ViT-B/14、ViT-L/14 with registers，通过 timm 加载。代码和官方模型权重为 Apache License 2.0；参见[官方模型卡](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md)及[完整许可证](https://github.com/facebookresearch/dinov2/blob/main/LICENSE)。权重保存在本地忽略缓存或`artifacts/pretrained`，不随本仓库或网页分发，项目自己的非商业条款不替换其原许可。实验配置记录下载 URL、SHA256 和实现版本。
+
+BioCLIP 2 ViT-L/14离线教师使用Imageomics发布的固定revision `2957b322090f9cb17ae72c71981c7218a28d81e0`，参见[官方模型卡](https://huggingface.co/imageomics/bioclip-2/blob/2957b322090f9cb17ae72c71981c7218a28d81e0/README.md)与其中的MIT许可。open_clip只在隔离训练环境加载视觉塔；本地权重旁保留模型卡来源、配置、SHA与许可，不随客户端分发。
+
+轻量前景研究使用[rembg提供的U2Net-P ONNX](https://github.com/danielgatis/rembg/blob/main/rembg/sessions/u2netp.py)。rembg代码为MIT；[U-2-Net作者说明](https://github.com/xuebinqin/U-2-Net/issues/208)将其代码/模型置于Apache-2.0，同时要求另核DUTS训练数据条件。本项目仅作本地研究候选，保留两份许可证与固定图哈希，未将通用显著性掩码作为已验证叶片分割或批准产品启用。
 
 ## YOLO 本地开发对照
 
@@ -86,3 +90,9 @@ Tyr Wiesner-Hanks、Ethan L. Stewart、Nicholas Kaczmar、Chad DeChant、Harvey 
 新增照片的来源、原始标签、作者、许可、原文件名、处理和SHA256详见 [逐图清单](docs/disease-example-sources.json) 与 [模型与数据现状](docs/model-status.md)。小麦来源作者为Zenodo记录中的 **Chaowei Ma**，不能以引用论文的作者表替代数据记录署名；玉米延续PlantVillage作者署名及CC BY-SA3.0；花生Buddhadev Sasmal等、黄瓜Nusrat Sultana等使用各自Mendeley数据集的CC BY4.0。页面对每张图片单独提供署名/来源和许可入口，不把不同来源统一记为PlantVillage。
 
 处理仅为EXIF方向校正、原图等比缩小至最长边640px、JPEG质量84压缩，无裁剪、病斑修补、去水印、锐化或AI生成。展示使用完整缩略图，未把锈斑、黄化、孔洞等外观直接等同确诊；病名沿用作者数据集标签，对应科普另由知识卡来源支持。新增图片的原许可不受项目代码许可替代，不暗示作者认可本产品。
+
+## 胡萝卜外部分割模型研究记录（2026-12-12）
+
+胡萝卜参考叠图采用 [PlantDoctor SegFormer-B4](https://huggingface.co/aungthuhein-dev/plantdoctor-segformer-b4/tree/5d9bd5244c5d3a3502b3c47cb950a30cb1e6d5d4)，作者模型卡声明权重为CC BY-NC 4.0；基础模型仍受 [NVIDIA SegFormer原许可](https://github.com/NVlabs/SegFormer/blob/65fa8cfa9b52b6ee7e8897a98705abf8570f9e32/LICENSE)的研究/评估用途条件约束。此候选只用于本机非商业研究试用，没有取得生产发布或商业使用许可；项目代码许可不改授该权重。原模型卡、NVIDIA许可、固定revision与SHA保存在被忽略的本地权重目录；权重未加入Git或客户端。
+
+模型作者声明使用 [PlantSeg](https://doi.org/10.1038/s41597-025-06513-4)，其总体结果不能作为本项目胡萝卜逐类或田间准确率。固定六张输入的摄影者、观察原页、CC BY/CC0等逐图条件与SHA在本地审核报告保留；派生叠图保持原署名，不把科普标签、整图绿色区域或无叠色当作疾病/健康真值。该研究没有取得病原确诊、健康面积或严重度能力的验证；独立临时网页已停用，记录和权重保留。

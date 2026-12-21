@@ -9,7 +9,8 @@ from threading import Lock
 
 from ml.agrivision_ml import architecture_available
 
-from .schemas import CropCandidate, CropRecognitionResponse
+from .schemas import CropCandidate, CropOODEvidence, CropRecognitionResponse
+from .owner_trial import deployment_eligible, is_owner_trial
 
 
 BUNDLE_NAME = "crop-identification"
@@ -34,11 +35,7 @@ class CropRecognizer:
             valid = (
                 raw.get("task") == "crop_identification"
                 # 与病害模型共用发布开关：内部评估包可用于本地联调，未审核包不会自动开放。
-                and (
-                    raw.get("validated") is True
-                    or (self.settings.allow_experimental_models and raw.get("development_ready") is True)
-                )
-                and not raw.get("development_only")
+                and deployment_eligible(self.settings, self.bundle, raw, BUNDLE_NAME)
                 and architecture_available(raw.get("architecture"))
                 and isinstance(labels, list)
                 and 2 <= len(labels) == len(set(labels))
@@ -64,13 +61,25 @@ class CropRecognizer:
 
     def status(self):
         metadata = self.metadata()
-        return {
+        status = {
             "ready": metadata is not None,
             "labels": metadata["labels"] if metadata else [],
             "label_names": metadata["label_names"] if metadata else {},
             "version": metadata["version"] if metadata else None,
             "experimental": bool(metadata and metadata.get("validated") is not True),
         }
+        if metadata is not None and is_owner_trial(metadata):
+            status.update(release_stage="owner_local_trial", quality_gate_passed=False,
+                          validation_scope="owner-local-functional-trial")
+        return status
+
+    def selective_leaf_labels(self):
+        if not getattr(self.settings, "allow_experimental_leaf_gate", False) or self._cache is None:
+            return None
+        if is_owner_trial(getattr(self._cache[1], "metadata", {})) and self.metadata() is None:
+            return None
+        runtime = getattr(self._cache[1], "_leaf_gate_runtime", None)
+        return runtime.eligible_crop_labels if runtime is not None else None
 
     def predict(self, image: BytesIO) -> CropRecognitionResponse:
         metadata = self.metadata()
@@ -84,15 +93,51 @@ class CropRecognizer:
             stamp = (self.weights.stat().st_mtime_ns, self.metadata_path.stat().st_mtime_ns)
             with self._lock:
                 if self._cache is None or self._cache[0] != stamp:
-                    self._cache = stamp, Predictor(self.bundle, self.settings.device)
+                    if getattr(self.settings, "allow_experimental_leaf_gate", False):
+                        if not self.settings.allow_experimental_models:
+                            raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
+                        candidate = Predictor(self.bundle, self.settings.device, allow_experimental_leaf_gate=True)
+                    else:
+                        candidate = Predictor(self.bundle, self.settings.device)
+                    self._cache = stamp, candidate
                 predictor = self._cache[1]
             if predictor.metadata != metadata:
                 raise ValueError("Crop model metadata changed during load")
+            context_predict = getattr(predictor, "predict_context", None)
+            ood = None
+            if metadata.get("ood") is not None and not isinstance(metadata["ood"], dict):
+                raise ValueError("Invalid crop OOD configuration")
+            if callable(context_predict):
+                context = context_predict(image)
+                raw_candidates = context["candidates"]
+                organ = {key: context[key] for key in (
+                    "organ", "organ_source", "organ_status", "organ_score", "organ_candidates",
+                )}
+                if metadata.get("ood") is not None:
+                    if not isinstance(context.get("ood"), dict):
+                        raise ValueError("Configured crop OOD evidence is missing")
+                    ood = CropOODEvidence.model_validate(context["ood"])
+                    if (ood.method != metadata["ood"].get("method")
+                            or ood.score_direction != "higher_is_unknown"):
+                        raise ValueError("Crop OOD method differs from the loaded bundle")
+                    if ood.status == "calibrated":
+                        if (ood.score is None or ood.threshold is None or ood.rejected is None
+                                or ood.threshold != metadata["ood"].get("threshold")
+                                or ood.rejected != (ood.score > ood.threshold)):
+                            raise ValueError("Crop OOD decision differs from its score or calibration")
+                elif context.get("ood") is not None:
+                    raise ValueError("Unconfigured crop OOD evidence")
+            else:
+                # Older adapters/stubs have no visual organ evidence. Schema
+                # defaults explicitly report unavailable rather than guess.
+                raw_candidates, organ = predictor.predict(image), {}
+                if metadata.get("ood") is not None:
+                    raise ValueError("Crop adapter cannot provide configured OOD evidence")
             candidates = [
                 CropCandidate(
                     id=item["id"], name=metadata["label_names"][item["id"]], score=item["score"]
                 )
-                for item in predictor.predict(image)
+                for item in raw_candidates
             ]
             top, second = candidates[:2]
             accepted = (
@@ -100,12 +145,21 @@ class CropRecognizer:
                 and top.score >= metadata["threshold"]
                 and top.score - second.score >= metadata["margin"]
             )
+            rejection = None
+            if ood is not None:
+                if ood.status != "calibrated" or ood.rejected is None:
+                    accepted, rejection = False, "ood_uncalibrated"
+                elif ood.rejected:
+                    accepted, rejection = False, "ood"
             return CropRecognitionResponse(
                 status="recognized" if accepted else "uncertain",
                 crop_id=top.id if accepted else None,
                 candidates=candidates,
                 model_version=metadata["version"],
                 experimental=metadata.get("validated") is not True,
+                ood=ood,
+                rejection_reason=rejection,
+                **organ,
             )
         except (ImportError, RuntimeError, OSError, ValueError, KeyError, TypeError):
             return CropRecognitionResponse(

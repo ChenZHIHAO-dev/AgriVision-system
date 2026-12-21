@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "radish",
+  "organ": "leaf",
+  "data_root": ".",
+  "manifest": "data/radish/prepared-5class/manifest-admitted.csv",
+  "manifest_sha256": "9205fb157c266f984b424bdf483065e231165d70ece195af5134d020f19392eb",
+  "counts": {
+    "train": 848,
+    "val": 835
+  },
+  "labels": [
+    "healthy",
+    "radish_black_leaf_spot",
+    "radish_downy_mildew",
+    "radish_mosaic_virus",
+    "radish_flea_beetle"
+  ],
+  "input_size": 336,
+  "batch_size": 4,
+  "threads": 2,
+  "seed": 42,
+  "feature_normalization": "l2_per_image",
+  "c_values": [
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0
+  ],
+  "development_only": true,
+  "low_group_warning": true,
+  "resources": {
+    "profile_seconds": 240,
+    "extract_seconds": 1200,
+    "fit_seconds": 300,
+    "min_disk_bytes": 30000000000,
+    "min_start_free_bytes": 2147483648,
+    "max_allocated_bytes": 4831838208,
+    "max_reserved_bytes": 5368709120,
+    "min_free_bytes": 536870912
+  },
+  "limitations": [
+    "Existing same DINO-B336 frozen cache, no pixels or backbone forward repeated. L2 unit norm and same five-C grid remove two previous comparison differences only.",
+    "DINO-L224 and DINO-B336 still differ in resolution, so this is an engineering sensitivity control, not pure backbone attribution.",
+    "Same reviewed848train/835val; mosaic one group in each; development_only/low_group_warning preserved. No final, unknown calibration, activation or KD."
+  ],
+  "teacher": "dinov2_vitb14_reg4",
+  "weights": ".cache/torch/hub/checkpoints/dinov2_vitb14_reg4_pretrain.pth",
+  "weights_sha256": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71",
+  "output": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dino-normalized",
+  "preprocessing": "imagenet_letterbox",
+  "feature_input": {
+    "path": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dino-probe/predictions.npz",
+    "sha256": "e708027013bd6b4594ba5b1579e214292330f0bb3898230c47ad47b47b5d4446",
+    "ladder_metadata": true,
+    "normalize_l2": true
+  },
+  "audit_inputs": {
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dino-probe/result.json": "1f915056e58b09f82cc70ec732bc2eb86bfc94e73185298b36c36aa3246bcaa7",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dino-probe/identity.json": "f72d32ae002f1319d35587dd253b5ffa76c75c7db06da8b88eab08ae6c787bbb",
+    "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dino-probe/export-verification.json": "6f64ffc4fb5e7932923059089f3db7342ab2dd5b2cc5c545e6907c125acdd35c"
+  }
+}

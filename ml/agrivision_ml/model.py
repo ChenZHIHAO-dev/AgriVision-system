@@ -2,6 +2,7 @@
 """Shared network and preprocessing definitions for training and inference."""
 from pathlib import Path
 
+import torch
 from torchvision import models
 from torch import nn
 
@@ -17,8 +18,11 @@ def build_model(architecture, classes, pretrained=False, *, input_size=224, pret
     DINOv2 的位置编码随 patch 网格尺寸变化，训练和推理必须传入同一 input_size。
     既有卷积/Swin 调用保留原默认参数与权重行为。
     """
-    if pretrained_weights is not None and architecture != DINOV2_VITB14_REG4:
-        raise ValueError("Local pretrained_weights currently applies only to DINOv2")
+    local_convnext = pretrained_weights is not None and architecture in {'convnext_tiny', 'convnext_small'}
+    if pretrained_weights is not None and architecture != DINOV2_VITB14_REG4 and not local_convnext:
+        raise ValueError("Local pretrained_weights applies only to DINOv2 and ConvNeXt")
+    if local_convnext and not pretrained:
+        raise ValueError("pretrained_weights requires pretrained=True")
     if architecture == DINOV2_VITB14_REG4:
         from timm import create_model
 
@@ -64,15 +68,17 @@ def build_model(architecture, classes, pretrained=False, *, input_size=224, pret
     elif architecture == "convnext_small":
         # 更深的 ConvNeXt，对照增大网络容量是否改善当前难分样本。
         model = models.convnext_small(
-            weights=models.ConvNeXt_Small_Weights.DEFAULT if pretrained else None,
+            weights=models.ConvNeXt_Small_Weights.DEFAULT if pretrained and not local_convnext else None,
         )
     elif architecture == "convnext_tiny":
         # 用 LayerNorm 的较大骨干，可在固定数据和输入尺寸下与 MobileNetV4 对照。
         model = models.convnext_tiny(
-            weights=models.ConvNeXt_Tiny_Weights.DEFAULT if pretrained else None,
+            weights=models.ConvNeXt_Tiny_Weights.DEFAULT if pretrained and not local_convnext else None,
         )
     else:
         raise ValueError(f"Unsupported architecture: {architecture}")
+    if local_convnext:
+        model.load_state_dict(torch.load(Path(pretrained_weights), map_location='cpu', weights_only=True), strict=True)
     # 将 ImageNet 分类层换成当前任务的分类层。每张照片输出 classes 个 logits，顺序对应标签清单。
     model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, classes)
     return model

@@ -178,7 +178,11 @@
       "local_default_bundle": null,
       "history_prefix": "artifacts/experiments/radish-disease",
       "seen_case_comparison_entrypoint": "scripts/radish_seen_case_evaluation.py",
-      "seen_case_comparison_outputs": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison"
+      "seen_case_comparison_outputs": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison",
+      "representation_comparison_entrypoint": "scripts/radish_representation.py",
+      "representation_comparison_config": "configs/experiments/radish-representation-20261212.json",
+      "representation_comparison_outputs": "artifacts/experiments/disease_classification/radish/radish-representation-20261212-b",
+      "representation_comparison_note": "Unvalidated four-label reference only. Fixed train/val frozen ConvNeXt versus official DINOv2; seen-case and unknown gates failed. No runtime selection or production activation."
     },
     "disease/carrot": {
       "task": "disease_detection",
@@ -199,12 +203,27 @@
       ],
       "local_default_bundle": null,
       "history_prefix": "artifacts/experiments/carrot-disease",
+      "next_development_target": {
+        "confirmed_by_user": "2026-12-12",
+        "task": "disease_classification",
+        "input": "clear_carrot_leaf_close_up",
+        "status": "data_intake_and_label_review_required_before_training",
+        "trained_labels": [],
+        "bundle": null,
+        "constraints": [
+          "Keep existing OPTIMA canopy detection as a separate failed research task.",
+          "Do not convert regional boxes, root symptoms or Carrot Leaf tags into healthy or single-leaf disease truth.",
+          "Review upstream rights, image/leaf groups, healthy references and unsupported similar symptoms before a controlled comparison."
+        ]
+      },
       "yolo_development_entrypoint": "scripts/carrot_disease/yolo_development.py",
       "yolo_worker": "scripts/carrot_disease/yolo_worker.py",
       "yolo_development_recipe": "configs/experiments/carrot-yolo-20261206-bf16-resume1.json",
       "yolo_development_outputs": "artifacts/experiments/carrot-disease/carrot-yolo-20261206-bf16-resume1",
       "yolo_runtime": ".cache/yolo-runtime",
-      "yolo_development_note": "Completed comparison only, not promoted; custom best-ema-fp32.pt is not a normal API bundle. See docs/model-status.md for results; metadata default cap50 is not the saved prediction cap100."
+      "yolo_development_note": "Completed comparison only, not promoted; custom best-ema-fp32.pt is not a normal API bundle. See docs/model-status.md for results; metadata default cap50 is not the saved prediction cap100.",
+      "external_reference_bundle": "artifacts/pretrained/plantdoctor-segformer-b4/5d9bd5244c5d3a3502b3c47cb950a30cb1e6d5d4",
+      "external_reference_note": "Local noncommercial research/evaluation only; full117-class segmentation, display union30/32, no healthy/root disease or pathogen confirmation. Not a trained/accepted project leaf classifier or runtime model."
     }
   }
 }

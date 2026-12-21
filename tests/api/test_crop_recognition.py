@@ -79,6 +79,11 @@ def test_authenticated_crop_upload_without_weights_returns_no_guess_or_record(cl
         "model_version": None,
         "quality_issues": [],
         "experimental": False,
+        "organ": "unknown",
+        "organ_source": "unavailable",
+        "organ_status": "unavailable",
+        "organ_score": None,
+        "organ_candidates": [],
     }
 
     store = client.app.state.store
@@ -93,7 +98,8 @@ def test_authenticated_crop_upload_without_weights_returns_no_guess_or_record(cl
         headers={"X-Client-ID": "manual-crop-guest"},
         files={"file": ("crop.jpg", photo(), "image/jpeg")},
     )
-    assert response.status_code == 422
+    assert response.status_code == 201
+    assert response.json()["crop"] is None and response.json()["status"] == "needs_model"
 
 
 def test_crop_upload_reuses_validation_and_skips_prediction_for_blurry_photo(client, monkeypatch):

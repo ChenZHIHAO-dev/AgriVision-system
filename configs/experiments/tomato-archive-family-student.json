@@ -1,0 +1,98 @@
+{
+  "data_root": ".",
+  "manifest": "data/tomato/prepared-multisource/manifest.csv",
+  "manifest_sha256": "6681c1f47cf08e7eef9619cf4141302dd6532f332f6019de32802d676a83659a",
+  "counts": {
+    "train": 17412,
+    "val": 3165
+  },
+  "labels": [
+    "tomato_bacterial_spot",
+    "tomato_early_blight",
+    "tomato_late_blight",
+    "tomato_leaf_mold",
+    "tomato_septoria_leaf_spot",
+    "tomato_spider_mites",
+    "tomato_target_spot",
+    "tomato_yellow_leaf_curl",
+    "tomato_mosaic",
+    "healthy"
+  ],
+  "source_metadata": {
+    "path": "data/tomato/prepared-multisource/sources.csv",
+    "sha256": "1940f1077d7106e3cd04859e656550bc6dd143dc947a45e572ecd2cc9606d273"
+  },
+  "sampling": "class-role-source-group",
+  "allow_missing_role_cells": true,
+  "field_mass_max": 0.5,
+  "group_damping": {
+    "power": 0.5,
+    "max_ratio": 4
+  },
+  "selection_metric": "field_supported_macro_f1",
+  "selection_field_labels": [
+    "tomato_bacterial_spot",
+    "tomato_early_blight",
+    "tomato_late_blight",
+    "tomato_leaf_mold",
+    "tomato_septoria_leaf_spot",
+    "tomato_yellow_leaf_curl",
+    "tomato_mosaic",
+    "healthy"
+  ],
+  "source_f1_floors": {
+    "plantvillage-tomato-color": 0.9661778241952559
+  },
+  "limitations": [
+    "Development author-label proxies, auto_screened_pending_human preserved; no field_verified claim.",
+    "Original baseline train/val roles retained; source-level/parent lineage exclusions fixed in the reviewed global ledger.",
+    "LeafNet context_unknown is baseline, never a confirmed field domain. PDR2018 taxonomy and generic FieldPlant syndromes held.",
+    "Field selection uses full configured logits; tomato missing two field classes remains explicit. Independent final roles never choose model or threshold.",
+    "One sequential GPU owner. Teacher candidate set is3 LP feature configurations x5C; Tiny CE/LogitNorm are matched4epoch seed42/public-init B8accum4.",
+    "No deployment permission; final index/model/package/latency and independent review required.",
+    "Post-hoc controlled sampler correction: one PlantWild upstream family gets one field-source quota; old/new intakes split it in proportion to unique train images, preserving provenance IDs. Raw labels/rows and other recipe values unchanged."
+  ],
+  "development_only": true,
+  "field_source_mass": {
+    "tomato_bacterial_spot": {
+      "plantwild": 0.014598540145985401,
+      "mendeley-ngdgg79rzb-v1-taiwan": 0.5,
+      "plantwild_v1": 0.4854014598540146
+    },
+    "tomato_early_blight": {
+      "plantwild": 0.0472972972972973,
+      "plantwild_v1": 0.9527027027027027
+    },
+    "tomato_late_blight": {
+      "plantwild": 0.003401360544217687,
+      "mendeley-ngdgg79rzb-v1-taiwan": 0.5,
+      "plantwild_v1": 0.4965986394557823
+    },
+    "tomato_leaf_mold": {
+      "plantwild": 0.07627118644067797,
+      "plantwild_v1": 0.923728813559322
+    },
+    "tomato_septoria_leaf_spot": {
+      "plantwild": 0.10843373493975904,
+      "plantwild_v1": 0.891566265060241
+    },
+    "tomato_yellow_leaf_curl": {
+      "plantwild": 0.056818181818181816,
+      "plantwild_v1": 0.9431818181818182
+    },
+    "tomato_mosaic": {
+      "plantwild": 0.014423076923076924,
+      "fieldplant-rf-v11": 0.5,
+      "plantwild_v1": 0.4855769230769231
+    },
+    "healthy": {
+      "mendeley-ngdgg79rzb-v1-taiwan": 0.5,
+      "fieldplant-rf-v11": 0.5
+    }
+  },
+  "source_family_equivalence": {
+    "plantwild": "plantwild",
+    "plantwild_v1": "plantwild",
+    "plantwild_v2": "plantwild"
+  }
+}

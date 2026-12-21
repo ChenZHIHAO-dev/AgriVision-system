@@ -1,4 +1,4 @@
-"""Pure stdlib synthetic fixtures: no tensor/cache/model loads or fitting."""
+"""Synthetic fixtures; small CPU tensors only, no model/cache loads or fitting."""
 import ast
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0,str(Path(__file__).parents[2]))
 from scripts.crop20_retained_head import chunks,example_mean,optimizer_isolation,r20_metrics
-from scripts.crop20_retained_head import digest_record,assert_digest,memory_gate,wall_ledger,numeric_package_gate,mapped_load
+from scripts.crop20_retained_head import digest_record,assert_digest,state_digest,memory_gate,wall_ledger,numeric_package_gate,mapped_load
 
 
 def test_tail_uses_example_mean():
@@ -99,6 +99,22 @@ def test_digest_coverage_and_allocation_release_contract():
     assert package.count("strict=build_model(")==1
     assert package.index('del saved;gc.collect()')<package.index("checkpoint('pre_strict_construct'")
     assert "config['run_name']+('-worker.json'" in source
+
+
+def test_serialized_encoder_digest_handles_noncontiguous_tensors_and_excludes_head():
+    import torch
+    state={'features.weight':torch.arange(12,dtype=torch.float32).reshape(3,4).t(),
+           'features.counter':torch.tensor([3],dtype=torch.int64),
+           'head.weight':torch.zeros(2,3)}
+    original=state['features.weight'].clone()
+    expected=state_digest(state)
+    assert [row['key'] for row in expected]==['features.weight','features.counter']
+    assert expected[0]['shape']==[4,3]
+    assert torch.equal(state['features.weight'],original)
+    state['head.weight'].add_(1)
+    assert_digest(expected,state_digest(state))
+    state['features.weight'][0,0]+=1
+    with pytest.raises(RuntimeError):assert_digest(expected,state_digest(state))
 
 
 def test_package_only_original_numeric_gates_unknown_stays_unmeasured():
