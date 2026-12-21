@@ -31,6 +31,7 @@ EXECUTED_SOURCES = (
     "ml/agrivision_ml/model.py", "ml/agrivision_ml/augmentation.py", "ml/agrivision_ml/adaptation.py",
     "ml/agrivision_ml/ood.py", "ml/agrivision_ml/organ.py", "ml/agrivision_ml/training_curves.py",
     "ml/agrivision_ml/inference.py", "ml/agrivision_ml/benchmark.py", "ml/agrivision_ml/teacher_features.py",
+    "ml/agrivision_ml/review.py",
     "ml/agrivision_ml/preprocessing/images.py", "ml/agrivision_ml/preprocessing/image_sources.py",
 )
 CONFIG_FIELDS = frozenset({
@@ -193,9 +194,10 @@ def _git(root, *arguments):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def approval_identity(config, config_sha256):
-    """方法审批必须覆盖的本次运行身份：实验、配置内容和清单版本。"""
-    return {"experiment": config["experiment"], "config_sha256": config_sha256, "dataset": dict(config["dataset"])}
+def approval_identity(config, config_sha256, code):
+    """方法审批必须覆盖的本次运行身份：实验、配置内容、清单版本、初始化权重和实际执行的源码。"""
+    return {"experiment": config["experiment"], "config_sha256": config_sha256, "dataset": dict(config["dataset"]),
+            "inputs": {"pretrained": dict(config["pretrained"])}, "code_sha256": code}
 
 
 def preflight(config_path, output, *, root=ROOT):
@@ -205,16 +207,16 @@ def preflight(config_path, output, *, root=ROOT):
     config, config_sha256 = load_config(config_path, root=root)
     check_output_is_new(output, root)
     data_root = _inside(root, config["data_root"], "data_root")
-    verified = verify_frozen_manifest(
-        _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
-        approval_identity=approval_identity(config, config_sha256), root=root, data_root=data_root,
-        labels=config["labels"])
     weights = _inside(root, config["pretrained"]["path"], "pretrained.path")
     if not weights.is_file():
         raise ExperimentRejected(f"配置指定的初始化权重不存在：{config['pretrained']['path']}")
     if file_sha256(weights) != config["pretrained"]["sha256"]:
         raise ExperimentRejected("初始化权重的内容与配置记录的哈希不一致")
     code = {name: file_sha256(root / name) for name in EXECUTED_SOURCES}
+    verified = verify_frozen_manifest(
+        _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
+        approval_identity=approval_identity(config, config_sha256, code), root=root, data_root=data_root,
+        labels=config["labels"])
     status = _git(root, "status", "--porcelain", "--", *EXECUTED_SOURCES)
     rows = verified["rows"]
     train_rows = [row for row in rows if row["split"] == "train"]
@@ -224,7 +226,6 @@ def preflight(config_path, output, *, root=ROOT):
     effective = chain[0][1] * chain[0][2]
     identity = {
         **verified["approval_identity"], "config_path": config_path.relative_to(root).as_posix(),
-        "inputs": {"pretrained": dict(config["pretrained"])}, "code_sha256": code,
         "git_commit": _git(root, "rev-parse", "HEAD"),
         "uncommitted_sources": None if status is None else [line[3:] for line in status.splitlines()],
     }

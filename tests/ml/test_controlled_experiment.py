@@ -13,11 +13,24 @@ from ml.agrivision_ml import inference, train as training
 from ml.agrivision_ml.frozen_dataset import FREEZE_RECORD, MANIFEST_FILES, file_sha256
 
 
-# 审核者是否有效交给共用的审核 helper 判断；这里沿用该 helper 缺省接受的标识。
-REVIEWER = 'independent_gpt_6_1_sol'
+REVIEWER = 'controlled-experiment-test-reviewer'
 VERSION = 'v20261222-01'
 DATASET = f'data/datasets/disease/maize/{VERSION}'
 CONFIG = 'configs/experiments/maize-c0-clean-baseline.json'
+
+
+@pytest.fixture(autouse=True)
+def accepted_reviewers(monkeypatch):
+    # 审核者名单只由 ml/agrivision_ml/review.py 读取；这里配置一个合成的审核者，测试不写任何真实标识。
+    monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', REVIEWER)
+
+
+def approval(config, root):
+    """按入口的算法写出一份覆盖本次运行身份的方法审批。"""
+    code = {name: file_sha256(root / name) for name in experiments.EXECUTED_SOURCES}
+    return {**experiments.approval_identity(config, file_sha256(root / CONFIG), code),
+            'dataset_identity': 'd' * 64,
+            'content_sha256': {name: file_sha256(root / DATASET / name) for name in MANIFEST_FILES}}
 
 
 def write_json(path, value):
@@ -81,10 +94,7 @@ def build_root(tmp_path):
     freeze = {'frozen': True, 'version': VERSION, 'training_allowed': True,
               'files_sha256': {name: file_sha256(dataset / name) for name in MANIFEST_FILES},
               'method_approval': {'decision': 'approved', 'reviewer': REVIEWER, 'conditions_satisfied': True,
-                                  'identity': {**experiments.approval_identity(config, file_sha256(root / CONFIG)),
-                                               'dataset_identity': 'd' * 64,
-                                               'content_sha256': {name: file_sha256(dataset / name)
-                                                                  for name in MANIFEST_FILES}}}}
+                                  'identity': approval(config, root)}}
     write_json(dataset / FREEZE_RECORD, freeze)
     return root, dataset, freeze
 
@@ -157,6 +167,17 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
     refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
 
 
+@pytest.mark.parametrize('fault, match', [('reviewer', '方法审批与本次运行的身份不一致'), ('source', '方法审批与本次运行的身份不一致')])
+def test_approval_must_come_from_an_accepted_reviewer_for_this_exact_source(tmp_path, monkeypatch, fault, match):
+    root, dataset, freeze = build_root(tmp_path)
+    if fault == 'reviewer':
+        monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', 'some-other-reviewer')
+    else:
+        # 审核之后采样模块有了一行改动，旧的批准不再覆盖当前的源码。
+        (root / 'ml/agrivision_ml/sampling.py').write_text('# changed after review\n', encoding='utf-8')
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
+
+
 def test_incomplete_freeze_record_is_refused(tmp_path, monkeypatch):
     root, dataset, freeze = build_root(tmp_path)
     del freeze['files_sha256']['rescan.json']
@@ -203,6 +224,7 @@ def test_plan_prints_sampling_limits_and_starts_nothing(tmp_path, monkeypatch):
     assert plan['identity']['config_sha256'] == file_sha256(root / CONFIG)
     assert plan['identity']['inputs']['pretrained']['sha256'] == file_sha256(root / 'weights.pth')
     assert set(plan['identity']['code_sha256']) == set(experiments.EXECUTED_SOURCES)
+    assert 'ml/agrivision_ml/review.py' in plan['identity']['code_sha256']
     assert all(name.startswith('ml/agrivision_ml/') for name in plan['identity']['code_sha256'])
 
 
@@ -264,7 +286,7 @@ def test_out_of_memory_moves_to_a_smaller_microbatch_then_a_lower_resolution(tmp
         {'input_size': 192, 'batch_size': 4, 'accumulation_steps': 2}]
     write_json(root / CONFIG, config)
     freeze = json.loads((root / DATASET / FREEZE_RECORD).read_text(encoding='utf-8'))
-    freeze['method_approval']['identity'].update(experiments.approval_identity(config, file_sha256(root / CONFIG)))
+    freeze['method_approval']['identity'] = approval(config, root)
     write_json(root / DATASET / FREEZE_RECORD, freeze)
     seen = []
 
