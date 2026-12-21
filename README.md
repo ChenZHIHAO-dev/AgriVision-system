@@ -410,7 +410,7 @@ npm run build:app
 
 共享分类训练器可通过`--distillation`读取已审核的JSON配方，须同时使用`--development-only`。配方绑定训练清单、Teacher训练目标NPZ及元数据的SHA，并声明蒸馏温度与三项损失权重；可绑定原Teacher的来源均衡配方，沿用分来源验证选轮。Teacher不驻留GPU，训练投影单独保存，在线仍只加载标准Student的`weights.pt`和`metadata.json`。普通CE默认行为不变；实际训练仍须独立审核数据、配方和预算。
 
-胡萝卜主线为清晰叶片近照分类，旧OPTIMA/YOLO俯拍区域定位另保留研究身份。叶片类别、健康参考、未知异常和采集组须先审核；模型与数据的实际进展见[模型现状](docs/model-status.md)。
+既有胡萝卜研究探索包括清晰叶片近照分类，旧OPTIMA/YOLO俯拍区域定位另保留研究身份；本轮新增能力的器官、任务和支持范围另行验证确定，尚无可发布的单叶分类包。叶片类别、健康参考、未知异常和采集组须先审核；模型与数据的实际进展见[模型现状](docs/model-status.md)。
 
 已退役的一次性工具见 `configs/hygiene.json`；原字节与移除清单在 `artifacts/history.zip` 的 `_cleanup/hygiene-20261212.json`。旧土豆24图请求批次已经结束，失败结果及预算保留；后续采集使用新的有界方案，不恢复旧入口重置额度。历史执行前说明也在该批归档的 `before/README.md` 中，查阅时不覆盖现有文件。
 
