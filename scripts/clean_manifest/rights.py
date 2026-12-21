@@ -59,10 +59,15 @@ def original_identity(row, config, root) -> dict:
     """
     root = Path(root).resolve()
     derived = any(row.get(key) not in (None, "", UNKNOWN) for key in ("source_path", "source_sha256"))
-    base = config.get("source_root", config.get("data_root", "")) if derived else config.get("data_root", "")
+    explicit_root = config.get("source_root")
+    root_known = (isinstance(explicit_root, str) and explicit_root == explicit_root.strip()
+                  and explicit_root.lower() != UNKNOWN)
+    base = explicit_root if derived and root_known else config.get("data_root", "")
     original = row.get("source_path") if derived else row.get("path")
     if original == UNKNOWN:
         original = None
+    if derived and not root_known:
+        original = None  # never guess an original's root from the working-image root
     path = (root / base / original).resolve() if original else None
     archive = (root / row["archive"]).resolve() if row.get("archive") else None
     original_sha = row.get("source_sha256", "") if derived else row.get("sha256", "")

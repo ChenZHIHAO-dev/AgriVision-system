@@ -820,3 +820,22 @@ def test_missing_binding_does_not_hide_explicitly_contradictory_permissions(tmp_
     with pytest.raises(generic.BuildError, match="contradicts itself"):
         builder.read_rights(config, {fixture["record"]["dataset_id"]: fixture["record"]}, tmp_path,
                             [{**sample, "source": source} for sample in fixture["samples"]])
+
+
+@pytest.mark.parametrize("source_root", (None, "unknown", " "))
+def test_derived_original_requires_an_explicit_source_root_even_when_paths_would_match(tmp_path, source_root):
+    fixture = source_evidence_fixture(tmp_path)
+    record, expected = fixture["record"], fixture["expected"]
+    source = expected["source_version"]
+    config = {"catalog": "catalog.jsonl", "data_root": "", "sources": {source: {
+        "catalog_id": record["dataset_id"], "catalog_record_sha256": canonical_sha256(record),
+        **{key: expected[key] for key in ("source_release", "publication_id")}}}}
+    if source_root is not None:
+        config["source_root"] = source_root
+    rows = [{**sample, "source": source, "source_path": sample["path"], "source_sha256": sample["sha256"]}
+            for sample in fixture["samples"]]
+    result = builder.read_rights(config, {record["dataset_id"]: record}, tmp_path, rows)
+    assert result[source]["training"]["value"] == "unknown" and not config["_source_bindings"][source]["ok"]
+    config["source_root"] = ""  # explicit repository root is allowed; an omitted root is not
+    result = builder.read_rights(config, {record["dataset_id"]: record}, tmp_path, rows)
+    assert rights.allows_training(result[source], "research") and config["_source_bindings"][source]["ok"]
