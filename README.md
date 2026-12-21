@@ -128,7 +128,7 @@ npm run build:app
 | `data/_downloads` | 3.0 清理后的只读归档 |
 | `data/catalog` | 3.0 清理后的来源（`sources`）、分类（`taxonomy`）与素材（`assets`）目录 |
 | `data/reviews/<作物>` | 3.0 清理后的逐票与裁决（JSONL） |
-| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`；跨作物用 `all` |
+| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`、`rescan.json`、`evaluation-list-map.jsonl`、`fingerprint-gap.jsonl` 和 `freeze.json`（仅正式构建写出）；跨作物用 `all` |
 | `data/quarantine` | 3.0 清理后存疑样本的原因和引用 |
 | `data/cache` | 3.0 清理后可重建的缓存 |
 | `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |
@@ -147,6 +147,9 @@ npm run build:app
 .\.venv\Scripts\python.exe scripts/audit_dataset_layout.py
 # 需要本地明细时才写报告
 .\.venv\Scripts\python.exe scripts/audit_dataset_layout.py --report docs/local/dataset-layout-audit.json
+# 用已记录的审核结论、冻结的查重提案和现有指纹合成玉米 3.0 清单到 data/ 下；只读输入，不计算指纹，产物不构成训练准入
+# 加 --allow-invalid 只在 docs/local/maize-clean-manifest-diagnostic/ 下生成不可训练的诊断副本，不写 data/
+.\.venv\Scripts\python.exe scripts/build_maize_clean_manifest.py --version vYYYYMMDD-NN
 ```
 
 同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。

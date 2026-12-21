@@ -33,7 +33,16 @@
 
 清理后的数据按本节管理；此前各作物目录下的`sources/`、`review/`、`prepared/`保持原样，供现用模型和冻结实验引用。
 
-- 目录：`_downloads/`只读归档；`catalog/`存`sources`、`taxonomy`、`assets`；`reviews/<crop_id>/`存逐票与裁决（JSONL）；`datasets/<task>/<crop_id>/<版本>/`存`manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`，跨作物用`all`；`quarantine/`只放原因和引用；`cache/`存可重建缓存。
+- 目录：`_downloads/`只读归档；`catalog/`存`sources`、`taxonomy`、`assets`；`reviews/<crop_id>/`存逐票与裁决（JSONL）；`datasets/<task>/<crop_id>/<版本>/`存下列文件，跨作物用`all`；`quarantine/`只放原因和引用；`cache/`存可重建缓存。
+- 版本目录的文件：
+  - `manifest.jsonl`：逐图清单，每行一个样本，带本节列出的全部字段。
+  - `splits.json`：按用途列出样本ID（`train`、`dev`、`reference`）。
+  - `stats.json`：按类别、来源和状态的行数，每类的独立组数，以及按组均衡抽样时每张图片的期望抽取次数。
+  - `provenance.json`：输入文件及其SHA256、构建脚本、所应用的规则和校验结果。
+  - `rescan.json`：对生成结果的查重复扫记录，包括与各受保护清单的命中、保护性隔离和开发验证行的暴露标记。
+  - `evaluation-list-map.jsonl`：外部评估清单逐行对应到当前清单的哪一行、什么用途，或说明它不在当前清单里。
+  - `fingerprint-gap.jsonl`：外部评估清单里找不到现成指纹的原件。
+  - `freeze.json`：冻结记录，列出目录内其余文件的SHA256和`training_allowed`；只在正式构建时写出，诊断副本没有这个文件。
 - 版本写作`vYYYYMMDD-NN`，新版本不覆盖已发布版本。
 - 身份：命名用稳定的小写snake_case；原文件不改名、不复制第二套图片。原件以SHA256标识；样本ID由来源版本、归档成员路径、原件哈希及裁框派生，并保留多来源关系。
 - 清单字段，缺失写`unknown`，不伪造独立组：样本与父图ID；来源版本及定位；许可与用途；SHA256、pHash及算法版本；近重复组、植株或会话组；日期和地块（可用时）；原标签、标准作物/器官/病种及映射版本；拍摄类型、质量、症状；裁框坐标；是否盲审；每票引用及支持/反对/弃权数；审核人或模型版本与时间；裁决依据与原因；标签证据等级；状态；任务用途；split；历史训练、选型、评估的暴露情况及版本。
@@ -45,6 +54,7 @@
 ## 检查与记录
 
 - `scripts/audit_dataset_layout.py` 只读核对现有清单与来源关系，不复制图片、不重划、不自动删除。
+- `scripts/build_maize_clean_manifest.py` 用已记录的审核结论、冻结的查重提案和现有指纹合成 3.0 清单；它只读输入，不计算指纹，产物不构成训练准入，`--allow-invalid` 只在 `docs/local/` 下生成不可训练的诊断副本。
 - `scripts/inventory_training_data.py` 再生 `INVENTORY.json`；使用说明与模型现状分别维护在根 README 和 `docs/model-status.md`，不再生成多份人读映射。
 - 新增数据处理应有明确输入与单一输出位置，默认拒绝覆盖不同身份的已有输出。先预演再执行；用途或父子关系不明时问用户。
 - 临时审核图、进展与整理报告写入项目根 `docs/local/`；可再生缓存不当作原始资料保留多份。
