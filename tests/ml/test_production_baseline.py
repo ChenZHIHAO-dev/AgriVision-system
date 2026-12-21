@@ -380,12 +380,132 @@ def test_empty_scored_set_has_no_accuracy_or_complete_class_f1():
     assert result["macro_f1_all_model_classes"] is None and result["coverage"] is None
 
 
-def test_report_distinguishes_empty_directory_and_not_started_without_models(tmp_path, monkeypatch):
-    runs = [{"id": name, "model": "x", "pool": "A", "images": 2} for name in ("empty", "absent")]
-    monkeypatch.setattr(baseline, "load_protocol", lambda path: ({"runs": runs, "scoring_commit": "synthetic"}, {}))
+def test_report_does_not_guess_execution_state_from_empty_or_absent_directories(tmp_path, monkeypatch):
+    runs = [{"id": name, "model": "x", "pool": "A", "images": 2, "rights_eligible_images": 2}
+            for name in ("empty", "absent")]
+    protocol = {"runs": runs, "scoring_commit": "synthetic"}
+    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, {}))
     (tmp_path/"empty").mkdir()
     result = baseline.report(tmp_path/"protocol.json")
-    assert "空目录，失败/中断待核" in result and "未启动" in result
+    assert result.count("状态未知（无运行记录") == 2
+
+
+def synthetic_batch(tmp_path, monkeypatch, order):
+    cases = {
+        "a-zero": {"pool": "A", "rights_eligible_images": 0,
+                   "authorization_reasons": {"missing_source_decision": 2}},
+        "b-zero": {"pool": "B", "rights_eligible_images": 0,
+                   "authorization_reasons": {"rights_status_not_allowed": 2}},
+        "b-ready": {"pool": "B", "rights_eligible_images": 2},
+        "a-ready": {"pool": "A", "rights_eligible_images": 1},
+        "sealed": {"pool": "T", "rights_eligible_images": 0},
+    }
+    runs = [{"id": name, "model": "synthetic", "images": 2, "manifest": "synthetic.csv", "classes": [],
+             **cases[name]} for name in order]
+    protocol = {"scoring_commit": "synthetic", "runs": runs}
+    path = tmp_path/"protocol.json"
+    path.write_text(json.dumps(protocol))
+    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, {}))
+    return path, protocol
+
+
+@pytest.mark.parametrize("order,expected", [
+    (["a-zero", "b-ready", "sealed"], ["b-ready"]),
+    (["b-ready", "a-zero", "sealed"], ["b-ready"]),
+    (["a-zero", "b-ready", "a-ready", "sealed"], ["b-ready", "a-ready"]),
+    (["b-zero", "a-ready", "sealed"], ["a-ready"]),
+])
+def test_mixed_batch_skips_zero_authorization_and_preserves_eligible_order(tmp_path, monkeypatch, order, expected):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, order)
+    calls = []
+
+    def record_dispatch(command, **kwargs):
+        assert kwargs == {"check": True}
+        calls.append(command[-1])
+
+    monkeypatch.setattr(baseline.subprocess, "run", record_dispatch)
+    monkeypatch.setattr(baseline, "measure_run", lambda *args: pytest.fail("no model measurement in dispatcher test"))
+    result = baseline.measure(path, None)
+    assert calls == expected and result["scheduled_runs"] == expected
+    assert result["status"] == "completed"
+    assert {item["run"] for item in result["count_only_runs"]} == set(order) - set(expected)
+    states = json.loads((tmp_path/"execution-state.json").read_text(encoding="utf-8"))["runs"]
+    assert all(states[name]["status"] == "count_only" for name in set(order) - set(expected))
+
+
+def test_all_zero_batch_is_explicitly_count_only_and_never_starts_a_process(tmp_path, monkeypatch, capsys):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-zero", "sealed"])
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not spawn a model process"))
+    result = baseline.measure(path, None)
+    assert result["status"] == "count_only" and result["scheduled_runs"] == []
+    assert json.loads(capsys.readouterr().out)["status"] == "count_only"
+    assert not (tmp_path/"a-zero").exists()
+    assert not (tmp_path/"execution-state.json").exists()
+
+
+@pytest.mark.parametrize("run_id", ["a-zero", "b-zero"])
+def test_explicit_zero_run_refuses_before_dispatch_or_model_loading(tmp_path, monkeypatch, run_id):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-zero", "b-ready", "sealed"])
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not spawn"))
+    monkeypatch.setattr(baseline, "measure_run", lambda *args: pytest.fail("must not reach a model loader"))
+    with pytest.raises(ValueError, match="Frozen protocol.*count-only"):
+        baseline.measure(path, run_id)
+    with pytest.raises(ValueError, match="No measured run"):
+        baseline.measure(path, "sealed")
+    assert not (tmp_path/"execution-state.json").exists()
+
+
+def test_existing_batch_state_is_not_overwritten_or_dispatched_again(tmp_path, monkeypatch):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["b-ready"])
+    calls = []
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    baseline.measure(path, None)
+    before = (tmp_path/"execution-state.json").read_bytes()
+    calls.clear()
+    with pytest.raises(FileExistsError):
+        baseline.measure(path, None)
+    assert not calls and (tmp_path/"execution-state.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("count", [None, -1, True, 3])
+def test_invalid_frozen_count_refuses_entire_dispatch_before_any_process(tmp_path, monkeypatch, count):
+    path, protocol = synthetic_batch(tmp_path, monkeypatch, ["b-ready", "a-zero"])
+    protocol["runs"][1]["rights_eligible_images"] = count
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not spawn"))
+    with pytest.raises(ValueError, match="Invalid frozen authorization count"):
+        baseline.measure(path, None)
+
+
+def test_zero_authorization_report_is_count_only_with_frozen_reason_even_with_empty_directory(tmp_path, monkeypatch):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-ready", "sealed"])
+    (tmp_path/"a-zero").mkdir()
+    result = baseline.report(path)
+    zero_line = next(line for line in result.splitlines() if "a-zero" in line)
+    assert "只计数" in zero_line and "missing_source_decision" in zero_line
+    assert "状态未知" not in zero_line and "未启动" not in zero_line
+    assert "状态未知（无运行记录" in result
+
+
+@pytest.mark.parametrize("error,status,display", [
+    (baseline.subprocess.CalledProcessError(2, "synthetic"), "failed", "失败（批次记录）"),
+    (KeyboardInterrupt(), "interrupted", "中断（批次记录）"),
+])
+def test_report_uses_bound_execution_record_for_failure_and_interruption(tmp_path, monkeypatch, error, status, display):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-ready", "a-ready", "sealed"])
+
+    def fail_dispatch(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(baseline.subprocess, "run", fail_dispatch)
+    with pytest.raises(type(error)):
+        baseline.measure(path, None)
+    state = json.loads((tmp_path/"execution-state.json").read_text(encoding="utf-8"))
+    assert state["runs"]["b-ready"]["status"] == status
+    result = baseline.report(path)
+    assert display in result and "未启动（批次记录）" in result
+    state["protocol_fingerprint"] = "unrelated-protocol"
+    (tmp_path/"execution-state.json").write_text(json.dumps(state), encoding="utf-8")
+    assert display not in baseline.report(path)
 
 
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):

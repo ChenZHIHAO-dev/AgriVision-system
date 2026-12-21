@@ -634,17 +634,72 @@ def measure_run(protocol, config, run_id, output):
     return summary
 
 
+def frozen_authorization_count(run):
+    count = run.get("rights_eligible_images")
+    if type(count) is not int or count < 0 or count > run["images"]:
+        raise ValueError(f"Invalid frozen authorization count: {run['id']}")
+    return count
+
+
+def count_only_reason(run):
+    if run["pool"] not in MEASURED_POOLS:
+        return "封存或非测量池，只计数"
+    reasons = run.get("authorization_reasons", {})
+    return "冻结授权计数为0；" + (json.dumps(reasons, ensure_ascii=False, sort_keys=True)
+                               if reasons else "协议未记录逐项授权原因")
+
+
+def protocol_fingerprint(protocol):
+    return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def measure(protocol_path, run_id):
     protocol, config = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
-    ids = [run["id"] for run in protocol["runs"] if run["pool"] in MEASURED_POOLS and (run_id is None or run["id"] == run_id)]
-    if not ids:
-        raise ValueError("No measured run matches")
     if run_id is None:
+        # This is a scheduling decision from the frozen protocol, never an authorization grant.
+        eligible = [run for run in protocol["runs"]
+                    if run["pool"] in MEASURED_POOLS and frozen_authorization_count(run) > 0]
+        ids = {run["id"] for run in eligible}
+        counted = [run for run in protocol["runs"] if run["id"] not in ids]
+        result = {"status": "completed" if eligible else "count_only",
+                  "scheduled_runs": [run["id"] for run in eligible],
+                  "count_only_runs": [{"run": run["id"], "reason": count_only_reason(run)} for run in counted]}
+        if not eligible:
+            print(json.dumps(result, ensure_ascii=False))
+            return result
+        state = {"protocol_fingerprint": protocol_fingerprint(protocol), "runs": {
+            run["id"]: {"status": "not_started"} if run["id"] in ids else
+            {"status": "count_only", "reason": count_only_reason(run)} for run in protocol["runs"]}}
+        state_path = output / "execution-state.json"
+        # Do not replace the evidence of an earlier batch or race another dispatcher.
+        with state_path.open("x", encoding="utf-8") as stream:
+            json.dump(state, stream, ensure_ascii=False, indent=2)
         # One process per run keeps the peak memory of each model separate.
-        for name in ids:
-            subprocess.run([sys.executable, __file__, "measure", "--protocol", str(protocol_path), "--run", name], check=True)
-        return None
+        for run in eligible:
+            item = state["runs"][run["id"]]
+            item["status"] = "running"
+            state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            try:
+                subprocess.run([sys.executable, __file__, "measure", "--protocol", str(protocol_path),
+                                "--run", run["id"]], check=True)
+            except KeyboardInterrupt:
+                item["status"] = "interrupted"
+                raise
+            except (subprocess.CalledProcessError, OSError) as exc:
+                item.update(status="failed", error=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
+                raise
+            else:
+                item["status"] = "completed"
+            finally:
+                state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(result, ensure_ascii=False))
+        return result
+    selected = [run for run in protocol["runs"] if run["pool"] in MEASURED_POOLS and run["id"] == run_id]
+    if not selected:
+        raise ValueError("No measured run matches")
+    if frozen_authorization_count(selected[0]) == 0:
+        raise ValueError("Frozen protocol has no authorized evaluation rows; this run is count-only")
     summary = measure_run(protocol, config, run_id, output)
     print(json.dumps({key: summary[key] for key in ("run", "measured_images", "excluded_in_train_split", "needs_retake",
                                                     "failed_requests", "latency_ms")}, ensure_ascii=False))
@@ -654,6 +709,12 @@ def measure(protocol_path, run_id):
 def report(protocol_path):
     protocol, _ = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
+    try:
+        execution = load_json(output / "execution-state.json")
+        states = (execution["runs"] if execution["protocol_fingerprint"] == protocol_fingerprint(protocol)
+                  and isinstance(execution["runs"], dict) else {})
+    except (OSError, ValueError, KeyError, TypeError):
+        states = {}
     lines = ["# 代理基线测量输出", "", f"评分提交：`{protocol['scoring_commit']}`", "",
              "| 运行 | 模型 | 包版本 | 池 | 清单图片 | 实测 | 运行状态 | 训练暴露剔除 | 补拍 | 失败 |",
              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
@@ -662,10 +723,17 @@ def report(protocol_path):
         if run["pool"] in COUNTED_POOLS:
             counted.append(run)
             continue
+        if frozen_authorization_count(run) == 0:
+            lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 0 | "
+                         f"只计数：{count_only_reason(run)} | - | - | - |")
+            continue
         path = output / run["id"] / "summary.json"
         if not path.is_file() or not (path.parent / "predictions.jsonl").is_file():
-            state = "未启动" if not path.parent.exists() else (
-                "空目录，失败/中断待核" if not any(path.parent.iterdir()) else "不完整输出")
+            known = {"not_started": "未启动（批次记录）", "failed": "失败（批次记录）",
+                     "interrupted": "中断（批次记录）", "running": "已调度，完成状态未知",
+                     "completed": "批次已退出，但输出不完整"}
+            state = known.get(states.get(run["id"], {}).get("status"),
+                              "状态未知（无运行记录；不根据目录推定未启动、失败或中断）")
             lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 未测 | {state} | - | - | - |")
             continue
         summary = load_json(path)
@@ -697,7 +765,7 @@ def main(argv=None):
     parser.add_argument("--assets-root", help="Checkout that holds artifacts/ and data/; read only")
     parser.add_argument("--output", type=Path, help="New directory for the frozen protocol")
     parser.add_argument("--protocol", type=Path)
-    parser.add_argument("--run", help="One run id; omitted, every measured run in its own process")
+    parser.add_argument("--run", help="One authorized run; omitted, dispatch only frozen A/B runs with a positive authorized count")
     args = parser.parse_args(argv)
     if args.stage in ("plan", "freeze"):
         if not args.assets_root:

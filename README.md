@@ -256,10 +256,12 @@ npm run build:app
 .\.venv\Scripts\python.exe scripts/production_baseline.py plan --assets-root <存放 artifacts 和 data 的检出>
 # 固定协议到新目录；评分代码有未提交改动时拒绝
 .\.venv\Scripts\python.exe scripts/production_baseline.py freeze --assets-root <同上> --output artifacts/experiments/production-baseline/<新目录>
-# 逐项测量，每项一个进程；再汇总成表
+# 默认仅调度冻结授权计数大于0的A/B项；全零时只计数，不启动模型进程
 .\.venv\Scripts\python.exe scripts/production_baseline.py measure --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
 .\.venv\Scripts\python.exe scripts/production_baseline.py report --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
 ```
+
+默认批次跳过零授权 A/B 项后继续调度有授权项，封存池始终只计数；显式 `--run` 的零授权项仍在加载模型前拒绝，实际执行也保留逐行权限检查。全零批次返回 `count_only`，不创建测量目录或执行记录。含有授权项的批次将状态记入绑定协议身份的 `execution-state.json`，已有记录不覆盖；报告据冻结协议展示零授权的具体原因，据匹配的批次记录区分未启动、失败与中断，没有记录时标为未知，不凭空目录推断。
 
 大Teacher入口用`--phase profile`、`extract`、`fit`分别生成精确身份；未加`--execute --approval <收据>`时只读取元数据与校验值。DINO-L使用本地timm权重，BioCLIP 2只加载视觉塔；两者不导出重复骨干。`fit`只在train拟合并由固定val选C，最终图像不参与。可选BioCLIP、ONNX依赖放隔离训练环境，普通API不依赖它们。前景掩码是单份可再生缓存；通用saliency不能直接当作已经验证的叶片分割或器官真值。
 
