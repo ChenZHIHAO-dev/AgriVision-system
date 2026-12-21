@@ -4,7 +4,7 @@ No final image reads, downloads, backbone training, all-development refit or exp
 """
 from __future__ import annotations
 import argparse
-from collections import Counter,defaultdict
+from collections import Counter
 import csv
 import hashlib
 import json

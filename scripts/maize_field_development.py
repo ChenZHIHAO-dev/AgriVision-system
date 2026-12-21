@@ -252,7 +252,7 @@ def field_validation(model, loader, labels, budget):
     from ml.agrivision_ml.train import metrics
     predictions=[]; offset=0
     matrix=torch.zeros((len(labels),len(labels)),dtype=torch.int64)
-    accepted=torch.zeros_like(matrix); groups={}; perclass=[0]*len(labels)
+    accepted=torch.zeros_like(matrix); perclass=[0]*len(labels)
     model.eval()
     with torch.no_grad():
         for images,truth in loader:
@@ -304,7 +304,7 @@ def execute(config,report,rows,train,weights,parent_deadline):
     import numpy as np
     import torch
     import torchvision
-    from scripts.radish_development import configure_stage, optimizer_for, accumulated_step, AllowedImages, validation, SharedDeadline
+    from scripts.radish_development import configure_stage, optimizer_for, accumulated_step, AllowedImages, SharedDeadline
     start=time.perf_counter(); budget=SharedDeadline(start,parent_deadline-start-120,synchronize=torch.cuda.synchronize)
     output=ROOT/config['output']; output.mkdir(parents=True,exist_ok=False)
     def memory_snapshot():

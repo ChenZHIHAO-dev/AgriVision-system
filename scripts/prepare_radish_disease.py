@@ -5,7 +5,7 @@ not copied. All decisions precede predictions; do not overwrite the prepared man
 """
 from __future__ import annotations
 import csv,hashlib,json
-from collections import Counter,defaultdict
+from collections import defaultdict
 from pathlib import Path
 from ml.agrivision_ml.train import read_manifest
 from ml.agrivision_ml.preprocessing.manifest import MANIFEST_FIELDS,manifest_rows

@@ -11,7 +11,6 @@ import ctypes
 import gc
 import hashlib
 import json
-import math
 from pathlib import Path
 import shutil
 import sys
@@ -120,23 +119,6 @@ def digest_record(key,shape,dtype,payload):
             'sha256':hashlib.sha256(payload).hexdigest()}
 
 
-def encoder_digest(model):
-    """Includes duplicate aliases and nonpersistent buffers; no full state clone.
-
-    Only the currently iterated noncontiguous/non-CPU tensor may need a temporary
-    contiguous CPU allocation. All byte views/temporaries die each iteration.
-    """
-    import torch
-    result=[]
-    for kind,iterator in [('parameter',model.named_parameters(remove_duplicate=False)),('buffer',model.named_buffers(remove_duplicate=False))]:
-        for key,tensor in iterator:
-            if key=='head' or key.startswith('head.'):continue
-            temporary=tensor.detach().cpu().contiguous()
-            byte_tensor=temporary.reshape(-1).view(torch.uint8)
-            array=byte_tensor.numpy();view=memoryview(array).cast('B')
-            result.append(digest_record(kind+':'+key,tensor.shape,tensor.dtype,view))
-            del view,array,byte_tensor,temporary
-    return result
 
 
 def assert_digest(expected,actual):

@@ -1,5 +1,3 @@
-import copy
-from pathlib import Path
 import pytest
 from scripts.carrot_disease import slicing_diagnostic as s
 

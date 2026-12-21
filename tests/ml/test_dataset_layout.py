@@ -1,7 +1,6 @@
 """Dataset layout audits must distinguish image reuse from accidental split leakage."""
 import csv
 import json
-from pathlib import Path
 
 from scripts.audit_dataset_layout import audit
 

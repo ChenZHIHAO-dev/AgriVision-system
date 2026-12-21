@@ -1,7 +1,7 @@
 """Read official ZIP directory and selectively retrieve original carrot source members.
 Validates exact HTTP Content-Range and member CRC; partial archives do not claim full MD5 verification.
 """
-import argparse,io,json,struct,time,urllib.request,urllib.error,zipfile,zlib,hashlib
+import argparse,io,json,struct,time,zipfile,zlib,hashlib
 from concurrent.futures import ThreadPoolExecutor
 import requests,threading
 _SESSIONS=threading.local()

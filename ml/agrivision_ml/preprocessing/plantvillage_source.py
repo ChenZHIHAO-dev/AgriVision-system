@@ -5,7 +5,6 @@ python -m ml.agrivision_ml.preprocessing.plantvillage_source
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from hashlib import sha1
-from pathlib import Path
 from urllib.parse import quote
 import time
 

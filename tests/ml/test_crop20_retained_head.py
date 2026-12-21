@@ -87,9 +87,10 @@ def test_memory_threshold_and_lifetime_accounting():
 
 def test_digest_coverage_and_allocation_release_contract():
     source=(Path(__file__).parents[2]/'scripts/crop20_retained_head.py').read_text(encoding='utf8')
-    assert 'named_parameters(remove_duplicate=False)' in source
-    assert 'named_buffers(remove_duplicate=False)' in source
-    assert 'del view,array,byte_tensor,temporary' in source
+    tree=ast.parse(source)
+    digest=ast.get_source_segment(source,next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='state_digest'))
+    assert 'for key,tensor in state.items()' in digest
+    assert 'del view,array,byte_tensor,temporary' in digest
     assert 'backbone={k:v.clone()' not in source
     tree=ast.parse(source);fit=ast.get_source_segment(source,next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='execute'))
     assert 'build_model' not in fit and 'restore_encoder(' not in fit

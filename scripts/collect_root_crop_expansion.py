@@ -2,13 +2,13 @@
 No training or active-model registration; observations and source batches retain group identity.
 """
 from __future__ import annotations
-import argparse,csv,hashlib,json,sys,time
+import argparse,hashlib,json,time
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
 from urllib.parse import urlencode
 import httpx
 from PIL import Image,ImageDraw,ImageOps
-from scripts.collect_crop_observations import allowed_license,read_url
+from scripts.collect_crop_observations import read_url
 from ml.agrivision_ml.preprocessing.source_collection import download_file
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'data/crop-identification/expansion'

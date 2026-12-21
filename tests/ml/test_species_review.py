@@ -1,7 +1,6 @@
 """物种筛选入口的小样本回归：不下载真实图，不训练，不生成全量工作集。"""
 import hashlib
 import json
-from pathlib import Path
 
 import numpy as np
 from PIL import Image

@@ -1,0 +1,16 @@
+[tool.ruff]
+target-version = "py312"
+extend-exclude = [
+  "scripts/crop_expansion_round2/snapshot",
+  "scripts/carrot_disease/train_optima_detector.py",
+  "scripts/carrot_disease/train_optima_resnet_detector.py",
+]
+
+[tool.ruff.lint]
+select = ["F401", "F841"]
+
+[tool.vulture]
+paths = ["ml/agrivision_ml", "services/api/app", "scripts", "tests"]
+exclude = ["*/crop_expansion_round2/snapshot/*"]
+min_confidence = 100
+sort_by_size = true

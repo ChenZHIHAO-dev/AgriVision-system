@@ -1,5 +1,5 @@
 """Freeze the author's original RGB frames and boxes using whole acquisition dates."""
-import collections,csv,hashlib,json
+import collections,hashlib,json
 from pathlib import Path
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[2]

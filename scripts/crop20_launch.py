@@ -3,9 +3,7 @@ import time
 PARENT_STARTED=time.perf_counter()
 import argparse
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 from scripts.crop20_development import ROOT,load

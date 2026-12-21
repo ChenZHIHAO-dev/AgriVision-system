@@ -1,7 +1,6 @@
 """DINO 接入测试：离线权重路径、输入约定及差分学习率不改变旧训练默认值。"""
 import copy
 import json
-from pathlib import Path
 
 import pytest
 import torch

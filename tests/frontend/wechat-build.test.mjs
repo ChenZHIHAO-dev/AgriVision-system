@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -210,7 +211,14 @@ test('tracked public files contain no concrete app identifiers or provider crede
       name + ': local environment is tracked',
     )
     if (!textExtensions.has(path.extname(name))) continue
-    const contents = readFileSync(new URL('../../' + name, import.meta.url), 'utf8')
+    const file = new URL('../../' + name, import.meta.url)
+    // An unstaged deletion remains in the index; inspect those bytes instead of
+    // failing before the credential assertions can run.
+    const indexed = existsSync(file) ? null : spawnSync('git', ['show', ':' + name], {
+      cwd: new URL('../../', import.meta.url), encoding: 'utf8',
+    })
+    if (indexed) assert.equal(indexed.status, 0, indexed.stderr)
+    const contents = indexed ? indexed.stdout : readFileSync(file, 'utf8')
     for (const [kind, pattern] of forbidden)
       assert.ok(!pattern.test(contents), name + ': contains ' + kind)
   }

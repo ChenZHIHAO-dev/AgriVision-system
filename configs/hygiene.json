@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "retired_sources": [
+    "apps/client/src/lib/dockGesture.ts",
+    "tests/frontend/dock-gesture.test.mjs",
+    "scripts/assemble_wheat.py",
+    "scripts/Scan-WheatPhotoText.ps1",
+    "scripts/recover_pixelcrop_annotations.py",
+    "scripts/carrot_disease/benchmark_architecture_cpu.py",
+    "scripts/carrot_disease/summarize_optima_detectors.py",
+    "ml/agrivision_ml/evaluate_root_crop_external.py",
+    "ml/agrivision_ml/expansion_probe.py",
+    "scripts/verify_radish_pilot.py",
+    "scripts/acquire_commons_roots_v2.py",
+    "scripts/collect_commons_roots_v2.py",
+    "scripts/freeze_root_challenge_v2.py",
+    "scripts/acquire_potato_development.py",
+    "tests/ml/test_potato_development_intake.py"
+  ],
+  "archive_index": "_cleanup/hygiene-20261212.json",
+  "frozen_manifest": "scripts/crop_expansion_round2/source-manifest.json",
+  "frozen_manifest_sha256": "8dec4e11f4a5bd04f252fa264a8733b521d79b0b6bebf70d14a44e37f1a3256a"
+}

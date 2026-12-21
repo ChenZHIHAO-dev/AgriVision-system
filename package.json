@@ -16,12 +16,21 @@
     "test:frontend": "node --test tests/frontend/*.test.mjs",
     "format": "prettier --write \"apps/client/src/**/*.{vue,ts,css}\" \"tests/frontend/*.test.mjs\"",
     "format:check": "prettier --check \"apps/client/src/**/*.{vue,ts,css}\" \"tests/frontend/*.test.mjs\"",
-    "icons": "node scripts/build-icons.mjs && node scripts/build-solid-icons.mjs && node scripts/build-photo-guidance.mjs"
+    "icons": "node scripts/build-icons.mjs && node scripts/build-solid-icons.mjs && node scripts/build-photo-guidance.mjs",
+    "check:repository": "node scripts/check-repository.mjs",
+    "check:repository:staged": "node scripts/check-repository.mjs --staged",
+    "check:deadcode": "knip --config knip.config.ts --production --include files,exports,types --no-progress",
+    "check:hygiene": "npm run check:repository && npm run check:deadcode && npm run check:python",
+    "test:hygiene": "node --test tests/hygiene/*.test.mjs",
+    "check:python": "node scripts/check-repository.mjs --python ruff",
+    "audit:python": "node scripts/check-repository.mjs --python vulture",
+    "setup:hygiene": "node scripts/check-repository.mjs --install-hook"
   },
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
     "esbuild": "^0.20.2",
     "happy-dom": "21.0.4",
+    "knip": "6.55.0",
     "lucide-static": "1.73.0",
     "prettier": "3.9.6"
   },

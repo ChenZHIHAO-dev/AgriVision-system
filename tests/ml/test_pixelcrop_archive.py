@@ -1,5 +1,5 @@
 """A failed Range response must never cause an unbounded source download."""
-import io,zlib
+import zlib
 import pytest
 from scripts.pixelcrop_archive import RangeReader,rar_header,vint
 

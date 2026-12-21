@@ -4,7 +4,7 @@ The archive is one source identity. Selected raw members keep their original pat
 or augmented images are counted as originals. This stages source data, not model label registration.
 """
 from __future__ import annotations
-import argparse,hashlib,json,zipfile,zlib
+import argparse,json,zipfile,zlib
 from collections import Counter
 from pathlib import Path
 from PIL import Image
