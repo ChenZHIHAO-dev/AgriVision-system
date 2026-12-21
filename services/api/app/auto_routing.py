@@ -29,6 +29,18 @@ STOP_REASONS = {
 }
 
 
+def stop_reason(routing):
+    """Why a routing record stopped, or None when it reached a disease expert.
+
+    Records written before stop reasons existed are mapped from their decision.
+    A record without routing, or with an old decision that has no mapping, has
+    no stop reason; `evidence.leaf_stop` names the one case that can be inferred.
+    """
+    if not routing:
+        return None
+    return routing.get("stop_reason", STOP_REASONS.get(routing.get("decision")))
+
+
 def routing_decision(recognition, registry, *, override=None, label_names=None, expected_crop=None,
                      selective_leaf_labels=None, auto=True, organ_override=None):
     data = recognition if isinstance(recognition, dict) else recognition.model_dump()
@@ -48,8 +60,9 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
         organ = "unknown"
     model_organ = {"model_organ": organ, "model_organ_status": organ_status}
     # Only a local administrator's explicit leaf confirmation may stand in for an
-    # unvalidated organ head, and never for a model decision that it is not a leaf.
-    leaf_confirmed = organ_override == "leaf" and bool(override) and not non_leaf
+    # unvalidated organ head. It never overrides a model decision that it is not a
+    # leaf, and never downgrades a leaf the organ check has already certified.
+    leaf_confirmed = organ_override == "leaf" and bool(override) and not certified
     if leaf_confirmed:
         organ, organ_status, organ_source = "leaf", "user_confirmed", "user_confirmed"
     routing = {
@@ -85,6 +98,8 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
     if not override and data.get("status") == "model_unavailable":
         return outcome("needs_model", "作物识别模型尚未就绪，照片已保存", "crop_model_unavailable")
     if data.get("ood") is not None:
+        # 尚未覆盖（有意延后）：一张照片里多种作物的检测；独立于作物模型的非植物检查
+        # （目前只靠作物模型的未知拒识，手动选择作物后即被跳过）；裁剪工具（只有提示文字）。
         evidence = data["ood"]
         if override:
             # A manual crop choice replaces the crop judgement, including its
@@ -102,7 +117,10 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
         return outcome("needs_crop_confirmation", "这张照片可能属于另一种作物，请分别建立记录", "crop_mismatch")
     if crop_id not in CROP_NAMES or registry.metadata(crop_id) is None:
         explain = getattr(registry, "unavailable_reason", None)
-        reason = explain(crop_id) if crop_id in CROP_NAMES and callable(explain) else "expert_disabled"
+        if not callable(explain):
+            reason = "expert_not_found" if registry.metadata(crop_id) is None else "expert_disabled"
+        else:
+            reason = explain(crop_id)
         return outcome("unsupported_crop_disease", "暂不支持" + routing["crop_name"] + "的病害识别，可继续描述症状", reason)
     if organ != "leaf":
         if non_leaf:

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 import numpy as np
 from PIL import Image
 import pytest
+from conftest import certified_leaf
 
 from app.chat import Chat
 from app.config import Settings
@@ -139,6 +140,9 @@ def test_standalone_recognition_never_calls_chat_and_unknown_stage_preserves_kno
         root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models", admin_password_hash=admin_hash
     )
     app = create_app(settings)
+    # A named crop still passes the organ check before any disease expert runs.
+    monkeypatch.setattr(app.state.crop_recognizer, "predict", certified_leaf)
+    monkeypatch.setattr(app.state.registry, "metadata", lambda _: {})
 
     async def forbidden(*_args, **_kwargs):
         raise AssertionError(
@@ -258,6 +262,8 @@ def test_photo_followup_reaches_provider_with_latest_result_and_matching_knowled
               "model_version": "test-handoff", "experimental": True,
               "candidates": [{"id": "wheat_leaf_rust", "name": "小麦叶锈病", "score": .98}]}
     monkeypatch.setattr(app.state.registry, "predict", lambda *args: result)
+    monkeypatch.setattr(app.state.crop_recognizer, "predict", certified_leaf)
+    monkeypatch.setattr(app.state.registry, "metadata", lambda _: {})
     pixels = np.random.default_rng(4).integers(0, 256, (200, 240, 3), dtype=np.uint8)
     photo = BytesIO(); Image.fromarray(pixels).save(photo, "JPEG")
     with TestClient(app) as client:

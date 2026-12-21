@@ -3,6 +3,9 @@
 Records live in memory for the lifetime of the service process only. They hold
 no photo, account, client or record identifier and are never written to a
 training manifest; review and deduplication decide later what may be used.
+
+Not covered yet (deferred on purpose): long-term storage, a read endpoint, review
+and deduplication, and the consent such storage would need.
 """
 
 from collections import deque
@@ -30,8 +33,11 @@ class CropFeedback:
 
 
 def correction_event(*, previous_routing, new_crop, original_request_id, new_request_id, created_at,
-                     crop_thresholds, expert_thresholds, prediction):
+                     crop_thresholds, expert_thresholds, prediction, original_routing=None):
     routing = previous_routing or {}
+    # Across successive corrections the model's first prediction stays the
+    # reference; a manual choice made earlier never stands in for it.
+    model = original_routing if original_routing is not None else routing
     previous_crop = routing.get("crop_id")
     if new_crop is None:
         kind = "declined"
@@ -48,11 +54,11 @@ def correction_event(*, previous_routing, new_crop, original_request_id, new_req
         "new_request_id": new_request_id,
         "kind": kind,
         "original_prediction": {
-            "crop_id": previous_crop,
-            "crop_name": routing.get("crop_name"),
-            "score": routing.get("crop_score"),
-            "candidates": routing.get("crop_candidates") or [],
-            "model_version": routing.get("crop_model_version"),
+            "crop_id": model.get("crop_id"),
+            "crop_name": model.get("crop_name"),
+            "score": model.get("crop_score"),
+            "candidates": model.get("crop_candidates") or [],
+            "model_version": model.get("crop_model_version"),
         },
         "previous_selection": {"crop_id": previous_crop, "source": routing.get("crop_source")},
         "new_selection": {"crop_id": new_crop},
@@ -64,6 +70,10 @@ def correction_event(*, previous_routing, new_crop, original_request_id, new_req
             "expert_called": bool((prediction or {}).get("expert_called")),
             "crop_ood_skipped": bool((prediction or {}).get("routing", {}).get("crop_ood_skipped")),
             "expert_version": (prediction or {}).get("model_version"),
+            "experimental": bool((prediction or {}).get("experimental")),
+            "organ_source": (prediction or {}).get("routing", {}).get("organ_source"),
+            "organ_verified": bool((prediction or {}).get("routing", {}).get("organ_verified")),
+            "validation_scope": (prediction or {}).get("validation_scope"),
         },
         "review": "unverified",
     }

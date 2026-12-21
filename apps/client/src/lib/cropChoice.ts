@@ -1,4 +1,4 @@
-import type { PhotoRouting } from './api'
+import type { ImageEvidence, PhotoRouting } from './api'
 
 export type CropOption = { id: string; name: string; aliases?: string[]; supported?: boolean }
 
@@ -24,11 +24,13 @@ export function leafConfirmationApplies(routing?: PhotoRouting | null) {
   )
 }
 
-/** A later crop request makes an earlier answer for the same record stale. */
-export function cropRequestGuard() {
-  let latest = 0
-  return {
-    begin: () => ++latest,
-    isCurrent: (ticket: number) => ticket === latest,
-  }
+/**
+ * 这张照片停下来的原因。路由记录出现之前的旧记录没有停止原因，当时只有声明或
+ * 识别为非叶片的照片才会停在这里，所以读作“不是叶片”，绝不读作“验证未开放”。
+ */
+export function leafStopReason(
+  image: Pick<ImageEvidence, 'status'> & { stop_reason?: string | null },
+) {
+  if (image.status !== 'needs_leaf_photo') return null
+  return image.stop_reason || 'organ_not_leaf'
 }

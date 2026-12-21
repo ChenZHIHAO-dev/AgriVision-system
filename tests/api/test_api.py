@@ -40,7 +40,9 @@ def test_upload_persists_real_image_without_fabricating_prediction(client, accou
     result = client.post("/api/cases", headers=OWNER, data={"crop": "wheat"}, files={"file": ("leaf.jpg", picture(), "image/jpeg")})
     assert result.status_code == 201
     case = result.json()
-    assert case["status"] == "needs_model" and not case["is_demo"]
+    # A named crop is checked like any other: without a disease expert it is "not supported yet".
+    assert case["status"] == "unsupported_crop_disease" and not case["is_demo"]
+    assert case["recognition"]["image_results"][0]["routing"]["stop_reason"] == "expert_not_found"
     assert case["candidates"] == [] and case["disease_id"] is None
     loaded = client.get("/api/cases/" + case["id"], headers=OWNER).json()
     assert loaded["images"][0]["quality"]["width"] == 500

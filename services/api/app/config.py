@@ -23,6 +23,8 @@ class Settings:
     allow_experimental_leaf_gate: bool = False
     allow_owner_local_trial: bool = False
     # 用户确认作物是正式路径；未经确认自动调用病害专家须显式开启。
+    # 尚未覆盖（有意延后）：自动调用的准入门槛（专家正确率、未知作物误送比例、
+    # 联合覆盖率）没有接入，所以默认保持关闭。
     auto_routing: bool = False
     admin_password_hash: str = field(default="", repr=False)
     serve_web: bool = True

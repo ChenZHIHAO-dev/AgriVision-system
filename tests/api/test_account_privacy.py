@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import numpy as np
 import pytest
+from conftest import certified_leaf
 from PIL import Image
 
 from app.config import Settings
@@ -137,6 +138,8 @@ def test_retry_reuses_account_image_and_never_calls_chat(tmp_path, monkeypatch, 
             }
 
         monkeypatch.setattr(app.state.registry, "predict", predict)
+        monkeypatch.setattr(app.state.crop_recognizer, "predict", certified_leaf)
+        monkeypatch.setattr(app.state.registry, "metadata", lambda _: {})
 
         async def no_chat(*args, **kwargs):
             raise AssertionError("standalone recognition must not call DeepSeek")

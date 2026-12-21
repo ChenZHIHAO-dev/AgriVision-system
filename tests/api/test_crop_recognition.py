@@ -292,7 +292,7 @@ def test_new_crop_without_bundle_keeps_real_availability_and_context(client, cro
     assert record.status_code == 201
     saved = record.json()
     assert saved["crop"] == crop and saved["crop_name"] == name and saved["stage"] == stage
-    assert saved["status"] == "needs_model" and saved["disease_id"] is None
+    assert saved["status"] == "unsupported_crop_disease" and saved["disease_id"] is None
     assert saved["candidates"] == [] and saved["model_version"] is None
     assert saved["advice"]["sources"] == []
     demo = client.post("/api/cases/demo", json={"crop": crop}).json()
@@ -330,7 +330,8 @@ def test_species_confirmation_routes_to_its_own_new_disease_bundle(client, monke
         def predict(self, image):
             # 独立物种识别使用内存；病害服务复用已保存且有归属的工作图。
             if self.crop == "crop-identification":
-                assert isinstance(image, BytesIO)
+                # The crop model reads the upload in memory and a stored photo on retry.
+                assert isinstance(image, (BytesIO, Path))
             else:
                 assert isinstance(image, Path) and image.is_file()
             invoked.append(self.crop)
@@ -339,6 +340,10 @@ def test_species_confirmation_routes_to_its_own_new_disease_bundle(client, monke
                     for key, score in zip(labels, [.98, .02])]
 
     monkeypatch.setattr(inference, "Predictor", FakePredictor)
+    # The bundle's organ head certified a clear leaf; a named crop still passes that check.
+    recognize = client.app.state.crop_recognizer.predict
+    monkeypatch.setattr(client.app.state.crop_recognizer, "predict", lambda source: recognize(source).model_copy(
+        update={"organ": "leaf", "organ_status": "recognized", "organ_source": "model", "organ_score": .95}))
     candidates = upload(client).json()
     assert candidates["crop_id"] == crop
     state = next(item for item in client.get("/api/meta").json()["models"] if item["crop"] == crop)
@@ -353,6 +358,6 @@ def test_species_confirmation_routes_to_its_own_new_disease_bundle(client, monke
     assert saved["advice"]["sources"] == []  # 新病名无资料卡时不冒用其他作物。
     retry = client.post("/api/cases/" + saved["id"] + "/retry")
     assert retry.status_code == 200 and retry.json()["crop"] == crop
-    assert invoked == ["crop-identification", crop, crop]
+    assert invoked == ["crop-identification", "crop-identification", crop, "crop-identification", crop]
     changed = client.post("/api/cases/" + saved["id"] + "/context", json={"crop": "wheat"})
     assert changed.status_code == 409

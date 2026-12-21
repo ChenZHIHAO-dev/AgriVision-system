@@ -57,8 +57,10 @@ class CropConfirmation(BaseModel):
     crop: str = Field(min_length=2, max_length=40, pattern=r"^[a-z][a-z0-9_]*$")
     manual_trial: StrictBool = False
     leaf_confirmed: StrictBool = False
-    # The inference request the caller saw for this photo. A correction based on a
-    # superseded result is refused instead of overwriting the newer one.
+    # The inference request the caller saw for this photo. Once the photo has a
+    # result the field is required: a correction based on a superseded result, or
+    # on an unnamed one, is refused (409) instead of overwriting the newer one.
+    # The caller then reads the latest record and confirms again; it never replays.
     expected_request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 

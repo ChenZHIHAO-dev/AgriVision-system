@@ -1,4 +1,10 @@
-"""Route declared photo organs without pretending they were visually inferred."""
+"""Route declared photo organs without pretending they were visually inferred.
+
+A declaration can only stop a photo early (the caller says it is not a leaf).
+It never lets a photo through: a declared leaf or "unknown" still goes through
+the crop model's organ check in `application.classify_photo` before any
+disease expert is called.
+"""
 
 
 def organ_rejection(organ):

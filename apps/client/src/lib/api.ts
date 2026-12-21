@@ -71,7 +71,8 @@ export interface LesionDetection {
 export interface PhotoRouting {
   crop_id: string | null
   crop_name: string
-  crop_source: 'model' | 'user_confirmed' | 'user_manual_trial'
+  // user_declined：用户选择了“不确定/其他”，没有假定任何作物。
+  crop_source: 'model' | 'user_confirmed' | 'user_manual_trial' | 'user_declined'
   crop_candidates: { id: string; name: string; score: number }[]
   crop_model_version: string | null
   // 作物模型自己的判断，手动选择后仍保留，供追溯。
@@ -109,6 +110,8 @@ export interface ImageEvidence {
   organ?: PhotoOrgan
   organ_source?: 'user_confirmed' | 'unspecified' | 'model' | 'unavailable'
   routing?: PhotoRouting | null
+  // 这张照片自己的停止原因；路由记录出现之前的旧记录没有这个字段。
+  stop_reason?: string | null
   rejection_reason?: string | null
   ood?: {
     status: 'calibrated' | 'uncalibrated' | 'unavailable'
@@ -151,6 +154,8 @@ export interface Message {
   context_suggestion?: ContextSuggestion
   photo_suggestion?: PhotoSuggestion
   recognition?: RecognitionReceipt
+  // 这条回执关联的照片已有更新的识别结果；回执保留作审计历史，不再代表当前结果。
+  superseded?: { image_ids: string[]; request_id: string; created_at: string }
   web_search_used?: boolean
   attachments?: { id: string; name: string; kind: 'image' | 'document' }[]
 }
