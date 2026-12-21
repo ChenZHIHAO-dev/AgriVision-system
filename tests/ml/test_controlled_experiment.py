@@ -256,6 +256,9 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
     metadata = json.loads((output / 'attempt-1/metadata.json').read_text(encoding='utf-8'))
     assert metadata['development_only'] is True and metadata['labels'] == ['a', 'b']
     assert metadata['sampling']['sampler'] == 'capped-exposure' and 'per_source' in metadata['validation']
+    # 训练实际抽取的次数等于采样计划给出的类别预算，说明训练路径用的是曝光上限规则的权重。
+    epoch = json.loads((output / 'attempt-1/training.json').read_text(encoding='utf-8'))[0]
+    assert epoch['train_draws_by_class'] == metadata['sampling']['exposure']['class_budget'] == {'a': 8, 'b': 7}
     assert metadata['training_config']['development_only'] and not (output / 'attempt-2').exists()
     # 分母来自实际清单：开发集 10 张、2 个类别、10 个独立组。
     assert report['development_set']['images'] == 10 and report['development_set']['classes'] == 2
