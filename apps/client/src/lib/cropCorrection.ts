@@ -37,10 +37,6 @@ function failureKind(error: unknown): FailureKind {
   return 'uncertain'
 }
 
-function failureText(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback
-}
-
 export interface CorrectionHandlers {
   send: (input: CorrectionInput) => Promise<CaseRecord>
   reload: (caseId: string) => Promise<CaseRecord>
@@ -49,8 +45,9 @@ export interface CorrectionHandlers {
   onPending: (caseId: string, text: string) => void
   // 更正没有完成，旧结果照常显示。
   onRestored: () => void
+  // 服务端明确拒绝时是那个错误本身（保留 ApiError，页面据此处理 401）；其余情况是说明文字。
+  onError: (error: Error | string) => void
   onApplied: (record: CaseRecord) => void
-  onError: (message: string) => void
   onBusy: (busy: boolean) => void
 }
 
@@ -77,7 +74,9 @@ export function createCropCorrection(handlers: CorrectionHandlers) {
         const kind = failureKind(error)
         if (kind === 'rejected') {
           handlers.onRestored()
-          handlers.onError(failureText(error, '更正未完成，请重试'))
+          // The error itself goes to the page, so an ApiError (for example a 401)
+          // keeps its identity there; only a refusal without a message gets the fallback.
+          handlers.onError(error instanceof Error && error.message ? error : '更正未完成，请重试')
           return kind
         }
         // 结果可能已经提交：读取最新记录交给用户核对，不重放这次请求。

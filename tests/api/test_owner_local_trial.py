@@ -812,3 +812,97 @@ def test_a_leaf_confirmation_goes_on_when_the_crop_model_fails(configured, monke
                                                        "expected_request_id": latest(record)})
         assert result.status_code == 200, result.text
         assert result.json()["status"] == "identified" and calls == ["crop", "expert"]
+
+
+# ---------------------------------------------------------------- second content review
+
+def test_withdrawing_a_confirmed_leaf_clears_the_declaration_and_restores_the_models_organ_evidence(
+    configured, monkeypatch, account_headers
+):
+    bundle(configured)
+    bundle(configured, "crop-identification")
+    calls = fake_predictor(monkeypatch)
+    with trial_client(create_app(configured)) as api:
+        headers = account_headers(api)
+        record = api.post("/api/cases", headers=headers, files=image()).json()
+        path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+        model = record["recognition"]["image_results"][0]["routing"]
+        confirmed = api.post(path, headers=headers, json={"crop": "maize", "leaf_confirmed": True,
+                                                          "expected_request_id": latest(record)})
+        assert confirmed.status_code == 200, confirmed.text
+        confirmed = confirmed.json()
+        assert confirmed["status"] == "identified" and confirmed["images"][0]["leaf_confirmation"]["crop"] == "maize"
+        assert confirmed["images"][0]["organ"] == "leaf" and confirmed["images"][0]["organ_source"] == "user_confirmed"
+        declined = api.post(path, headers=headers, json={"crop": "other", "expected_request_id": latest(confirmed)})
+        assert declined.status_code == 200, declined.text
+        declined = declined.json()
+        saved = app_record(api, record)
+    # The photo: the declaration is gone and the organ is the model's own answer again.
+    photo = declined["images"][0]
+    assert "leaf_confirmation" not in photo and "manual_trial" not in photo
+    assert photo["crop"] is None and photo["organ"] == "unknown" and photo["organ_source"] == "model"
+    assert photo["model_routing"] == record["images"][0]["model_routing"]
+    assert saved["images"][0] == {key: value for key, value in photo.items() if key != "url"}
+    # The routing: every organ field is the model's, none carries the user's confirmation.
+    route = photo["routing"]
+    for key in ("organ", "organ_name", "organ_source", "organ_status", "organ_score", "organ_verified"):
+        assert route[key] == model[key], key
+    assert route["organ"] == "unknown" and route["organ_verified"] is False
+    assert "model_organ" not in route and "model_organ_status" not in route
+    assert route["crop_source"] == "user_declined" and route["stop_reason"] == "crop_not_confirmed"
+    for key in ("expert_ready", "disease_crop_id", "crop_ood_skipped"):
+        assert key not in route, key
+    # The receipt the page reads, and the record's own fields.
+    receipt = declined["recognition"]["image_results"][0]
+    assert receipt["organ"] == "unknown" and receipt["organ_source"] == "model"
+    assert receipt["routing"] == route and receipt["disease_id"] is None
+    assert declined["organ"] == "unknown" and declined["organ_source"] == "model" and declined["routing"] == route
+    assert declined["status"] == "needs_crop_confirmation" and declined["disease_id"] is None
+    assert declined["experimental"] is False and declined["model_version"] is None
+    assert declined["expert_called"] is False
+    for key in ("validation_scope", "quality_gate_passed", "decision_policy", "ood"):
+        assert key not in declined, key
+    assert "maize_common_rust" not in json.dumps({key: value for key, value in declined.items()
+                                                  if key not in ("versions", "messages")}, ensure_ascii=False)
+    # The version history keeps both the confirmation and the withdrawal.
+    assert [(version.get("trigger"), version["routing"]["organ_source"]) for version in declined["versions"]] == [
+        (None, "model"), ("crop_confirmation", "user_confirmed"), ("crop_declined", "model")]
+    assert declined["versions"][1]["routing"]["organ"] == "leaf" and declined["versions"][1]["disease_id"] == "maize_common_rust"
+    assert calls == ["crop", "crop", "expert"]
+
+
+@pytest.mark.parametrize("named_by", ["upload", "confirmation"])
+def test_withdrawing_after_another_crop_or_without_model_evidence_leaves_no_confirmed_organ(
+    configured, monkeypatch, account_headers, named_by
+):
+    bundle(configured)
+    bundle(configured, "crop-identification")
+    calls = fake_predictor(monkeypatch)
+    with trial_client(create_app(configured)) as api:
+        headers = account_headers(api)
+        if named_by == "upload":
+            # A named upload never records the model's own routing; there is no organ evidence to restore.
+            record = api.post("/api/cases", headers=headers, files=image(), data={"crop": "maize"}).json()
+            source, status = "unavailable", "unvalidated"
+        else:
+            record = api.post("/api/cases", headers=headers, files=image()).json()
+            source, status = "model", "unvalidated"
+        path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+        confirmed = api.post(path, headers=headers, json={"crop": "maize", "leaf_confirmed": True,
+                                                          "expected_request_id": latest(record)}).json()
+        assert confirmed["status"] == "identified" and confirmed["images"][0]["organ"] == "leaf"
+        if named_by == "confirmation":
+            # Another crop ends the confirmation by the ordinary path first.
+            confirmed = api.post(path, headers=headers, json={"crop": "tomato", "expected_request_id": latest(confirmed)}).json()
+            assert confirmed["status"] == "unsupported_crop_disease" and confirmed["routing"]["crop_source"] == "user_confirmed"
+        declined = api.post(path, headers=headers, json={"crop": "other", "expected_request_id": latest(confirmed)})
+        assert declined.status_code == 200, declined.text
+        declined = declined.json()
+    photo = declined["images"][0]
+    assert "leaf_confirmation" not in photo and photo["organ"] == "unknown"
+    assert photo["organ_source"] == source and photo["routing"]["organ_source"] == source
+    assert photo["routing"]["organ_status"] == status and photo["routing"]["organ_verified"] is False
+    assert "model_organ" not in photo["routing"]
+    assert declined["organ"] == "unknown" and declined["disease_id"] is None
+    assert declined["versions"][-1]["trigger"] == "crop_declined" and len(declined["versions"]) == (4 if named_by == "confirmation" else 3)
+    assert calls.count("expert") == 1

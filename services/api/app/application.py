@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .access import AccountScopeMiddleware, require_account
-from .auto_routing import routing_decision
+from .auto_routing import ORGAN_NAMES, routing_decision
 from .attachments import extract_document
 from .account_routes import create_account_router
 from .auth import ADMIN_USER, AuthManager
@@ -533,6 +533,24 @@ def create_app(settings=None):
                 "model_version": None, "expert_called": False, "rejection_reason": "crop_declined",
                 "experimental": False, "request_id": uuid.uuid4().hex}
 
+    def withdrawn_organ(image, routing):
+        """The organ evidence a photo keeps once a confirmed leaf is withdrawn.
+
+        The confirmation stood in for the crop model's organ answer, which stays
+        traceable on the photo. That answer returns; without any, the organ is
+        unknown and its source unavailable.
+        """
+        if routing.get("organ_source") != "user_confirmed":
+            return {}
+        model = image.get("model_routing") or {}
+        status = model.get("organ_status", routing.get("model_organ_status", "unavailable"))
+        source = model.get("organ_source", "unavailable")
+        certified = status == "recognized" and source == "model"
+        organ = model.get("organ", "unknown") if certified else "unknown"
+        return {"organ": organ, "organ_name": ORGAN_NAMES.get(organ, "部位待判断"), "organ_status": status,
+                "organ_source": source, "organ_score": model.get("organ_score"),
+                "organ_verified": certified}
+
     @app.post("/api/cases/{case_id}/images/{image_id}/crop")
     async def confirm_photo_crop(request: Request, case_id: str, image_id: str, body: CropConfirmation,
                                  x_client_id: str = Header(default="")):
@@ -569,6 +587,13 @@ def create_app(settings=None):
                 previous_routing = image.get("routing")
                 original_request_id = latest_request_id(case, image_id)
                 prediction = declined_result(image)
+                # The withdrawn confirmation takes its leaf declaration with it: the
+                # model's own organ evidence returns to the routing and the photo.
+                for key in ("model_organ", "model_organ_status"):
+                    prediction["routing"].pop(key, None)
+                prediction["routing"].update(withdrawn_organ(image, image.get("routing") or {}))
+                prediction["organ"] = prediction["routing"]["organ"]
+                prediction["organ_source"] = prediction["routing"]["organ_source"]
                 if len(case["images"]) == 1:
                     case.update(crop=None, crop_name="作物待补充")
                 update_photo_scope(case, image, prediction)

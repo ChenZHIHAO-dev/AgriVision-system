@@ -512,7 +512,13 @@ function showToast(text: string) {
   }, 2600)
 }
 function showError(value: unknown) {
-  error.value = value instanceof Error ? value.message : '操作未完成，请重试'
+  // 作物确认与纠正报告的原因（已载入最新记录、结果不确定、未完成）是文字；ApiError 仍在下面按 401 处理。
+  error.value =
+    typeof value === 'string' && value.trim()
+      ? value
+      : value instanceof Error
+        ? value.message
+        : '操作未完成，请重试'
   if (value instanceof ApiError && value.status === 401 && mode.value === 'live') {
     // 只恢复页面与未发送草稿；重新登录不能自动重复付费提问。
     const targetId = current.value?.id

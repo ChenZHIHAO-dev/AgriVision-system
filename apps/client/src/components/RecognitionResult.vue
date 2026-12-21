@@ -318,12 +318,8 @@ const retryable = computed(
                   {{ item.name }}<text v-if="item.supported === false">暂不支持</text>
                 </button>
                 <text v-if="!cropChoices.length" class="crop-score-note">没有匹配的作物</text>
-                <button
-                  v-if="routing?.crop_source !== 'user_confirmed'"
-                  class="button quiet"
-                  :disabled="busy"
-                  @click="confirmCrop('other')"
-                >
+                <!-- 确认或更正作物后仍可撤回：服务端用 expected_request_id 判断这次操作基于的结果。 -->
+                <button class="button quiet" :disabled="busy" @click="confirmCrop('other')">
                   不确定/其他
                 </button>
                 <button

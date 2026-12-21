@@ -729,13 +729,17 @@ test('a 409 for a busy record is reported as not completed, not as an updated re
   )
   assert.equal(await run, 'rejected')
   assert.equal(h.sends.length, 1)
-  assert.deepEqual(h.log, [
-    ['busy', true],
-    ['pending', 'case-one', '处理中'],
-    ['restored'],
-    ['error', '这条记录正在处理，请稍后重试'],
-    ['busy', false],
-  ])
+  assert.deepEqual(
+    h.log.map((item) => (item[0] === 'error' ? [item[0], item[1].message] : item)),
+    [
+      ['busy', true],
+      ['pending', 'case-one', '处理中'],
+      ['restored'],
+      // The page receives the error itself, so its own text is shown and an ApiError keeps its identity.
+      ['error', '这条记录正在处理，请稍后重试'],
+      ['busy', false],
+    ],
+  )
 })
 
 test('a refused correction says it was not completed, restores the old result and lets the user retry', async () => {
@@ -743,13 +747,16 @@ test('a refused correction says it was not completed, restores the old result an
   const run = h.controller.run({ caseId: 'case-one', imageId: 'img', cropId: 'maize' }, '处理中')
   h.deferred[0].reject(apiError(410, '原始照片已不可用，请重新上传'))
   assert.equal(await run, 'rejected')
-  assert.deepEqual(h.log, [
-    ['busy', true],
-    ['pending', 'case-one', '处理中'],
-    ['restored'],
-    ['error', '原始照片已不可用，请重新上传'],
-    ['busy', false],
-  ])
+  assert.deepEqual(
+    h.log.map((item) => (item[0] === 'error' ? [item[0], item[1].message] : item)),
+    [
+      ['busy', true],
+      ['pending', 'case-one', '处理中'],
+      ['restored'],
+      ['error', '原始照片已不可用，请重新上传'],
+      ['busy', false],
+    ],
+  )
 })
 
 test('a late answer after switching records is dropped, releases nothing and shows no error', async () => {
@@ -827,4 +834,244 @@ test('when the latest record cannot be read after a lost response the old result
     ],
     ['busy', false],
   ])
+})
+
+// ---------------------------------------------------------------- second content review
+
+const confirmedCrop = (crop = 'maize', name = '玉米') =>
+  caseRecord(
+    'identified',
+    routing({
+      crop_id: crop,
+      crop_name: name,
+      crop_source: 'user_confirmed',
+      organ: 'leaf',
+      organ_source: 'user_confirmed',
+      organ_status: 'user_confirmed',
+      organ_score: null,
+      organ_verified: false,
+      decision: 'routed',
+      stop_reason: null,
+    }),
+    'identified',
+  )
+
+test('a confirmed crop can be withdrawn to "unsure/other" straight after its identification', async () => {
+  const record = confirmedCrop()
+  record.title = '疑似玉米南方锈病'
+  record.disease_id = 'maize_southern_rust'
+  const view = await render(record)
+  const { host, calls, nextTick } = view
+  try {
+    // The list is closed on a result; the correction button opens it.
+    assert.equal(host.querySelector('[aria-label="更正照片中的作物"]'), null)
+    ;[...host.querySelectorAll('.text-button')]
+      .find((item) => item.textContent.includes('更正作物'))
+      .click()
+    await nextTick()
+    const list = host.querySelector('[aria-label="更正照片中的作物"]')
+    assert.ok(list)
+    const unsure = [...list.querySelectorAll('button')].find(
+      (item) => item.textContent.trim() === '不确定/其他',
+    )
+    assert.ok(unsure, 'the unsure option is offered after a confirmation')
+    unsure.click()
+    assert.deepEqual(calls, [['photo-one', 'other', undefined, false]])
+  } finally {
+    await view.close()
+  }
+})
+
+test('a crop that was changed after its confirmation can still be withdrawn to "unsure/other"', async () => {
+  const record = confirmedCrop('wheat', '小麦')
+  record.crop = 'wheat'
+  const view = await render(record)
+  const { host, calls, nextTick } = view
+  try {
+    ;[...host.querySelectorAll('.text-button')]
+      .find((item) => item.textContent.includes('更正作物'))
+      .click()
+    await nextTick()
+    const list = host.querySelector('[aria-label="更正照片中的作物"]')
+    const unsure = [...list.querySelectorAll('button')].find(
+      (item) => item.textContent.trim() === '不确定/其他',
+    )
+    assert.ok(unsure)
+    unsure.click()
+    assert.deepEqual(calls, [['photo-one', 'other', undefined, false]])
+  } finally {
+    await view.close()
+  }
+})
+
+// The page's own `showError` and its crop-correction wiring, read from index.vue and run together.
+async function pageWiring() {
+  const { parse } = await import('@vue/compiler-sfc')
+  const { transform } = await import('esbuild')
+  const page = parse(
+    await readFile(path.join(process.cwd(), 'apps/client/src/pages/index/index.vue'), 'utf8'),
+  ).descriptor.scriptSetup.content
+  const transport = await readFile(
+    path.join(process.cwd(), 'apps/client/src/lib/transport.ts'),
+    'utf8',
+  )
+  // The text from a start token to the bracket that closes its first opening one.
+  function block(source, start) {
+    const from = source.indexOf(start)
+    assert.ok(from >= 0, start)
+    const open = source.indexOf('{', from)
+    let depth = 0
+    for (let index = open; index < source.length; index++) {
+      if (source[index] === '{') depth++
+      if (source[index] === '}' && --depth === 0) return source.slice(from, index + 1)
+    }
+    throw new Error('unclosed block: ' + start)
+  }
+  const javascript = async (code) => (await transform(code, { loader: 'ts', format: 'cjs' })).code
+  const run = (code, names = [], ...values) => {
+    const module = { exports: {} }
+    new Function('module', 'exports', ...names, code)(module, module.exports, ...values)
+    return module.exports
+  }
+  const { ApiError } = run(
+    await javascript(
+      block(transport, 'export class ApiError').replace('export class', 'class') +
+        '\nexports.ApiError = ApiError',
+    ),
+  )
+  const { createCropCorrection, CORRECTION_ERRORS, ref } = load()
+  const state = {
+    error: ref(''),
+    busy: ref(false),
+    busyText: ref(''),
+    cropPending: ref(''),
+    current: ref({ id: 'case-one' }),
+    sends: [],
+    reloads: [],
+    expired: 0,
+  }
+  const request = (url, method, body) =>
+    new Promise((resolve, reject) => {
+      if (method === 'POST') state.sends.push({ url, body })
+      else state.reloads.push(url)
+      // A read of the latest record answers with the record unless a case replaces it.
+      if (method !== 'POST' && !state.readAnswer)
+        return resolve({ id: 'case-one', title: 'latest' })
+      state.answer({ resolve, reject })
+    })
+  const showError = run(
+    (await javascript(block(page, 'function showError('))) + '\nexports.showError = showError',
+    [
+      'error',
+      'ApiError',
+      'mode',
+      'current',
+      'cropLookup',
+      'rememberDraft',
+      'drafts',
+      'chatText',
+      'viewPath',
+      'auth',
+      'records',
+      'retainedCase',
+      'lastPhotoCase',
+      'selectedCard',
+      'editOpen',
+      'regionOpen',
+      'adminOpen',
+      'openAuth',
+      'selectedPhoto',
+    ],
+    state.error,
+    ApiError,
+    ref('live'),
+    state.current,
+    ref(null),
+    () => {},
+    { get: () => ({}) },
+    ref(''),
+    ref({ layers: [] }),
+    { expire: () => state.expired++ },
+    ref([]),
+    ref(null),
+    ref(null),
+    ref(null),
+    ref(false),
+    ref(false),
+    ref(false),
+    (...args) => (state.opened = args),
+    ref(null),
+  ).showError
+  // The page's own handler object: `onError: showError` is what the controller is given.
+  const { cropCorrection } = run(
+    await javascript('exports.cropCorrection = ' + block(page, 'createCropCorrection(') + ')'),
+    [
+      'createCropCorrection',
+      'request',
+      'current',
+      'lastPhotoCase',
+      'cropPending',
+      'busyText',
+      'busy',
+      'showError',
+    ],
+    createCropCorrection,
+    request,
+    state.current,
+    ref(null),
+    state.cropPending,
+    state.busyText,
+    state.busy,
+    showError,
+  )
+  return { controller: cropCorrection, state, ApiError, messages: CORRECTION_ERRORS }
+}
+
+test('with the page wiring, a 409, a lost response and a busy record each show their own message and nothing is replayed', async () => {
+  const wiring = await pageWiring()
+  const { controller, state, ApiError, messages } = wiring
+  const input = { caseId: 'case-one', imageId: 'img', cropId: 'maize', expectedRequestId: 'r1' }
+  const cases = [
+    [
+      'conflict',
+      () => new ApiError('这张照片的结果已更新，请查看最新结果后再操作', 409),
+      /已载入最新结果/,
+      1,
+    ],
+    ['uncertain', () => new Error('请求超时'), /可能已经提交/, 1],
+    ['busy', () => new ApiError('这条记录正在处理，请稍后重试', 409, 'case_busy'), /正在处理/, 0],
+  ]
+  for (const [name, failure, expected, reloads] of cases) {
+    state.answer = ({ reject }) => setTimeout(() => reject(failure()), 0)
+    const outcome = await controller.run(input, '处理中')
+    assert.equal(state.sends.length, 1, name)
+    assert.equal(state.reloads.length, reloads, name)
+    assert.equal(outcome, name === 'busy' ? 'rejected' : name)
+    assert.ok(expected.test(state.error.value), `${name}: ${state.error.value}`)
+    assert.notEqual(state.error.value, '操作未完成，请重试', name)
+    assert.equal(state.busy.value, false, name)
+    state.sends.length = 0
+    state.reloads.length = 0
+  }
+  // The three messages are distinct and none of them asks the page to send again.
+  assert.equal(
+    new Set([messages.conflict, messages.uncertain, '这条记录正在处理，请稍后重试']).size,
+    3,
+  )
+})
+
+test('with the page wiring, a 401 from a crop correction still ends the session instead of showing text', async () => {
+  const wiring = await pageWiring()
+  const { controller, state, ApiError } = wiring
+  state.answer = ({ reject }) => setTimeout(() => reject(new ApiError('登录已过期', 401)), 0)
+  const outcome = await controller.run(
+    { caseId: 'case-one', imageId: 'img', cropId: 'maize' },
+    '处理中',
+  )
+  // The refusal is refused work, not a lost answer; the ApiError identity survives to showError.
+  assert.equal(outcome, 'rejected')
+  assert.equal(state.reloads.length, 0)
+  assert.equal(state.expired, 1)
+  assert.ok(state.opened)
+  assert.equal(state.error.value, '登录已过期')
 })

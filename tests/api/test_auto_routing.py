@@ -838,3 +838,80 @@ def test_a_photo_stopped_by_the_unverified_leaf_check_is_not_described_as_needin
     else:
         assert "仍有 1 张未判明或需要补拍，不能代表整组均已确认。" in summary
         assert "暂无法验证叶片" not in summary
+
+
+# ---------------------------------------------------------------- second content review
+
+def test_a_confirmed_crop_can_be_withdrawn_at_once_or_after_another_crop_and_the_old_disease_and_advice_go(
+    tmp_path, admin_hash, account_headers
+):
+    app = create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models",
+                              admin_password_hash=admin_hash, auto_routing=True))
+    calls, _ = expert()
+    # Disorders that have a knowledge card, so the advice shown with them is visible in the record.
+    cards = {"maize": ("maize_southern_rust", "南方锈病"), "wheat": ("wheat_stripe_rust", "条锈病")}
+
+    def disease(crop, _):
+        calls.append(crop)
+        disease_id, name = cards[crop]
+        return {"status": "identified", "title": "疑似" + name, "candidates": [{"id": disease_id, "name": name, "score": .99}],
+                "disease_id": disease_id, "model_version": "disease-test"}
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    with TestClient(app) as client:
+        headers = account_headers(client)
+        record, path = uploaded(app, client, account_headers)
+        # Both crops have an expert here; `uploaded` gives one only to maize.
+        app.state.registry.metadata = lambda _: {}
+        confirmed = client.post(path, headers=headers, json={"crop": "maize", "expected_request_id": latest(record)}).json()
+        assert confirmed["status"] == "identified" and confirmed["disease_id"] == "maize_southern_rust"
+        assert "南方锈病" in json.dumps(confirmed["advice"], ensure_ascii=False) and confirmed["advice"]["sources"]
+        # Withdrawing directly after a successful confirmation is accepted against the result the user saw.
+        declined = client.post(path, headers=headers, json={"crop": "other", "expected_request_id": latest(confirmed)})
+        assert declined.status_code == 200, declined.text
+        assert_cleared(declined.json(), "maize_southern_rust", "南方锈病")
+        # The same after the crop was changed: the choice still leaves the source as user_confirmed.
+        again = client.post(path, headers=headers, json={"crop": "maize", "expected_request_id": latest(declined.json())}).json()
+        assert again["status"] == "identified" and again["routing"]["crop_source"] == "user_confirmed"
+        changed = client.post(path, headers=headers, json={"crop": "wheat", "expected_request_id": latest(again)}).json()
+        assert changed["status"] == "identified" and changed["disease_id"] == "wheat_stripe_rust"
+        assert "条锈病" in json.dumps(changed["advice"], ensure_ascii=False) and changed["routing"]["crop_source"] == "user_confirmed"
+        declined = client.post(path, headers=headers, json={"crop": "other", "expected_request_id": latest(changed)})
+        assert declined.status_code == 200, declined.text
+        assert_cleared(declined.json(), "maize_southern_rust", "wheat_stripe_rust", "南方锈病", "条锈病")
+        assert [version.get("trigger") for version in declined.json()["versions"]] == [None, "crop_confirmation", "crop_declined",
+                                                                                 "crop_confirmation", "crop_confirmation", "crop_declined"]
+    # Nothing was replayed: each withdrawal ran no model.
+    assert calls == ["maize", "maize", "wheat"]
+
+
+def assert_cleared(record, *earlier):
+    """No earlier disease name or its advice stays current after "unsure/other" was chosen."""
+    current = current_fields(record)
+    for name in earlier:
+        assert name not in json.dumps(current, ensure_ascii=False), name
+    assert record["status"] == "needs_crop_confirmation" and record["crop"] is None
+    assert record["disease_id"] is None and record["candidates"] == []
+    assert record["advice"]["products"] == [] and record["advice"]["sources"] == []
+    assert record["advice"]["summary"] == record["recognition"]["summary"]
+    assert record["advice"]["actions"] == record["recognition"]["next_steps"]
+    image = record["images"][0]
+    assert image["routing"]["crop_source"] == "user_declined" and image["crop"] is None
+
+
+def test_withdrawing_keeps_a_leaf_the_organ_check_certified(system, account_headers):
+    app, client = system
+    calls, disease = expert()
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    record, path = uploaded(app, client, account_headers, crop_evidence())
+    route = record["recognition"]["image_results"][0]["routing"]
+    assert route["organ"] == "leaf" and route["organ_source"] == "model" and route["organ_verified"] is True
+    declined = client.post(path, headers=account_headers(client), json={"crop": "other", "expected_request_id": latest(record)})
+    assert declined.status_code == 200, declined.text
+    # The model's own certification is not a manual declaration and survives the withdrawal.
+    for routing in (declined.json()["images"][0]["routing"], declined.json()["recognition"]["image_results"][0]["routing"]):
+        for key in ("organ", "organ_name", "organ_source", "organ_status", "organ_score", "organ_verified"):
+            assert routing[key] == route[key], key
+    assert declined.json()["images"][0]["organ_source"] == "model"
+    assert calls == []
