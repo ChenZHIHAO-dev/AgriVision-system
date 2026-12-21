@@ -10,6 +10,7 @@
     "val"
   ],
   "rights_rule": "allowed-uses-v1",
+  "review_rule": "independent-models-v1",
   "catalog": "data/catalog/sources.jsonl",
   "labels": "configs/labels/maize.json",
   "data_root": "",
@@ -103,6 +104,10 @@
       "reviewer": "GLM-5.4 subagents, source label hidden",
       "reviewed_at": "2026-12-22",
       "evidence": {
+        "min_support": 2,
+        "need": "two distinct identified label-hidden models explicitly supporting the source label"
+      },
+      "legacy_evidence": {
         "min_support": 1,
         "min_judgements": 1,
         "need": "one supporting round"
@@ -143,6 +148,10 @@
       "reviewer": "unknown (blind rounds A/B/C; model version not recorded in the review file)",
       "reviewed_at": "2026-12-22",
       "evidence": {
+        "min_support": 2,
+        "need": "two distinct identified label-hidden models explicitly supporting the source label"
+      },
+      "legacy_evidence": {
         "min_support": 1,
         "min_judgements": 2,
         "need": "two judgements, at least one of them supporting"

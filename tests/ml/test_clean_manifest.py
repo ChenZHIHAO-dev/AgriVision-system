@@ -30,7 +30,7 @@ EVIDENCE = "licenses/source-record.md"
 TRAINED = {"p_ok", "m_one", "a1", "a2", "b1", "fp_ok", "pw_keep", "fp1", "fp2"}
 # Under the usage-rights rule the license text of the source table decides nothing: a row the
 # old rule refused for its license text is trainable once the catalog allows the source.
-TRAINED_BY_RIGHTS = TRAINED | {"bad_license"}
+TRAINED_BY_RIGHTS = (TRAINED | {"bad_license"}) - {"fp_ok"}  # an owner-only record is no independent model pair
 
 
 def allowed(scope="unrestricted", **changes):
@@ -86,6 +86,28 @@ def report_of(captured):
     return json.JSONDecoder().raw_decode(captured.out)[0]["availability"]
 
 
+def positive_evidence(world, record, rounds, name):
+    """Synthetic positive controls only; no on-disk historical source or review is changed."""
+    record["vote_metadata"] = {round_name: {"model_id": f"synthetic_model_{number}", "model_version": "test-version",
+                                          "label_hidden": True} for number, round_name in enumerate(rounds)}
+    record["quality"] = {"value": "passed", "sha256": sha(name), "ref": "synthetic-quality-record",
+                         "reviewer": "synthetic_quality_checker", "reviewed_at": "2026-12-22"}
+
+
+def complete_model_evidence(world):
+    # Give the temporary rights-test controls sufficient evidence so those tests isolate usage rights.
+    for record in world.field:
+        if record["status"] == "accepted_proxy" and not record.get("vote2"):
+            record["vote2"] = record["vote1"]
+        positive_evidence(world, record, ("vote1", "vote2", "vote3"), world.names[record["sha256"]])
+    for record, meta in zip(world.plantwild, world.meta):
+        if record["decision"] == "保留":
+            record["C"] = record["A"]
+        positive_evidence(world, record, ("A", "B", "C"), Path(meta["member"]).stem)
+    write_json(world.root / "field.json", world.field)
+    write_json(world.root / "plantwild.json", world.plantwild)
+
+
 @pytest.fixture
 def world(maize_world):
     maize_world.freeze()
@@ -122,15 +144,16 @@ def test_report_reads_a_crop_and_writes_nothing(world, capsys):
     assert found["rows_by_label"]["maize_gray_leaf_spot"] == 8 and found["status_counts"]["excluded"] == 3
     # The catalog records no allowed_uses: nothing is trainable on either line and every training-side row says why.
     assert found["trainable_rows"] == {"research": 0, "production_candidate": 0}
-    # Ten rows pass their review and every other condition; the unset rights are what keeps them from training.
+    # Historical rounds have no per-model identities or positive quality record, independently of rights.
     assert found["review_accepted_training_side_rows"] == 17 and found["review_accepted_rows_blocked_by_usage_right"] == {
-        "research": 10, "production_candidate": 10}
+        "research": 0, "production_candidate": 0}
     assert found["reason_codes"][rights.PENDING_CODE] == found["rows_by_split"]["train"]  # the training side only
     assert not (world.root / "docs").exists() and formal_files(world) == {}
 
 
 # ---------------------------------------------------------------- 使用权
 def test_an_allowed_source_trains_the_rows_the_review_accepted(world):
+    complete_model_evidence(world)
     write_catalog(world, {source: grant(training="unrestricted", deployment="unrestricted") for source in CATALOG})
     arguments = configure(world)
     assert run(arguments, "--version", VERSION) == 0
@@ -144,8 +167,8 @@ def test_an_allowed_source_trains_the_rows_the_review_accepted(world):
     assert provenance["rights_rule"]["purpose"] == "research" and provenance["rights_rule"]["sources"]["pretoria-field-20237613-v1"][
         "training"]["value"] == "allowed"
     assert load(world, "stats.json")["usage_rights"] == {
-        "rule": rights.RIGHTS_RULE, "purpose": "research", "trainable_rows": {"research": 10, "production_candidate": 10},
-        "trainable_rows_by_label": {line: {"healthy": 8, "maize_gray_leaf_spot": 1, "maize_northern_blight": 1,
+        "rule": rights.RIGHTS_RULE, "purpose": "research", "trainable_rows": {"research": 9, "production_candidate": 9},
+        "trainable_rows_by_label": {line: {"healthy": 7, "maize_gray_leaf_spot": 1, "maize_northern_blight": 1,
                                           "maize_common_rust": 0} for line in rights.PURPOSE_SCOPES},
         "rows_by_training_use": {"allowed": 30, "unknown": 3}}
     # freeze.json covers every file of the version; the build never admits training.
@@ -164,7 +187,7 @@ def test_refused_and_unset_rights_keep_their_rows_out_of_training(world, capsys)
     assert {row["status"] for row in pretoria if row["split"] == "train"} == {"excluded"}
     assert all(row["trainable_checks"]["license_allows"] is False for row in pretoria)
     assert all(rights.REFUSED_CODE in codes(row) for row in pretoria if row["split"] == "train")
-    assert rows["p_dev"]["status"] == "accepted_proxy" and rows["p_dev"]["usage"] == "dev"
+    assert rows["p_dev"]["status"] == "pending" and rows["p_dev"]["usage"] == "dev"
     assert rights.REFUSED_CODE not in codes(rows["p_dev"])
     # An unset right waits as pending; the recorded review conclusion itself is not changed.
     mendeley = rows["m_one"]
@@ -222,6 +245,7 @@ def test_a_catalog_row_that_refuses_local_analysis_and_grants_another_use_stops_
 
 
 def test_each_admission_line_counts_the_rows_its_scope_covers(world, capsys):
+    complete_model_evidence(world)
     write_catalog(world, {
         "pretoria-field-20237613-v1": grant(training="research_only"),
         "mendeley-w56xxnykcc-v1": grant(training="production") | {"production_use": "not_allowed"},
@@ -231,22 +255,21 @@ def test_each_admission_line_counts_the_rows_its_scope_covers(world, capsys):
     found = report_of(capsys.readouterr())
     # Research is covered by every scope, a release candidate by production or unrestricted only, and a
     # line refused for the whole source is closed even where training is allowed.
-    assert found["trainable_rows"] == {"research": 10, "production_candidate": 2}
+    assert found["trainable_rows"] == {"research": 9, "production_candidate": 1}
     assert found["trainable_rows_by_label_source"]["production_candidate"] == {
-        "healthy": {"fieldplant-rf-v11": 1},
         "maize_northern_blight": {"plantwild_v1": 1}}
     assert found["review_accepted_rows_blocked_by_usage_right"] == {"research": 0, "production_candidate": 8}
-    assert load(world, "stats.json")["usage_rights"]["trainable_rows"] == {"research": 10, "production_candidate": 2}
+    assert load(world, "stats.json")["usage_rights"]["trainable_rows"] == {"research": 9, "production_candidate": 1}
     assert train_names(manifest(world)) == TRAINED_BY_RIGHTS
     assert run(arguments, "--version", NEXT, "--purpose", "production_candidate") == 0
     rows = manifest(world, f"data/datasets/disease/maize/{NEXT}")
-    assert train_names(rows) == {"fp_ok", "pw_keep"} and load(world, "provenance.json", f"data/datasets/disease/maize/{NEXT}")[
+    assert train_names(rows) == {"pw_keep"} and load(world, "provenance.json", f"data/datasets/disease/maize/{NEXT}")[
         "rights_rule"]["purpose"] == "production_candidate"
     assert rights.REFUSED_CODE in codes(rows["p_ok"])
     assert rows["p_ok"]["status"] == "excluded" and rights.REFUSED_CODE in codes(rows["m_one"])
 
 
-def test_a_source_held_by_the_configuration_waits_until_the_hold_is_lifted(world, capsys):
+def test_lifting_a_rights_hold_does_not_replace_missing_model_review(world, capsys):
     write_catalog(world, {"fieldplant-rf-v11": grant(training="production")})
     arguments = configure(world, rights_hold={"fieldplant-rf-v11": {"reason": "the project page is not checked", "evidence": "record.md"}})
     assert run(arguments, "--version", VERSION) == 0
@@ -254,7 +277,9 @@ def test_a_source_held_by_the_configuration_waits_until_the_hold_is_lifted(world
     assert "fp_ok" not in train_names(rows) and rights.PENDING_CODE in codes(rows["fp_ok"])
     assert load(world, "provenance.json")["rights_rule"]["sources"]["fieldplant-rf-v11"]["held"]["reason"] == "the project page is not checked"
     assert run(configure(world), "--version", NEXT) == 0
-    assert "fp_ok" in train_names(manifest(world, f"data/datasets/disease/maize/{NEXT}"))
+    lifted = manifest(world, f"data/datasets/disease/maize/{NEXT}")["fp_ok"]
+    assert rights.PENDING_CODE not in codes(lifted)
+    assert "review_evidence_insufficient" in codes(lifted) and not lifted["trainable"]
 
 
 # ---------------------------------------------------------------- 哈希、位置与已签发的版本
@@ -333,7 +358,9 @@ def wheat_world(root):
             ("henan-test", "henan-yuanyang-15621359", "wheat_leaf_rust", "test", "叶片")]
     # The wheat tables are separate: the source table carries the origin, the manifest the identity.
     write_csv(root / "sources.csv", [{"path": f"images/{name}.jpg", "label": label, "source": source, "split": split,
-                                      "part": part, "license": "CC BY 4.0"} for name, source, label, split, part in rows])
+                                      "part": part, "license": "CC BY 4.0", "source_path": f"../raw/{name}.jpg",
+                                      "source_sha256": sha(f"original-{name}"), "source_group": f"author:{name}",
+                                      "source_url": f"https://example.test/{name}"} for name, source, label, split, part in rows])
     write_csv(root / "manifest.csv", [{"path": f"images/{name}.jpg", "label": label, "group": f"group:{name}",
                                        "sha256": sha(name), "split": split} for name, source, label, split, part in rows])
     write_csv(root / "parent/manifest.csv", [{"path": f"images/{name}.jpg", "label": label, "group": f"group:{name}",
@@ -377,7 +404,7 @@ def test_wheat_tables_are_read_joined_and_reported(tmp_path, capsys):
     assert found["trainable_rows"] == {"research": 0, "production_candidate": 0}
     assert found["sources"]["mswdd2022"]["training"]["value"] == "unknown"  # its licence is not settled
     assert found["sources"]["henan-yuanyang-15621359"]["training"] == {"value": "allowed", "scope": "production", "problem": None}
-    assert found["reason_codes"] == {"no_review_rule_for_source": 5, rights.PENDING_CODE: 1}
+    assert found["reason_codes"] == {"no_review_rule_for_source": 5, "quality_evidence_missing": 5, rights.PENDING_CODE: 1}
     assert not (root / "docs").exists() and not (root / "data").exists()
 
 
@@ -398,6 +425,11 @@ def test_wheat_diagnostic_copy_keeps_the_unset_source_out_of_training(tmp_path):
     assert all(row["trainable"] is False and row["usage"] == "reference" and row["status"] == "pending" for row in rows)
     assert {row["usage_if_valid"] for row in rows} == {"reference", "dev"}
     assert {row["organ"] for row in rows} == {"leaf", "unknown"}
+    jic = next(row for row in rows if row["source_version"] == "jic-7307816")
+    assert jic["source_path"] == "../raw/jic-val.jpg" and jic["source_url"] == "https://example.test/jic-val"
+    assert jic["sha256"] == sha("jic-val") and jic["source_sha256"] == jic["parent_image_id"] == sha("original-jic-val")
+    assert jic["source_group"] == "author:jic-val" and jic["group_declared"] == "group:jic-val"
+    assert jic["source_split"] == jic["split"] == "val"
     provenance = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
     assert provenance["dataset"] == f"disease/wheat/{VERSION}" and provenance["rights_rule"]["version"] == rights.RIGHTS_RULE
     # The sealed test rows are listed as reference rows and are the protected list of the rescan.
@@ -473,6 +505,7 @@ def test_unfrozen_wheat_evidence_is_diagnostic_only(tmp_path):
 
 
 def test_availability_never_counts_a_quarantined_row_even_with_allowed_rights(world, capsys):
+    complete_model_evidence(world)
     write_catalog(world, {source: grant(training="unrestricted") for source in CATALOG})
     held = read_csv(world.root / "proposal/quarantine.csv")
     held.append({**{key: value for key, value in world.rows[0].items() if key in held[0]},
@@ -481,7 +514,7 @@ def test_availability_never_counts_a_quarantined_row_even_with_allowed_rights(wo
     world.refreeze()
     assert run(configure(world), "--report-only") == 0
     found = report_of(capsys.readouterr())
-    assert found["trainable_rows"] == {"research": 9, "production_candidate": 9}
+    assert found["trainable_rows"] == {"research": 8, "production_candidate": 8}
 
 
 def test_equivalence_check_rejects_duplicate_rows(world):
@@ -500,3 +533,108 @@ def test_a_configured_hold_never_weakens_an_explicit_refusal(world):
     held = rights.held_rights(verdicts, {"reason": "awaiting_check"})
     assert held["training"]["value"] == "not_allowed"
     assert rights.training_reason(held, "research")["code"] == rights.REFUSED_CODE
+
+
+@pytest.mark.parametrize("votes, models, quality, eligible", [
+    (("gray_leaf_spot", None, None), ("model_a", None, None), "passed", False),
+    (("gray_leaf_spot", "unsure", None), ("model_a", "model_b", None), "passed", False),
+    (("gray_leaf_spot", "gray_leaf_spot", None), ("model_a", "model_b", None), "passed", True),
+    (("gray_leaf_spot", "gray_leaf_spot", None), ("model_a", "model_a", None), "passed", False),
+    (("gray_leaf_spot", "gray_leaf_spot", None), (None, None, None), "passed", False),
+    (("gray_leaf_spot", "gray_leaf_spot", "none_or_healthy"), ("model_a", "model_b", "model_c"), "passed", False),
+    (("gray_leaf_spot", "gray_leaf_spot", None), ("model_a", "model_b", None), "unknown", False),
+])
+@pytest.mark.parametrize("diagnostic", (False, True))
+def test_current_eligibility_requires_independent_support_and_positive_quality(world, votes, models, quality, eligible, diagnostic):
+    record = world.field[0]
+    for name, vote in zip(("vote1", "vote2", "vote3"), votes):
+        record[name] = vote
+    positive_evidence(world, record, ("vote1", "vote2", "vote3"), "p_ok")
+    record["vote_metadata"] = {name: {"model_id": model, "model_version": f"recorded-version-{number}", "label_hidden": True}
+                               for number, (name, model) in enumerate(zip(("vote1", "vote2", "vote3"), models)) if model}
+    record["quality"]["value"] = quality
+    write_json(world.root / "field.json", world.field)
+    write_catalog(world, {source: grant(training="unrestricted") for source in CATALOG})
+    args = ("--allow-invalid",) if diagnostic else ()
+    assert run(configure(world), "--version", VERSION, *args) == 0
+    folder = f"{DIAGNOSTIC}/{VERSION}" if diagnostic else FORMAL
+    row = manifest(world, folder)["p_ok"]
+    assert (row.get("usage_if_valid", row["usage"]) == "train") is eligible
+    assert row["trainable_checks"]["quality_ok"] is (quality == "passed")
+    assert row["quality"] == quality
+    if eligible:
+        assert {vote["model_id"] for vote in row["votes"]} == {"model_a", "model_b"}
+    else:
+        assert row["status"] in {"pending", "review"} and row["usage"] == "reference"
+    assert load(world, "provenance.json", folder)["review_rule"] == "independent-models-v1"
+
+
+@pytest.mark.parametrize("field, value", [("model_version", "unknown"), ("label_hidden", False), ("model_id", " ")])
+def test_incomplete_per_vote_identity_is_not_independent_support(world, field, value):
+    record = world.field[0]
+    positive_evidence(world, record, ("vote1", "vote2"), "p_ok")
+    record["vote_metadata"]["vote2"][field] = value
+    write_json(world.root / "field.json", world.field)
+    write_catalog(world, {source: grant(training="production") for source in CATALOG})
+    assert run(configure(world), "--version", VERSION) == 0
+    assert "review_evidence_insufficient" in codes(manifest(world)["p_ok"])
+    assert not manifest(world)["p_ok"]["trainable"]
+
+
+@pytest.mark.parametrize("field, value", [("sha256", "different"), ("ref", ""), ("reviewer", "unknown"), ("reviewed_at", "")])
+def test_quality_evidence_must_be_positive_attributed_and_bound(world, field, value):
+    record = world.field[0]
+    positive_evidence(world, record, ("vote1", "vote2"), "p_ok")
+    record["quality"][field] = value
+    write_json(world.root / "field.json", world.field)
+    write_catalog(world, {source: grant(training="production") for source in CATALOG})
+    assert run(configure(world), "--version", VERSION) == 0
+    row = manifest(world)["p_ok"]
+    assert "quality_evidence_missing" in codes(row) and row["quality"] == "unknown" and not row["trainable"]
+
+
+def test_current_config_cannot_select_the_historical_one_support_threshold(world):
+    arguments = configure(world)
+    config = json.loads((world.root / "config.json").read_text(encoding="utf-8"))
+    config["reviews"]["field"]["evidence"]["min_support"] = 1
+    write_json(world.root / "config.json", config)
+    with pytest.raises(generic.BuildError, match="at least two independent"):
+        run(arguments, "--version", VERSION)
+    assert formal_files(world) == {}
+
+
+@pytest.mark.parametrize("force", (False, True))
+@pytest.mark.parametrize("identity", ("same", "different"))
+def test_frozen_unsigned_version_is_immutable_even_with_force(tmp_path, force, identity):
+    write_json(tmp_path / "provenance.json", {"identity": "same"})
+    write_json(tmp_path / "freeze.json", {"frozen": True, "training_allowed": False})
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    with pytest.raises(generic.BuildError, match="immutable frozen version.*new --version"):
+        builder.guard_formal(tmp_path, identity, force)
+    assert not (tmp_path / "admission.jsonl").exists()
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize("force", (False, True))
+def test_formal_entry_never_rewrites_a_frozen_unsigned_version(world, force):
+    arguments = configure(world)
+    assert run(arguments, "--version", VERSION) == 0
+    before = formal_files(world)
+    world.field[0]["why"] = "synthetic changed input"
+    write_json(world.root / "field.json", world.field)
+    with pytest.raises(generic.BuildError, match="immutable frozen version"):
+        run(arguments, "--version", VERSION, *(("--force",) if force else ()))
+    assert formal_files(world) == before and not (world.root / FORMAL / "admission.jsonl").exists()
+
+
+@pytest.mark.parametrize("force", (False, True))
+@pytest.mark.parametrize("collision", (f"{FORMAL}/manifest.jsonl", f"data/reviews/maize/{VERSION}.jsonl",
+                                       f"data/quarantine/maize-{VERSION}.jsonl"))
+def test_existing_formal_or_derived_output_without_provenance_is_never_overwritten(world, force, collision):
+    target = world.root / collision
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"existing historical evidence\r\n")
+    before = {path.relative_to(world.root): path.read_bytes() for path in (world.root / "data").rglob("*") if path.is_file()}
+    with pytest.raises(generic.BuildError, match="Existing .* output.*new --version"):
+        run(configure(world), "--version", VERSION, *(("--force",) if force else ()))
+    assert {path.relative_to(world.root): path.read_bytes() for path in (world.root / "data").rglob("*") if path.is_file()} == before

@@ -46,7 +46,8 @@ def main(argv=None) -> int:
     parser.add_argument("--allow-invalid", action="store_true",
                         help="diagnostic build: record invalid findings instead of stopping, write only under "
                              "docs/local and mark every row as not trainable")
-    parser.add_argument("--force", action="store_true", help="replace a formal version built from other inputs")
+    parser.add_argument("--force", action="store_true",
+                        help="compatibility option; existing formal or derived outputs are never overwritten")
     for key in ("labels", "catalog", "source-table", "proposal", "parent-manifest", "sealed-test", "sealed-test-root"):
         parser.add_argument(f"--{key}", help="override the path the crop configuration names")
     for key in ("fingerprints", "evaluation", "legacy-validation"):

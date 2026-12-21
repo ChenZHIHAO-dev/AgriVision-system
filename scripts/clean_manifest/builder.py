@@ -15,7 +15,7 @@ import re
 from scripts.prepare_archive_cohorts import digest
 
 from . import rights
-from .config import read_config
+from .config import REVIEW_RULE, read_config
 from .shared import (
     ADMISSION_RECORD, CONFLICT_CODES, DATETIME, PROTECT_CODES, STATUS_RANK, TRAINABLE_STATUS, UNKNOWN,
     BuildError, Fingerprints, apply_proposal, bind_inputs, compute_stats, expose_development, external_items,
@@ -24,7 +24,7 @@ from .shared import (
     unmerged_near_pairs,
     without_fingerprints,
 )
-from .sources import apply_review, load_source_table, load_strategy, sample_from_source
+from .sources import apply_review, load_source_table, load_strategy, quality_evidence, sample_from_source
 
 DIAGNOSTIC_FOLDER = "docs/local/clean-manifest-diagnostic"
 # Directory names, under a directory named data, that hold the formal records of cleaned datasets.
@@ -123,6 +123,10 @@ def build_samples(rows, config, strategies, fingerprints, image_root, purpose, r
             reasons.append(entry)
         verdicts = config["_rights"].get(source) or unset_rights("source_not_in_crop_configuration")
         base, review, problems = apply_review(sample, config, strategies, used, image_root)
+        sample["_quality_evidence"] = quality_evidence(sample, review)
+        if rule_mode != rights.LEGACY_RULE and not sample["_quality_evidence"]:
+            problems.append(reason("quality_evidence_missing", "pending",
+                "no positive attributed quality evidence bound to this sample and selected crop", sample["path"]))
         # A usage right decides whether a row may be trained on, so it is recorded on the training
         # side only: an unset right waits as pending, a refused one excludes the row. A validation
         # or reference row keeps the status its review gave it.
@@ -166,7 +170,8 @@ def assess(sample, config) -> None:
         "license_allows": sample["_license_allows"],
         "label_in_class_table": sample["label"] in config["_labels"],
         "organ_matches": sample["organ"] in config["organs"],
-        "quality_ok": "automatic_check_failed" not in codes,
+        "quality_ok": ("automatic_check_failed" not in codes and
+                       (config.get("_rule_mode") == rights.LEGACY_RULE or bool(sample.get("_quality_evidence")))),
         "no_unresolved_conflict": not bool(codes & CONFLICT_CODES),
         "not_near_protected_image": not bool(codes & PROTECT_CODES),
     }
@@ -290,16 +295,18 @@ def diagnostic_folder(out_root, root, config, version) -> Path:
     return folder
 
 
-def guard_formal(folder, identity, force) -> None:
-    """A formal version is not replaced from other inputs, and one with signed admission records
-    is not rebuilt at all: the records bind the content of the version."""
-    previous = folder / "provenance.json"
-    recorded = read_json(previous).get("identity") if previous.is_file() else None
+def guard_formal(folder, identity, force, derived_paths=()) -> None:
+    """Any existing formal or derived output is preserved, even without provenance or with --force."""
     if (folder / ADMISSION_RECORD).exists():
         raise BuildError(f"{folder / ADMISSION_RECORD} holds signed admission records; a version with "
                          "admission records cannot be rebuilt, choose a new --version")
-    if recorded is not None and recorded != identity and not force:
-        raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
+    if (folder / "freeze.json").exists():
+        raise BuildError(f"{folder / 'freeze.json'} marks an immutable frozen version; choose a new --version")
+    for path in derived_paths:
+        if path.exists() or path.is_symlink():
+            raise BuildError(f"Existing derived output {path} cannot be overwritten; choose a new --version")
+    if folder.is_symlink() or (folder.exists() and (not folder.is_dir() or any(folder.iterdir()))):
+        raise BuildError(f"Existing formal output {folder} cannot be overwritten, even without provenance; choose a new --version")
 
 
 def sources_with_review(config, kind) -> frozenset:
@@ -501,7 +508,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
                                   "purpose": options.purpose, "rights_rule": rule_mode, "diagnostic": diagnostic},
                                  sort_keys=True).encode())
     if not diagnostic:
-        guard_formal(folder, identity, options.force)
+        guard_formal(folder, identity, options.force, (review_path, quarantine_path))
     parent = options.parent_manifest or (inputs["proposal"]["frozen"]["parent_manifest"] if inputs["proposal"] else None)
     context = {
         "label_mapping_version": f"{Path(label_path).as_posix()}@{label_sha[:12]}",
@@ -524,6 +531,9 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
     for row, sample in zip(manifest, samples):
         # The row format is shared; the crop name and the exposure note are the crop's own.
         row["crop"], row["exposure_history"] = config["crop"], config["exposure_history"].format(split=sample["split"])
+        if rule_mode != rights.LEGACY_RULE:
+            row["quality"] = "passed" if sample["_quality_evidence"] else UNKNOWN
+            row.update({key: sample[key] or UNKNOWN for key in ("source_path", "source_sha256", "source_group", "source_url")})
     quarantined = [quarantine_row(sample, context) for sample in samples if sample["status"] in {"quarantine", "excluded"}]
     stats["evaluation_lists"] = {
         "rows": len(evaluation),
@@ -544,7 +554,9 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
     provenance = {
         "dataset": f"{config['task']}/{config['crop']}/{options.version}", "crop": config["crop"], "task": config["task"],
         "data_root": config.get("data_root", ""),
+        "source_root": config.get("source_root", config.get("data_root", "")),
         "diagnostic": diagnostic, "training_admission": False, "identity": identity,
+        "review_rule": "legacy-rounds" if rule_mode == rights.LEGACY_RULE else REVIEW_RULE,
         "script": {"path": entry_point, "sha256": scripts[entry_point],
                    "modules": {path: value for path, value in scripts.items() if path != entry_point}},
         "config": config_pin, "rights_rule": {"version": rule_mode, "purpose": options.purpose,
@@ -557,7 +569,8 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         "rules": [
             "usage train needs every trainable condition and an accepted review status; usage dev keeps every validation row that is not excluded, with its review status",
             "review conclusions are copied as recorded; an accepted row with an opposing vote waits as review",
-            "the review evidence must carry an accepting conclusion, by the rule each review names in the crop configuration; a round without a verdict is no judgement",
+            ("historical round-count evidence applies to this legacy diagnostic only" if rule_mode == rights.LEGACY_RULE else
+             "at least two distinct identified label-hidden models must explicitly support the source label, without unresolved opposition; positive attributed quality evidence must bind the sample and selected crop"),
             "rows without a blind review passed automatic checks only and stay pending",
             "a cropped row must name the same source, archive, member and crop box as the frozen source record, and its selected crop box must have a stored fingerprint view; a row without it is quarantined",
             "protective holds spread over all training-side rows through the same parent image, identical bytes and near pairs; development rows only record exposure",

@@ -59,6 +59,8 @@ def sample_from_source(row, number, config) -> dict:
         raise BuildError(f"Source table line {number}: missing path, label, group, sha256 or split")
     if not HEX64.fullmatch(row["sha256"]) or row["split"] not in config["splits"]:
         raise BuildError(f"Source table line {number}: invalid SHA256 or split")
+    if row.get("source_sha256") and not HEX64.fullmatch(row["source_sha256"]):
+        raise BuildError(f"Source table line {number}: invalid original source SHA256")
     box = row.get("crop_box") or ""
     crop_box = json.loads(box) if box else None
     if crop_box is not None and (not isinstance(crop_box, list) or len(crop_box) != 4):
@@ -68,15 +70,18 @@ def sample_from_source(row, number, config) -> dict:
     parent_rule = config["sources"].get(row["source"], {}).get("parent", {})
     marker = parent_rule.get("marker", "")
     parent = f"{parent_rule['prefix']}{member.split(marker, 1)[0]}" if marker and marker in member else ""
+    original_sha = row.get("source_sha256", "") if config.get("_rule_mode") != "legacy" else ""
     identity = f"{row['source']}_{row['sha256'][:16]}"
     if crop_box is not None:
         identity += "_" + digest(box.encode())[:8]
     return {
-        "sample_id": identity, "parent_image_id": parent or row["sha256"], "line": number,
+        "sample_id": identity, "parent_image_id": parent or original_sha or row["sha256"], "line": number,
         "path": row["path"], "label": row["label"], "group_declared": row["group"],
         "sha256": row["sha256"], "split": row["split"], "source": row["source"], "member": member,
-        "archive": row.get("archive", ""), "crop_box": box, "parent_token": parent,
-        "source_label": row.get("source_label", ""), "source_split": row.get("source_split", ""),
+        "archive": row.get("archive", ""), "crop_box": box, "parent_token": parent or original_sha,
+        "source_label": row.get("source_label", ""),
+        "source_split": row.get("source_split", "") or (row["split"] if config.get("_rule_mode") != "legacy" else ""),
+        **{key: row.get(key, "") for key in ("source_path", "source_sha256", "source_group", "source_url")},
         "license": row.get("license", ""), "rights_status": row.get("rights_status", ""),
         "organ": organ_of(row, config), "group_near": row["group"], "base_status": "pending",
         "reasons": [], "review": None, "auto_check": None, "fingerprint": None, "exposure": [],
@@ -187,24 +192,53 @@ def blind_vote(sample, record, ref, strategy) -> tuple[str, dict]:
     return strategy["decisions"][review["decision"]], review
 
 
-def sufficiency(sample, base, review, problems, strategy, ref) -> tuple[str, dict, list[dict]]:
+def sufficiency(sample, base, review, problems, strategy, ref, *, legacy=False) -> tuple[str, dict, list[dict]]:
     """The recorded evidence must carry an accepting conclusion, by the rule of its review.
 
-    A round without a verdict is no judgement and never an abstention. ``min_judgements`` real
-    judgements are needed, ``min_support`` of them supporting. A kept row with less waits as
-    review until it is reviewed again.
+    Current builds need two distinct recorded models explicitly supporting the label with
+    their label-hidden flag set. Round names and a shared reviewer description prove neither
+    model identity nor independence. Historical round-count rules apply only to legacy diagnostics.
     """
     counted = Counter(vote["stance"] for vote in review["votes"])
     support, abstain = counted["support"], counted["abstain"]
-    rule = strategy["evidence"]
-    enough = support >= rule["min_support"] and support + abstain >= rule["min_judgements"]
+    if legacy:
+        rule = strategy["legacy_evidence"]
+        enough = support >= rule["min_support"] and support + abstain >= rule["min_judgements"]
+        detail = f"{support} supporting and {abstain} abstaining rounds; this source needs {rule['need']}"
+    else:
+        metadata = (review.get("record") or {}).get("vote_metadata", {})
+        models = set()
+        for vote in review["votes"]:
+            identity = metadata.get(vote["round"], {}) if isinstance(metadata, dict) else {}
+            valid = (isinstance(identity, dict) and identity.get("label_hidden") is True
+                     and all(isinstance(identity.get(key), str) and identity[key].strip()
+                             and identity[key].strip().lower() != UNKNOWN for key in ("model_id", "model_version")))
+            if valid:
+                vote.update({key: identity[key] for key in ("model_id", "model_version", "label_hidden")})
+                if vote["stance"] == "support":
+                    models.add(identity["model_id"].strip().casefold())
+        minimum = max(2, strategy.get("evidence", {}).get("min_support", 2))
+        enough = len(models) >= minimum
+        detail = f"{len(models)} distinct identified label-hidden supporting models; at least {minimum} required"
     if base in ("accepted_proxy", "verified") and not enough:
         review["label_evidence_level"] = "machine_blind_vote_insufficient"
         problems.append(reason(
             "review_evidence_insufficient", "review",
-            f"the recorded decision {review['decision']} rests on {support} supporting and {abstain} abstaining round(s); "
-            f"this source needs {rule['need']}", f"{ref}#{review['review_id']}"))
+            f"the recorded decision {review['decision']} rests on {detail}", f"{ref}#{review['review_id']}"))
     return base, review, problems
+
+
+def quality_evidence(sample, review) -> dict | None:
+    """A positive, attributed quality record must identify the actual sample (and selected crop)."""
+    evidence = (review.get("record") or {}).get("quality")
+    if not isinstance(evidence, dict) or evidence.get("value") != "passed" or evidence.get("sha256") != sample["sha256"]:
+        return None
+    if any(not isinstance(evidence.get(key), str) or not evidence[key].strip()
+           or evidence[key].strip().lower() == UNKNOWN for key in ("ref", "reviewer", "reviewed_at")):
+        return None
+    if sample["crop_box"] and evidence.get("crop_box") != json.loads(sample["crop_box"]):
+        return None
+    return evidence
 
 
 def apply_review(sample, config, strategies, used, image_root) -> tuple[str, dict, list[dict]]:
@@ -217,6 +251,7 @@ def apply_review(sample, config, strategies, used, image_root) -> tuple[str, dic
             "no_review_rule_for_source", "pending", "this source has no review rule yet",
             config.get("ruling", "crop configuration"))]
     kind = strategy["kind"]
+    legacy = config.get("_rule_mode") == "legacy"
     if kind == "automatic":
         return automatic_check(sample, config, image_root)
     loaded = strategies[rule["review"]]
@@ -230,7 +265,8 @@ def apply_review(sample, config, strategies, used, image_root) -> tuple[str, dic
         status, review, problems = fieldplant_review(sample, record, strategy["ref"])
         if strategy.get("reviewed_at"):
             review["reviewed_at"] = strategy["reviewed_at"]
-        return status, review, problems
+        return (status, review, problems) if legacy else sufficiency(
+            sample, status, review, problems, strategy, strategy["ref"])
     record = loaded.get(sample[strategy["key"]])
     missing = strategy["missing"]
     if record is None:
@@ -238,4 +274,4 @@ def apply_review(sample, config, strategies, used, image_root) -> tuple[str, dic
     used[rule["review"]].add(sample[strategy["key"]])
     base, review, problems = opposition(
         sample, *blind_vote(sample, record, strategy["ref"], strategy), strategy["ref"])
-    return sufficiency(sample, base, review, problems, strategy, strategy["ref"])
+    return sufficiency(sample, base, review, problems, strategy, strategy["ref"], legacy=legacy)

@@ -11,9 +11,11 @@
     "test"
   ],
   "rights_rule": "allowed-uses-v1",
+  "review_rule": "independent-models-v1",
   "catalog": "data/catalog/sources.jsonl",
   "labels": "configs/labels/wheat-review.json",
   "data_root": "data/wheat/prepared/images",
+  "source_root": "data/wheat/prepared",
   "source_table": {
     "path": "data/wheat/prepared/sources.csv",
     "columns": {"organ": "part"},
