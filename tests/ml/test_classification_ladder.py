@@ -6,15 +6,31 @@ import pytest
 from scripts import classification_ladder as ladder
 
 
-def test_approval_does_not_authorize_changed_code_or_phase():
+ENV = 'AGRIVISION_REVIEWER_IDS'
+
+
+def configure(monkeypatch, configured):
+    if configured is None:
+        monkeypatch.delenv(ENV, raising=False)
+    else:
+        monkeypatch.setenv(ENV, configured)
+
+
+@pytest.mark.parametrize('reviewer, configured', [('independent_gpt_6_1_sol', None), ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'), ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon')])
+def test_approval_does_not_authorize_changed_code_or_phase(monkeypatch, reviewer, configured):
+    configure(monkeypatch, configured)
     identity = {'phase': 'prepare', 'code': 'a'}
     receipt = {'decision': 'conditionally_approved', 'identity': identity,
-               'conditions_satisfied': True, 'reviewer': 'independent_gpt_6_1_sol'}
+               'conditions_satisfied': True, 'reviewer': reviewer}
     ladder.require_approval(receipt, identity)
     with pytest.raises(PermissionError):
         ladder.require_approval(receipt, {**identity, 'phase': 'probe'})
     with pytest.raises(PermissionError):
         ladder.require_approval({**receipt, 'conditions_satisfied': False}, identity)
+    monkeypatch.setenv(ENV, 'independent_gemini_neon' if reviewer != 'independent_gemini_neon'
+                       else 'independent_gpt_6_3astra')
+    with pytest.raises(PermissionError, match='reviewer'):
+        ladder.require_approval(receipt, identity)
 
 
 def test_csv_bytes_preserve_unicode_and_canonical_columns():

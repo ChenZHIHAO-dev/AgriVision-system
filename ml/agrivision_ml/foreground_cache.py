@@ -11,6 +11,7 @@ import zipfile
 from .foreground import SaliencyForeground
 from .preprocessing.images import decode_rgb
 from .teacher_features import confined, rows_for_plan, sha, write
+from .review import has_accepted_reviewer
 
 
 CODE = ('ml/agrivision_ml/foreground_cache.py', 'ml/agrivision_ml/foreground.py',
@@ -48,7 +49,7 @@ def main():
     if args.approval is None:
         parser.error('--execute requires --approval')
     approval = json.loads(args.approval.read_text(encoding='utf-8'))
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or approval.get('approved') is not True
+    if (not has_accepted_reviewer(approval) or approval.get('approved') is not True
             or approval.get('identity') != current):
         raise PermissionError('Exact independent foreground-cache approval required')
     output = confined(root, config['output'])

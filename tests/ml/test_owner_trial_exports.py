@@ -38,9 +38,9 @@ def setup(root):
     return config
 
 
-def approval(root, config):
+def approval(root, config, reviewer='independent_gpt_6_1_sol'):
     records = exporter.plan(root, config)
-    value = {'reviewer': 'independent_gpt_6_1_sol', 'decision': 'approved', 'conditions_satisfied': True,
+    value = {'reviewer': reviewer, 'decision': 'approved', 'conditions_satisfied': True,
              'identity': {'scope': 'owner_local_trial_export', 'trial_bindings': {
                  name: {'report_sha256': item['report_sha256'], 'runtime_sha256': item['report']['runtime_sha256'],
                         'weights_sha256': item['weights_sha256']} for name, item in records.items()}}}
@@ -49,10 +49,15 @@ def approval(root, config):
     return path, value
 
 
-def test_trial_export_keeps_sources_and_scientific_failure_evidence(tmp_path):
+@pytest.mark.parametrize('reviewer, configured', [('independent_gpt_6_1_sol', None), ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'), ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon')])
+def test_trial_export_keeps_sources_and_scientific_failure_evidence(tmp_path, monkeypatch, reviewer, configured):
+    if configured is None:
+        monkeypatch.delenv('AGRIVISION_REVIEWER_IDS', raising=False)
+    else:
+        monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', configured)
     config = setup(tmp_path)
     original = {str(p): p.read_bytes() for p in (tmp_path / 'sources').rglob('*') if p.is_file()}
-    path, reviewed = approval(tmp_path, config)
+    path, reviewed = approval(tmp_path, config, reviewer)
     result = exporter.export(tmp_path, config, reviewed, path)
     assert not result['quality_gates_passed'] and not result['deployment_activation']
     for name in config['trials']:

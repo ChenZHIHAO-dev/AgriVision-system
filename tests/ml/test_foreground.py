@@ -38,7 +38,13 @@ def test_unreviewed_mask_geometry_is_rejected():
 
 
 @pytest.mark.parametrize('changed', [False, True])
-def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, monkeypatch, changed):
+@pytest.mark.parametrize('reviewer, configured', [('independent_gpt_6_1_sol', None), ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'), ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon')])
+def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, monkeypatch, changed, reviewer, configured):
+    from ml.agrivision_ml import review
+    if configured is None:
+        monkeypatch.delenv(review.REVIEWER_IDS_ENV, raising=False)
+    else:
+        monkeypatch.setenv(review.REVIEWER_IDS_ENV, configured)
     import csv
     import json
     import sys
@@ -85,7 +91,7 @@ def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, m
 
     monkeypatch.setattr(cache, 'SaliencyForeground', SyntheticMask)
     monkeypatch.setattr(audit_training_overlap, 'peak_resident_bytes', lambda: 100)
-    approval = {'reviewer': 'independent_gpt_6_1_sol', 'approved': True,
+    approval = {'reviewer': reviewer, 'approved': True,
                 'identity': cache.identity(tmp_path, config_path, config)}
     approval_path = tmp_path / 'approval.json'
     approval_path.write_text(json.dumps(approval), encoding='utf-8')
