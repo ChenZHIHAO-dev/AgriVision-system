@@ -293,7 +293,7 @@ npm run build:app
 | `data/_downloads` | 3.0 清理后的只读归档 |
 | `data/catalog` | 3.0 清理后的来源（`sources`）、分类（`taxonomy`）与素材（`assets`）目录 |
 | `data/reviews/<作物>` | 3.0 清理后的逐票与裁决（JSONL） |
-| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`、`rescan.json`、`evaluation-list-map.jsonl`、`fingerprint-gap.jsonl` 和 `freeze.json`（仅正式构建写出）；跨作物用 `all` |
+| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`、`rescan.json`、`evaluation-list-map.jsonl`、`fingerprint-gap.jsonl` 和 `freeze.json`（仅正式构建写出），以及签发训练准入后追加的 `admission.jsonl`；跨作物用 `all` |
 | `data/quarantine` | 3.0 清理后存疑样本的原因和引用 |
 | `data/cache` | 3.0 清理后可重建的缓存 |
 | `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |
@@ -381,15 +381,18 @@ npm run build:app
 配置驱动的受控对照用 `ml.agrivision_ml.controlled_experiment`，每个对照一份配置，放在 `configs/experiments/`，同一条命令换配置即可运行：
 
 ```powershell
-# 只做前置检查并打印各来源各类别的最大抽样次数；不创建实验目录，不使用显卡
+# 只做只读检查并打印每轮各类别的计划抽取次数、占比、短缺和训练准入状态；不创建实验目录，不使用显卡
 .\.venv\Scripts\python.exe -m ml.agrivision_ml.controlled_experiment --config configs/experiments/maize-c0-clean-baseline.json --output artifacts/experiments/disease_classification/maize/<新实验名>
+# 正式训练准入：只读导出待签发身份（C0 与 E1 可以一起导出），独立审核者签发凭据后追加准入记录
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.dataset_admission export --config configs/experiments/maize-c0-clean-baseline.json --config configs/experiments/maize-e1-resolution.json --out docs/local/<导出文件>.json
+.\.venv\Scripts\python.exe -m ml.agrivision_ml.dataset_admission sign --export docs/local/<导出文件>.json --receipt docs/local/<签发凭据>.json
 # 前置检查通过后训练并输出报告；--baseline 指向基线运行的 report.json 时附上与基线的差值
 .\.venv\Scripts\python.exe -m ml.agrivision_ml.controlled_experiment --config configs/experiments/maize-e1-resolution.json --output artifacts/experiments/disease_classification/maize/<新实验名> --execute --baseline artifacts/experiments/disease_classification/maize/<基线实验名>/report.json
 ```
 
-玉米首轮对照的配置是 `configs/experiments/maize-c0-clean-baseline.json`（C0 清洁基线，224 输入）和 `configs/experiments/maize-e1-resolution.json`（E1 分辨率对照，384 输入），两者只在输入分辨率、微批、累积步数和显存回退上不同。配置里曝光上限的数值（单图每轮最多 2 次、单组每轮最多 8 次）是待决策者确认的初值。E1 显存不足时先减小微批并增加累积步数，仍不足则退到 320，每次尝试使用实验目录下的新子目录，有效批量和更新步数不变。入口在创建实验目录和加载显卡之前核对实验目录是新的、清单已冻结并允许训练、内容哈希一致、方法审批覆盖本次运行的身份以及初始化权重未被改动；任何一项不满足都拒绝运行并说明原因。配置中的清单路径是必填项，清单不存在或未冻结时不会回退到其他清单。实验目录须是 `artifacts/experiments/` 下的新目录，实验名先对照 `artifacts/history.zip` 确认没有用过。
+玉米首轮对照的配置是 `configs/experiments/maize-c0-clean-baseline.json`（C0 清洁基线，224 输入）和 `configs/experiments/maize-e1-resolution.json`（E1 分辨率对照，384 输入），两者只在输入分辨率、微批、累积步数和显存回退上不同。配置里曝光上限的数值（单图每轮最多 2 次、类别内单组每轮最多 54 次）已按裁定设定：普通锈病只有一组 54 张图片，每轮 54 张各抽一次；同一类别、同一组的图片先跨来源合并计算容量，再分到各来源。四个类别的目标抽取次数相同，受上限约束少抽的数量在报告里按类别列为短缺，不称为均衡。E1 显存不足时先减小微批并增加累积步数，仍不足则退到 320，每次尝试使用实验目录下的新子目录，有效批量和更新步数不变。入口在创建实验目录和加载显卡之前核对实验目录位于配置的 `output_root` 之内且是新的、清单已冻结且内容哈希一致、清单行的用途与审核状态相符、覆盖本次运行身份（配置、初始化权重、实际加载的源码、清单内容）的训练准入记录有效；任何一项不满足都拒绝运行并说明原因。执行身份按已加载模块的文件计算，这些文件必须就是仓库里已核验的那一份。配置中的清单路径是必填项，清单不存在或未冻结时不会回退到其他清单。实验目录须是 `artifacts/experiments/` 下的新目录，实验名先对照 `artifacts/history.zip` 确认没有用过。
 
-训练和推理都直接从原图按配置的边长生成输入。选型按组隔离的开发集 Macro-F1，开发集不是盲测。实验目录下的 `report.json` 给出指定类别（玉米为普通锈病）的召回、最差类召回、各类独立组数、PlantVillage 上的表现和 CPU 双线程的 P50/P95 时延，各项分母按实际清单计算。优胜方案之后用三个配对的随机种子复核，这一步不在该入口内。清单目录下的 `freeze.json` 记录冻结状态、各文件哈希、是否允许训练和方法审批；字段名和清单行字段的对应关系只在 `ml/agrivision_ml/frozen_dataset.py` 里。入口按清单行的 `usage` 取训练行和开发行，采样和划分隔离使用查重合并后的组 `group_near`。当前清单的 `training_allowed` 为 false、`method_approval` 为空，入口因此拒绝运行。
+训练和推理都直接从原图按配置的边长生成输入。选型按组隔离的开发集 Macro-F1，开发集不是盲测。实验目录下的 `report.json` 给出指定类别（玉米为普通锈病）的召回、最差类召回、各类独立组数、每轮各类别实际被抽到的次数与占比及短缺、PlantVillage 上的表现和 CPU 双线程的 P50/P95 时延，各项分母按实际清单计算；开发集的指标按“全部开发验证行”和“其中通过审核的田间照片”分开列出，`development-predictions.json` 保存逐张预测结果供配对检验。因显存不足退到更低分辨率的结果在报告的 `resolution` 里单独列出，与基线比较时标明不是配置分辨率上的对照。优胜方案之后用三个配对的随机种子复核，这一步不在该入口内。清单目录下的 `freeze.json` 记录冻结状态和各文件哈希，`training_allowed` 固定为 false、`method_approval` 为空：构建脚本只冻结版本，不准入训练，这两个文件签发后也不改写。训练准入是独立的一步：`ml.agrivision_ml/dataset_admission.py` 的 `export` 只读导出待签发的身份（清单绑定、各实验的配置、初始化权重、源码哈希和每轮各类别的抽取次数），独立审核者签发凭据后 `sign` 向清单目录的 `admission.jsonl` 追加一条记录，全部签发历史保留；入口只执行被有效记录覆盖的运行，签发之后源码、配置、权重或清单内容有变化，旧记录即失效。字段名和清单行字段的对应关系只在 `ml/agrivision_ml/frozen_dataset.py` 里。入口按清单行的 `usage` 取训练行和开发行，要求用途为 train 的行审核状态为 `accepted_proxy` 或 `verified` 且各项可训练检查通过，采样和划分隔离使用查重合并后的组 `group_near`。当前清单 `v20261222-03` 尚未签发准入记录，入口因此拒绝执行训练。
 
 `configs/models/acceptance-v2.json` 集中记录拟议开发门槛、逐类/来源/器官/未知拒识和真实田间证据要求。它是待审项目标准，不会自动放宽旧冻结标准或将模型标为可发布；分类Macro-F1与检测AP分开验收。增强、伪标签或合成照片不能进入真实验证/最终验收集。
 
@@ -404,7 +407,7 @@ npm run build:app
 | 大Teacher离线特征／CPU头 | `ml/agrivision_ml/teacher_features.py`；`configs/experiments/radish-dinov2-large.json`、`radish-bioclip.json`、`radish-dino-normalized.json`；不扩充在线架构，原图只提一次特征，重拟合复用缓存 |
 | CPU与可选INT8对照 | `ml/agrivision_ml/benchmark.py`；显式`--split train`或`val`、`--threads 2`及新`--output`，可选`--onnx-qdq`；校准只用train、质量只报val，ONNX图不包含OOD |
 | 玉米田间适配／分组CV | `scripts/maize_field_development.py`、`scripts/classification_group_cv.py`；`configs/experiments/maize-field-20261206.json` |
-| 配置驱动的受控对照／玉米首轮 C0 与 E1 | `ml/agrivision_ml/controlled_experiment.py`；`configs/experiments/maize-c0-clean-baseline.json`、`maize-e1-resolution.json`；默认只做前置检查并打印采样上限，`--execute` 才训练，清单未冻结或未允许训练时拒绝运行 |
+| 配置驱动的受控对照／玉米首轮 C0 与 E1 | `ml/agrivision_ml/controlled_experiment.py`；`configs/experiments/maize-c0-clean-baseline.json`、`maize-e1-resolution.json`；默认只做只读检查并打印每轮各类别的抽取次数和准入状态，`--execute` 才训练，清单未冻结、内容不符或没有覆盖本次运行身份的准入记录时拒绝运行；`ml/agrivision_ml/dataset_admission.py` 负责导出和签发准入记录 |
 | 作物扩类／保留旧头 | `scripts/crop20_development.py`、`scripts/crop20_launch.py`、`scripts/crop20_retained_head.py`；对应crop20配方 |
 | 胡萝卜历史定位对照 | `scripts/carrot_disease/develop_optima.py`、`scripts/carrot_disease/slicing_diagnostic.py`、`scripts/carrot_disease/yolo_development.py` |
 | 超大JPEG有界审核 | `scripts/review_large_jpegs.py`；使用来源的唯一审核缓存 |

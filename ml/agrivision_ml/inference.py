@@ -6,6 +6,8 @@ import json
 import math
 from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 from threading import RLock
 import torch
 
@@ -110,9 +112,13 @@ class Predictor:
         # 原始手机照片可能以 EXIF 标记旋转/镜像。与训练、离线评估共用同一解码入口，
         # 不修改原文件；已经规范化的上传图不再发生几何变化。
         # 上传接口传 BytesIO；getvalue 不改变调用方游标，路径调用保持原行为。
-        content = path.getvalue() if isinstance(path, BytesIO) else Path(path).read_bytes()
-        with decode_rgb(content) as image:
-            tensor = self.transform(image).unsqueeze(0).to(self.device)
+        # 已经按统一入口解码（含归档成员与裁剪框）的图片对象直接使用，由调用方负责关闭。
+        if isinstance(path, Image.Image):
+            tensor = self.transform(path).unsqueeze(0).to(self.device)
+        else:
+            content = path.getvalue() if isinstance(path, BytesIO) else Path(path).read_bytes()
+            with decode_rgb(content) as image:
+                tensor = self.transform(image).unsqueeze(0).to(self.device)
         captured = []
         # A temporary hook observes the exact final classifier input without
         # another backbone pass. Serialize forwards sharing that hook.

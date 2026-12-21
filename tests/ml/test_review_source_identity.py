@@ -174,6 +174,11 @@ def prepare(entry, root, monkeypatch):
         # The configured experiment loads a full configuration; only its label names need to exist.
         stamp(root, ('configs/labels/maize.json',))
         save(config_path, json.loads((REPO / 'configs/experiments/maize-c0-clean-baseline.json').read_text(encoding='utf-8')))
+        # The entry hashes the modules it has loaded and refuses modules outside the repository root;
+        # that refusal is covered in test_controlled_experiment.py. Here the stamped copies stand in
+        # for the loaded modules, so that only the review module differs between the two identities.
+        monkeypatch.setattr(controlled_experiment, 'executed_sources', lambda: {
+            name: (root / name).resolve() for name in controlled_experiment.CODE})
         def identity():
             config, checksum = controlled_experiment.load_config(config_path, root=root)
             return controlled_experiment.approval_identity(config, checksum, controlled_experiment.source_hashes(root))

@@ -42,7 +42,7 @@
 - 分别报告总体、逐类、来源/组及拒识覆盖率；内部高分不等于田间泛化。
 - 新2.0对照可显式选择 `--sampling class-group --augmentation field`，使类别和类内声明组的抽样概率趋于均衡；原图数、声明组数和实际重复抽取次数分别记录。均衡抽样默认不再叠加逆频率损失；旧配方仍保持原默认行为。
 - 需要限制单张图片或单个组的曝光时，显式传入 `--sampling-exposure`：每轮抽取次数在类别间平均分配，类内按各来源的独立组数分配，单图和单组的每轮抽取次数有上限，分不出去的预算少抽并记录在采样说明里。不传时采样行为和此前完全相同。
-- 配置驱动的受控对照用 `ml.agrivision_ml.controlled_experiment`，配置放在 `configs/experiments/`；它先核对清单已冻结并允许训练，再调用共用的 `train`，不另写训练实现。
+- 配置驱动的受控对照用 `ml.agrivision_ml.controlled_experiment`，配置放在 `configs/experiments/`；它先核对清单已冻结且内容一致、清单目录的 `admission.jsonl` 里有覆盖本次运行身份的有效准入记录，再调用共用的 `train`，不另写训练实现。冻结清单的构建不准入训练，`freeze.json` 里的禁止标记不改写；训练准入用 `ml.agrivision_ml.dataset_admission` 只读导出待签发身份，由独立审核者签发后追加准入记录，签发后源码、配置、权重或清单内容有变化须重新导出和签发。
 - 开发目录与训练计划通过 `scripts/model_workspace.py`、`configs/models/workspaces.json` 查找；网络定义仍在 `model.py`，不为目录形式复制每作物网络。`configs/models/acceptance-v2.json` 是待审开发门槛，不能自动更改既有冻结验收或写入 `field_verified`。
 
 ## 模型包与发布

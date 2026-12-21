@@ -16,8 +16,8 @@
   "dataset": {
     "task": "disease",
     "crop": "maize",
-    "version": "v20261222-02",
-    "path": "data/datasets/disease/maize/v20261222-02"
+    "version": "v20261222-03",
+    "path": "data/datasets/disease/maize/v20261222-03"
   },
   "pretrained": {
     "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
@@ -69,7 +69,7 @@
       "power": 0.5,
       "max_ratio": 4,
       "max_image_draws_per_epoch": 2,
-      "max_group_draws_per_epoch": 8
+      "max_group_draws_per_epoch": 54
     }
   },
   "selection": {
@@ -88,5 +88,8 @@
       "images_per_class": 2
     }
   },
-  "output_root": "artifacts/experiments/disease_classification/maize"
+  "output_root": "artifacts/experiments/disease_classification/maize",
+  "pending_decisions": [
+    "epochs=4 与 patience=5：早停的耐心值大于总轮数，早停永远不会触发；864 张图片训练 4 轮，参数更新次数偏少。这组数值待决策者确认，确认之前不改动。"
+  ]
 }

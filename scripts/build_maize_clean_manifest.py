@@ -12,7 +12,11 @@ validation results), ``rescan.json`` (the near-duplicate rescan of the result),
 ``freeze.json`` (the SHA256 of every other file and the training flag).
 
 It never opens an archive, computes an image fingerprint, moves or edits an input, and every
-output keeps ``training_admission=false``. The proposal directory is an input, so a regenerated
+output keeps ``training_admission=false``. Training admission is a separate, traceable step
+agreed with ``ml/agrivision_ml/dataset_admission.py``: an independent reviewer signs an exported
+identity and an ``admission.jsonl`` record is appended to the dataset directory. The build never
+writes that record, never lists it in ``freeze.json``, and refuses to rebuild (even with
+``--force``) a version that already carries admission records; sign a new version instead. The proposal directory is an input, so a regenerated
 proposal only needs the same command again. ``--allow-invalid`` builds a diagnostic copy under
 ``docs/local`` instead: nothing in it is trainable and nothing under ``data`` is touched.
 """
@@ -38,6 +42,8 @@ from scripts.prepare_archive_cohorts import (  # noqa: E402
 )
 
 CROP = "maize"
+# Training admission records of a frozen version, appended by the admission step; never written here.
+ADMISSION_RECORD = "admission.jsonl"
 # The code keeps task-specific disease adapters in ml/agrivision_ml/tasks/disease/<crop>.
 TASK = "disease"
 UNKNOWN = "unknown"
@@ -1232,6 +1238,12 @@ def main(argv=None) -> int:
         review_path = root / "data/reviews" / CROP / f"{options.version}.jsonl"
         quarantine_path = root / "data/quarantine" / f"{CROP}-{options.version}.jsonl"
         previous = folder / "provenance.json"
+        if (folder / ADMISSION_RECORD).exists() and (previous.is_file() and read_json(previous).get("identity") != identity
+                                                     or options.force):
+            # Signed admission records bind the content of this version; rebuilding it would leave
+            # records that no longer describe the files next to them.
+            raise BuildError(f"{folder / ADMISSION_RECORD} holds signed admission records; a version with "
+                             "admission records cannot be rebuilt, choose a new --version")
         if previous.is_file() and read_json(previous).get("identity") != identity and not options.force:
             raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
     context = {
@@ -1283,7 +1295,8 @@ def main(argv=None) -> int:
         "rescan_checks": {name: value for name, value in checks.items() if not name.endswith("_detail")},
         "limitations": [
             "accepted_proxy means a machine-supported source label, not an expert diagnosis.",
-            "This build never admits training; admission is a separate decision.",
+            "This build never admits training; admission is a separate decision recorded in "
+            f"{ADMISSION_RECORD} by ml/agrivision_ml/dataset_admission.py after an independent signature.",
         ],
     }
     outputs = {

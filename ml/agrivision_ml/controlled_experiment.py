@@ -1,13 +1,19 @@
 """配置驱动的受控分类对照实验入口。
 
 同一条命令加不同配置运行各项对照：先核对冻结清单、输入和执行身份，再调用共享训练器，最后输出报告。
-不带 --execute 时只做前置检查并打印各来源各类别的最大抽样次数，不创建输出目录，也不使用显卡。
-任何一项前置检查不满足，都在创建输出目录和加载显卡之前拒绝运行。
+不带 --execute 时只做前置检查并打印每轮各类别的计划抽取次数、占比和短缺，以及训练准入状态，
+不创建输出目录，也不使用显卡。带 --execute 时，清单内容、实验目录、训练准入记录任何一项不满足，
+都在创建输出目录和加载显卡之前拒绝运行。
+
+训练准入是独立于构建的一步：构建脚本只冻结版本，独立审核者对导出的身份签发后，
+清单目录下的 admission.jsonl 才有一条覆盖本次运行身份的记录（见 dataset_admission.py）。
 """
 import argparse
 import csv
 from datetime import datetime, timezone
 import gc
+import hashlib
+import importlib
 import json
 import math
 from pathlib import Path
@@ -19,7 +25,8 @@ import numpy as np
 import torch
 
 from . import train as training
-from .frozen_dataset import file_sha256, verify_frozen_manifest
+from .dataset_admission import admission_status
+from .frozen_dataset import TRAINABLE_STATUS, file_sha256, verify_frozen_manifest
 from .sampling import EXPOSURE_KEYS, sampling_plan
 
 
@@ -32,11 +39,12 @@ CODE = (
     "ml/agrivision_ml/ood.py", "ml/agrivision_ml/organ.py", "ml/agrivision_ml/training_curves.py",
     "ml/agrivision_ml/inference.py", "ml/agrivision_ml/benchmark.py", "ml/agrivision_ml/teacher_features.py",
     "ml/agrivision_ml/review.py",
-    "ml/agrivision_ml/preprocessing/images.py", "ml/agrivision_ml/preprocessing/image_sources.py",
+    "ml/agrivision_ml/preprocessing/__init__.py", "ml/agrivision_ml/preprocessing/images.py",
+    "ml/agrivision_ml/preprocessing/image_sources.py", "ml/agrivision_ml/dataset_admission.py",
 )
 CONFIG_FIELDS = frozenset({
     "schema_version", "experiment", "purpose", "task", "crop", "organ", "label_file", "labels", "data_root",
-    "dataset", "pretrained", "train", "sampling", "selection", "report", "output_root",
+    "dataset", "pretrained", "train", "sampling", "selection", "report", "output_root", "pending_decisions",
 })
 # 对照中允许随分辨率变化的训练参数。
 RESOLUTION_KEYS = ("input_size", "batch_size", "accumulation_steps")
@@ -47,8 +55,14 @@ RUNNER_OWNED = frozenset({
 })
 # 受控对照不截断训练批次，也不叠加蒸馏或来源配方。
 UNSUPPORTED_TRAINING = frozenset({"max_batches", "distillation", "source_plan", "initial_weights"})
-MANIFEST_COLUMNS = ("path", "label", "group", "sha256", "split", "source")
+# 写给共享训练器的清单列：归档、成员路径和裁剪框必须一并保留，训练器才会从归档成员读取并裁剪，
+# 而不是读整张原图；sample_id、status 和 blind_reviewed 用于把逐张预测结果对回清单行。
+MANIFEST_COLUMNS = ("path", "label", "group", "sha256", "split", "source", "archive", "member", "crop_box",
+                    "sample_id", "status", "blind_reviewed")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+# 时延越低越好；其余指标越高越好。
+LOWER_IS_BETTER = frozenset({"cpu_p95_ms"})
+PREDICTIONS_FILE = "validation-predictions.json"
 
 
 class ExperimentRejected(PermissionError):
@@ -169,15 +183,23 @@ def load_config(path, *, root=ROOT):
         _integer(latency[key], f"cpu_latency.{key}", minimum)
     if not isinstance(config["output_root"], str) or not config["output_root"].startswith("artifacts/experiments/"):
         raise ValueError("output_root 须位于 artifacts/experiments/ 之下")
+    if _inside(root, config["output_root"], "output_root") == (root / "artifacts/experiments").resolve():
+        raise ValueError("output_root 须是 artifacts/experiments/ 之下的子目录")
+    decisions = config["pending_decisions"]
+    if not isinstance(decisions, list) or any(not isinstance(item, str) or not item.strip() for item in decisions):
+        raise ValueError("pending_decisions 须是待决策者确认事项的列表，每项是非空字符串")
     return config, file_sha256(path)
 
 
-def check_output_is_new(output, root):
-    """实验目录必须是新的：磁盘上不存在，历史归档里也没有用过这个名字。"""
-    experiments = root / "artifacts/experiments"
+def check_output_is_new(output, root, output_root):
+    """实验目录必须位于配置的 output_root 之内，并且是新的：磁盘上不存在，历史归档里也没有用过这个名字。"""
+    experiments = (root / "artifacts/experiments").resolve()
+    configured = (root / output_root).resolve()
     output = Path(output).resolve()
     if output == experiments or not output.is_relative_to(experiments):
         raise ExperimentRejected("实验目录须位于 artifacts/experiments/ 之下")
+    if output == configured or not output.is_relative_to(configured):
+        raise ExperimentRejected(f"实验目录须位于配置的 output_root（{output_root}）之内")
     if output.exists():
         raise ExperimentRejected(f"实验目录已存在，不能复用：{output}")
     history = root / "artifacts/history.zip"
@@ -191,12 +213,50 @@ def check_output_is_new(output, root):
 
 def _git(root, *arguments):
     result = subprocess.run(["git", *arguments], cwd=root, capture_output=True, text=True)
-    return result.stdout.strip() if result.returncode == 0 else None
+    # 只去掉末尾换行：git status --porcelain 每行以状态列开头，首行的前导空格不能去掉。
+    return result.stdout.rstrip("\n") if result.returncode == 0 else None
+
+
+def _module(source):
+    parts = list(Path(source).with_suffix("").parts)
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def executed_sources():
+    """实际加载的模块文件：CODE 里的每个源码文件都对应一个已导入的模块，返回模块的 __file__。"""
+    return {name: Path(importlib.import_module(_module(name)).__file__).resolve() for name in CODE}
 
 
 def source_hashes(root):
-    """实际执行源码的 SHA256，键是仓库内的相对路径。"""
-    return {name: file_sha256(Path(root) / name) for name in CODE}
+    """实际执行源码的 SHA256，键是仓库内的相对路径。
+
+    哈希按已加载模块的文件计算，并要求这些文件就是实验根目录下 CODE 列出的那一批；
+    只核对根目录下另一份副本，不能说明运行的是已核验的源码。
+    """
+    files = executed_sources()
+    elsewhere = [f"{name}（{path}）" for name, path in files.items() if path != (root / name).resolve()]
+    if elsewhere:
+        raise ExperimentRejected("已加载的模块与实验使用的根目录不一致，不能确认执行的是已核验的源码："
+                                 + "；".join(elsewhere))
+    return {name: file_sha256(path) for name, path in files.items()}
+
+
+def write_source_snapshot(path, root, code):
+    """把已核验的源码写进快照，再从快照读回核对每一项哈希。"""
+    with zipfile.ZipFile(path, "x", zipfile.ZIP_DEFLATED) as archive:
+        for name in CODE:
+            archive.write((root / name).resolve(), name)
+    verify_source_snapshot(path, code)
+
+
+def verify_source_snapshot(path, code):
+    """快照必须恰好包含 CODE 列出的文件，且内容与执行身份记录的哈希一致。"""
+    with zipfile.ZipFile(path) as archive:
+        if sorted(archive.namelist()) != sorted(CODE):
+            raise ExperimentRejected("源码快照的文件清单与执行身份不一致")
+        changed = [name for name in CODE if hashlib.sha256(archive.read(name)).hexdigest() != code[name]]
+    if changed:
+        raise ExperimentRejected("源码快照与执行身份记录的哈希不一致：" + "、".join(changed))
 
 
 def approval_identity(config, config_sha256, code):
@@ -205,37 +265,64 @@ def approval_identity(config, config_sha256, code):
             "inputs": {"pretrained": dict(config["pretrained"])}, "code_sha256": code}
 
 
-def preflight(config_path, output, *, root=ROOT):
-    """依次完成全部前置检查并返回开跑前的计划；不创建目录，不使用显卡。"""
+def class_draws(labels, train_rows, sampling):
+    """每轮各类别的计划抽取次数、占比和短缺；上限约束下少抽的数量如实列出，不称为均衡。"""
+    exposure, total = sampling["exposure"], sampling["draws_per_epoch"]
+    planned = {label: sum(unit["allocated_draws"] for unit in exposure["units"] if unit["label"] == label)
+               for label in labels}
+    result = {}
+    for label in labels:
+        owned = [row for row in train_rows if row["label"] == label]
+        units = [unit for unit in exposure["units"] if unit["label"] == label]
+        budget = exposure["class_budget"][label]
+        result[label] = {
+            "images": len(owned), "groups": len({row["group"] for row in owned}),
+            "budget_draws_per_epoch": budget, "planned_draws_per_epoch": round(planned[label], 6),
+            "planned_share": planned[label] / total if total else 0.,
+            "shortfall_per_epoch": round(budget - planned[label], 6),
+            "max_draws_per_image": exposure["max_image_draws_per_epoch"],
+            "max_draws_per_group": exposure["max_group_draws_per_epoch"],
+            "units": len(units), "units_at_cap": sum(unit["allocated_draws"] >= unit["max_draws_per_epoch"] - 1e-9
+                                                     for unit in units),
+        }
+    return result
+
+
+def inspect(config_path, *, root=ROOT):
+    """只读核对配置、清单内容与用途、来源定位、初始化权重和采样计划，并报告训练准入状态。
+
+    不判断是否允许执行，不创建目录，不使用显卡；清单内容有问题时抛出异常。
+    """
     root = Path(root).resolve()
     config_path = Path(config_path).resolve()
+    if not config_path.is_relative_to(root):
+        raise ValueError("实验配置须位于仓库内")
     config, config_sha256 = load_config(config_path, root=root)
     data_root = _inside(root, config["data_root"], "data_root")
     weights = _inside(root, config["pretrained"]["path"], "pretrained.path")
-
-    def run_identity():
-        """本次运行的身份；清单核对通过格式和准入标记之后才计算，并用于核对方法审批。"""
-        return approval_identity(config, config_sha256, source_hashes(root))
-
+    code = source_hashes(root)
     verified = verify_frozen_manifest(
         _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
-        approval_identity=run_identity, root=root, data_root=data_root, labels=config["labels"])
-    check_output_is_new(output, root)
+        root=root, data_root=data_root, labels=config["labels"])
     if not weights.is_file():
         raise ExperimentRejected(f"配置指定的初始化权重不存在：{config['pretrained']['path']}")
     if file_sha256(weights) != config["pretrained"]["sha256"]:
         raise ExperimentRejected("初始化权重的内容与配置记录的哈希不一致")
-    status = _git(root, "status", "--porcelain", "--", *CODE)
+    # 本次运行的身份：实验、配置内容、清单版本、初始化权重和实际执行的源码；准入记录必须覆盖它。
+    execution = approval_identity(config, config_sha256, code)
+    admission = admission_status(verified["path"], verified["binding"], execution)
     rows = verified["rows"]
     train_rows = [row for row in rows if row["split"] == "train"]
     _, sampling = sampling_plan(train_rows, config["labels"], config["sampling"]["mode"],
                                 config["sampling"]["class_weight_power"], exposure=config["sampling"]["exposure"])
     chain = attempt_chain(config["train"])
     effective = chain[0][1] * chain[0][2]
+    status = _git(root, "status", "--porcelain", "--", *CODE)
     identity = {
-        **verified["approval_identity"], "config_path": config_path.relative_to(root).as_posix(),
+        **execution, "config_path": config_path.relative_to(root).as_posix(),
         "git_commit": _git(root, "rev-parse", "HEAD"),
         "uncommitted_sources": None if status is None else [line[3:] for line in status.splitlines()],
+        "dataset_identity": verified["identity"], "content_sha256": verified["binding"]["content_sha256"],
     }
     plan = {
         "experiment": config["experiment"], "identity": identity,
@@ -244,12 +331,25 @@ def preflight(config_path, output, *, root=ROOT):
         "optimizer_updates_per_epoch": math.ceil(sampling["draws_per_epoch"] / effective),
         "classes": len(config["labels"]), "train_images": len(train_rows),
         "development_images": len(rows) - len(train_rows),
-        "max_draws_per_epoch": sampling["exposure"]["cells"],
-        "reduced_draws": sampling["exposure"]["reduced_draws"],
+        "max_draws_per_epoch": sampling["exposure"]["cells"], "reduced_draws": sampling["exposure"]["reduced_draws"],
+        "class_draws": class_draws(config["labels"], train_rows, sampling),
+        # 准入状态只报告，不在这里拒绝；是否允许执行由 preflight 决定。
+        "admission": admission,
     }
     return {"config": config, "config_sha256": config_sha256, "config_path": config_path,
-            "output": Path(output).resolve(), "root": root, "data_root": data_root, "weights": weights,
-            "verified": verified, "rows": rows, "sampling": sampling, "plan": plan}
+            "output": None, "root": root, "data_root": data_root, "weights": weights,
+            "verified": verified, "rows": rows, "sampling": sampling, "plan": plan, "execution": execution}
+
+
+def preflight(config_path, output, *, root=ROOT):
+    """在只读核对之上判断能否执行：实验目录是新的，且训练准入记录覆盖本次运行身份。"""
+    checked = inspect(config_path, root=root)
+    check_output_is_new(output, checked["root"], checked["config"]["output_root"])
+    admission = checked["plan"]["admission"]
+    if not admission["admitted"]:
+        raise ExperimentRejected(f"清单未获准训练：{admission['reason']}")
+    checked["output"] = Path(output).resolve()
+    return checked
 
 
 def training_arguments(checked, attempt, files):
@@ -321,12 +421,58 @@ def measure_latency(checked, bundle, manifest):
             "p95_ms": measured["latency_ms"]["p95"], "scope": measured["scope"]}
 
 
-def build_report(metadata, history, rows, labels, config, identity, *, attempts, latency=None):
-    """按实际清单计算各项分母。开发集用于选型，报告里不称它为盲测。"""
+def _subset(predictions, labels, chosen):
+    """按选中的开发行计算指标；逐张预测结果按 sample_id 对应到开发行。"""
+    matrix = np.zeros((len(labels), len(labels)), dtype=int)
+    for row in chosen:
+        item = predictions[row["sample_id"]]
+        matrix[labels.index(row["label"]), item["predicted"]] += 1
+    metrics = training.metrics(matrix)
+    return {"images": len(chosen), "macro_f1": metrics["macro_f1"], "accuracy": metrics["accuracy"],
+            "per_class": {label: {"support": int(matrix[index].sum()), "recall": metrics["recall"][index]}
+                          for index, label in enumerate(labels)}}
+
+
+def _development_predictions(predictions, development, labels, label_index, epoch):
+    """逐张开发图片的预测结果，供后续对同一批图片做配对检验。"""
+    return {
+        "split": "dev", "epoch": epoch, "labels": list(labels),
+        "scope": "开发集按组与训练隔离，用于选型；逐张结果供配对检验使用，不是盲测。",
+        "rows": [{"sample_id": row["sample_id"], "path": row["path"], "source": row["source"], "group": row["group"],
+                  "label": row["label"], "status": row["status"], "blind_reviewed": row["blind_reviewed"],
+                  "truth": label_index[row["label"]], "predicted": predictions[row["sample_id"]]["predicted"],
+                  "probabilities": predictions[row["sample_id"]]["probabilities"]}
+                 for row in development],
+    }
+
+
+def _class_draws_report(labels, history, sampling, plan):
+    """各类别每轮实际被抽到的次数和占比，以及相对类别预算的短缺。"""
+    epochs = [epoch["train_draws_by_class"] for epoch in history]
+    totals = {label: sum(epoch[label] for epoch in epochs) for label in labels}
+    grand = sum(totals.values())
+    return {label: {
+        **{key: plan[label][key] for key in ("images", "groups", "budget_draws_per_epoch", "planned_draws_per_epoch",
+                                             "planned_share", "shortfall_per_epoch")},
+        "drawn_per_epoch": [epoch[label] for epoch in epochs],
+        "mean_drawn_per_epoch": totals[label] / len(epochs) if epochs else 0.,
+        "drawn_total": totals[label], "actual_share": totals[label] / grand if grand else 0.,
+        "shortfall_actual_per_epoch": sampling["exposure"]["class_budget"][label]
+        - (totals[label] / len(epochs) if epochs else 0.),
+    } for label in labels}
+
+
+def build_report(metadata, history, rows, labels, config, identity, *, attempts, latency=None, predictions=None):
+    """按实际清单计算各项分母。开发集用于选型，报告里不称它为盲测。
+
+    开发集里有未经盲审的室内照片和被隔离的图片，所以“全部开发验证行”和“其中通过审核的田间照片”
+    的指标分开输出；逐张预测结果另存，供后续对同一批图片做配对检验。
+    """
     validation = metadata["validation"]
     sources = validation.get("per_source") or {}
     development = [row for row in rows if row["split"] == "val"]
     train = [row for row in rows if row["split"] == "train"]
+    label_index = {label: index for index, label in enumerate(labels)}
 
     def groups(subset):
         return {label: len({row["group"] for row in subset if row["label"] == label}) for label in labels}
@@ -339,20 +485,42 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
     matrix = sum((np.asarray(sources[source]["confusion_matrix"], dtype=int) for source in village),
                  np.zeros((len(labels), len(labels)), dtype=int))
     final = attempts[-1]
+    configured = config["train"]["input_size"]
+    by_id = {item["sample_id"]: item for item in predictions["rows"]}
+    if (predictions["labels"] != list(labels) or set(by_id) != {row["sample_id"] for row in development}
+            or len(by_id) != len(predictions["rows"])
+            or any(by_id[row["sample_id"]]["truth"] != label_index[row["label"]] for row in development)):
+        raise ValueError("逐张预测结果与开发行不对应")
+    # 通过审核的田间照片：经过盲审，且审核状态是通过的两种之一；室内未盲审照片和被隔离的图片不在其中。
+    reviewed = [row for row in development if row["blind_reviewed"] and row["status"] in TRAINABLE_STATUS]
+    rest = [row for row in development if not (row["blind_reviewed"] and row["status"] in TRAINABLE_STATUS)]
     return {
         "experiment": config["experiment"],
         "selection": {"split": "dev", "metric": "macro_f1", "score": validation["macro_f1"],
                       "best_epoch": validation["epoch"]},
         "development_set": {
             "images": len(development), "classes": len(labels),
-            "independent_groups": len({row["group"] for row in development}), "sources": sorted(sources),
+            "independent_groups": len({row["group"] for row in development}),
+            # 同一来源的图片可能同属一个采集组（例如 Pretoria 的开发验证图片属于同一个组），
+            # 评估时不把它们当作多个独立的组。
+            "independent_groups_by_source": {source: len({row["group"] for row in development
+                                                          if row["source"] == source}) for source in sorted(sources)},
+            "sources": sorted(sources),
             "macro_f1": validation["macro_f1"], "accuracy": validation["accuracy"],
             "per_class": {label: {"support": support[label], "recall": recall[label], "f1": f1[label],
                                   "independent_groups": groups(development)[label]} for label in labels},
             "per_source": {source: {"images": int(sum(sources[source]["support"])),
                                     "macro_f1": sources[source]["macro_f1"],
                                     "accuracy": sources[source]["accuracy"]} for source in sorted(sources)},
+            "subsets": {
+                "all_development_rows": _subset(by_id, labels, development),
+                "reviewed_field_photos": _subset(by_id, labels, reviewed),
+                "unreviewed_or_held": _subset(by_id, labels, rest),
+                "reviewed_field_photos_rule": "blind_reviewed 为 true 且审核状态为 accepted_proxy 或 verified 的开发行",
+            },
         },
+        "development_predictions": _development_predictions(by_id, development, labels, label_index,
+                                                             validation["epoch"]),
         "independent_groups_per_class": {"train": groups(train), "dev": groups(development)},
         "focus_class_recall": {"label": focus, "recall": recall[focus], "support": support[focus]},
         "worst_class_recall": {"label": worst, "recall": recall[worst], "support": support[worst]},
@@ -366,11 +534,21 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
         "sampling": {key: metadata["sampling"][key] for key in
                      ("sampler", "draws_per_epoch", "expected_class_probability")},
         "sampling_limits": {key: metadata["sampling"]["exposure"][key] for key in (*EXPOSURE_KEYS, "reduced_draws")},
+        "class_draws": _class_draws_report(labels, history, metadata["sampling"],
+                                           class_draws(labels, train, metadata["sampling"])),
         "training": {
+            "configured_input_size": configured,
             "input_size": final["input_size"], "batch_size": final["batch_size"],
             "accumulation_steps": final["accumulation_steps"], "attempts": attempts,
             "epochs_run": len(history),
             "optimizer_updates": sum(epoch["optimizer_updates"] for epoch in history),
+        },
+        # 因显存不足退到更低分辨率的结果单独列出，不作为配置分辨率的对照。
+        "resolution": {
+            "configured_input_size": configured, "trained_input_size": final["input_size"],
+            "fell_back": final["input_size"] != configured,
+            "lower_resolution_attempts": [item["input_size"] for item in attempts if item["input_size"] != configured],
+            "comparable_at_configured_resolution": final["input_size"] == configured,
         },
         "identity": identity,
         "scope": "开发集按组与训练隔离，用于选最佳轮次和方案，不是盲测。重复抽取不增加独立原图或独立组。"
@@ -394,23 +572,42 @@ def compare_with_baseline(report, baseline):
     if report["cpu_latency"] and baseline["cpu_latency"]:
         pairs["cpu_p95_ms"] = lambda r: r["cpu_latency"]["p95_ms"]
     differences = {name: read(report) - read(baseline) for name, read in pairs.items()}
+    fell_back = [entry["training"]["input_size"] != entry["training"]["configured_input_size"]
+                 for entry in (report, baseline)]
     return {"baseline_experiment": baseline["experiment"], "difference": differences,
-            "regressed": {name: value < 0 for name, value in differences.items()},
-            "scope": "差值为本次运行减去基线；为负表示该项低于基线。"}
+            # 质量指标下降（差值为负）是回退；CPU 时延上升（差值为正）才是回退。
+            "regressed": {name: value > 0 if name in LOWER_IS_BETTER else value < 0
+                          for name, value in differences.items()},
+            "trained_input_sizes": {"baseline": baseline["training"]["input_size"],
+                                    "candidate": report["training"]["input_size"]},
+            "configured_resolution_comparison": not any(fell_back),
+            "scope": "差值为本次运行减去基线。质量指标为负、CPU 时延为正是回退。"
+                     "有一方因显存不足退到了更低的分辨率时，这组差值不是配置分辨率的对照，须单独列出。"}
 
 
 def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
-    """前置检查通过后训练并输出报告；execute 为假时只返回开跑前的计划。"""
-    checked = preflight(config_path, output, root=root)
+    """前置检查通过后训练并输出报告；execute 为假时只返回开跑前的计划（含准入状态，不拒绝未签发）。"""
+    checked = inspect(config_path, root=root)
     if not execute:
+        # 只做前置检查时，实验目录是否可用也只报告，不拒绝。
+        try:
+            check_output_is_new(output, checked["root"], checked["config"]["output_root"])
+            checked["plan"]["output"] = {"path": str(Path(output).resolve()), "problem": None}
+        except ExperimentRejected as error:
+            checked["plan"]["output"] = {"path": str(Path(output).resolve()), "problem": str(error)}
         return checked["plan"]
-    config, verified, output = checked["config"], checked["verified"], checked["output"]
-    # 前置检查期间源码可能有改动：创建目录前再核对一次执行身份。
-    if any(file_sha256(checked["root"] / name) != value
-           for name, value in checked["plan"]["identity"]["code_sha256"].items()):
+    check_output_is_new(output, checked["root"], checked["config"]["output_root"])
+    admission = checked["plan"]["admission"]
+    if not admission["admitted"]:
+        raise ExperimentRejected(f"清单未获准训练：{admission['reason']}")
+    config, verified, output = checked["config"], checked["verified"], Path(output).resolve()
+    code = checked["plan"]["identity"]["code_sha256"]
+    # 只读核对期间源码可能有改动：创建目录前再按已加载的模块核对一次执行身份。
+    if source_hashes(checked["root"]) != code:
         raise ExperimentRejected("前置检查期间源码发生了变化，请重新运行")
     output.mkdir(parents=True, exist_ok=False)
-    run_record = {"experiment": config["experiment"], "identity": checked["plan"]["identity"], "status": "running",
+    run_record = {"experiment": config["experiment"], "identity": checked["plan"]["identity"],
+                  "admission": admission, "status": "running",
                   "started_at_utc": datetime.now(timezone.utc).isoformat(), "attempts": []}
     _write(output / "run.json", run_record)
     labels = config["labels"]
@@ -421,19 +618,27 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
         writer.writeheader()
         writer.writerows(verified["rows"])
     _write(output / "exposure.json", config["sampling"]["exposure"])
-    with zipfile.ZipFile(output / "source.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in CODE:
-            archive.write(checked["root"] / name, name)
+    write_source_snapshot(output / "source.zip", checked["root"], code)
     try:
         metadata = train_attempts(checked, output, run_record["attempts"])
+        # 训练结束后再核对一次：执行期间的源码必须仍是准入记录覆盖的那一份。
+        if source_hashes(checked["root"]) != code:
+            raise ExperimentRejected("训练期间源码发生了变化，本次结果不能记为已核验源码的结果")
         run_record["bundle"] = run_record["attempts"][-1]["bundle"]
         bundle = output / run_record["bundle"]
+        if not (bundle / PREDICTIONS_FILE).is_file():
+            raise ExperimentRejected("共享训练器没有写出逐张开发集预测结果，无法分开报告开发集的各个子集")
+        predictions = _load(bundle / PREDICTIONS_FILE)
         latency = measure_latency(checked, bundle, output / "manifest.csv")
         report = build_report(metadata, _load(bundle / "training.json"), verified["rows"], labels, config,
                               {"experiment": config["experiment"], "config_sha256": checked["config_sha256"],
-                               "dataset_identity": verified["identity"], "content_sha256": verified["files_sha256"],
-                               "code_sha256": checked["plan"]["identity"]["code_sha256"]},
-                              attempts=run_record["attempts"], latency=latency)
+                               "dataset_identity": verified["identity"],
+                               "content_sha256": verified["binding"]["content_sha256"],
+                               "code_sha256": code},
+                              attempts=run_record["attempts"], latency=latency,
+                              predictions=predictions)
+        if "development_predictions" in report:
+            _write(output / "development-predictions.json", report.pop("development_predictions"))
         if baseline is not None:
             try:
                 report["baseline_comparison"] = compare_with_baseline(report, _load(baseline))
@@ -454,9 +659,10 @@ def parser():
     result = argparse.ArgumentParser(description="Run a configured controlled classification experiment")
     result.add_argument("--config", type=Path, required=True, help="Experiment configuration under configs/experiments")
     result.add_argument("--output", type=Path, required=True,
-                        help="New experiment directory under artifacts/experiments; an existing name is refused")
+                        help="New experiment directory under the configured output_root; an existing name is refused")
     result.add_argument("--execute", action="store_true",
-                        help="Train and report; without it only the preflight and the sampling limits are printed")
+                        help="Train and report; without it only the read-only checks, the class draws per epoch "
+                             "and the admission status are printed")
     result.add_argument("--baseline", type=Path, help="report.json of the baseline run to compare against")
     return result
 

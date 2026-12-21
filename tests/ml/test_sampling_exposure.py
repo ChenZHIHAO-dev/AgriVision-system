@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import math
+import random
 
 from PIL import Image
 import pytest
@@ -225,3 +226,111 @@ def test_training_input_is_generated_from_the_original_at_the_requested_size(tmp
     row = {'path': original.name, 'label': 'a', 'group': 'g', 'sha256': hashlib.sha256(original.read_bytes()).hexdigest()}
     tensor, target = training.Images(tmp_path, [row], ['a', 'b'], 384, resize='letterbox')[0]
     assert tensor.shape == (3, 384, 384) and target == 0
+
+
+# ---------------------------------------------------------------- 余数取整与跨来源的组容量
+def test_systematic_rounding_keeps_the_total_and_each_image_between_floor_and_ceiling():
+    from ml.agrivision_ml.sampling import systematic_rounding
+
+    values = [1.6] * 5
+    for seed in range(200):
+        rounded = systematic_rounding(values, random.Random(seed))
+        assert sum(rounded) == round(sum(values)) == 8
+        assert set(rounded) <= {1, 2}, (seed, rounded)  # 没有一张图片超出单图上限 2
+    # 总和是整数时总量不变；总和带小数时总量是向下或向上取整之一，各项仍只在自身的小数范围内取整。
+    for values in ([3., 2.3, 1.7], [0., .2, 1.9, .9], [1.] * 7 + [.5, .5], [.5, .5, .5, .5, .5, .25]):
+        for seed in range(50):
+            rng = random.Random(seed)
+            rounded = systematic_rounding(values, rng)
+            assert all(math.floor(value) <= count <= math.ceil(value) for value, count in zip(values, rounded))
+            if float(sum(values)).is_integer():
+                assert sum(rounded) == round(sum(values))
+            else:
+                assert math.floor(sum(values)) <= sum(rounded) <= math.ceil(sum(values))
+
+
+def test_five_images_at_1_6_each_never_exceed_the_image_cap_over_many_seeds_and_epochs():
+    # 审核者给出的例子：5 张图片各期望 1.6 次，组的额度是 8，单图上限是 2。
+    tight = [{'label': 'a', 'source': 's1', 'group': 'g', 'split': 'train'} for _ in range(5)]
+    tight += [{'label': 'b', 'source': 's1', 'group': f'h{index}', 'split': 'train'} for index in range(11)]
+    weights, described = plan(tight, max_group_draws_per_epoch=8)
+    # a 只有一个 5 张图片的组：每轮 8 次分给 5 张图片，每张 1.6 次。
+    assert described['exposure']['class_budget'] == {'a': 8, 'b': 8}
+    assert sum(weights[:5]) == pytest.approx(8.) and weights[:5] == pytest.approx([1.6] * 5)
+    assert described['exposure']['reduced_draws'] == {'a': 0., 'b': 0.}
+    for seed in range(40):
+        sampler = ExposureSampler(weights, tight, max_image_draws=2, max_group_draws=8, seed=seed)
+        for _ in range(10):
+            counts = Counter(list(sampler))
+            assert len(list(counts.elements())) == 16 and sum(counts[index] for index in range(5)) == 8
+            assert all(1 <= counts[index] <= 2 for index in range(5)), (seed, counts)
+
+
+def test_three_images_drawn_five_times_respect_a_cap_of_two():
+    records = [{'label': 'a', 'source': 's1', 'group': 'g', 'split': 'train'} for _ in range(3)]
+    records += [{'label': 'b', 'source': 's1', 'group': 'h', 'split': 'train'} for _ in range(7)]
+    weights, described = plan(records, max_group_draws_per_epoch=6)
+    assert described['exposure']['class_budget'] == {'a': 5, 'b': 5} and sum(weights[:3]) == pytest.approx(5.)
+    assert weights[0] == pytest.approx(5 / 3)
+    for seed in range(60):
+        sampler = ExposureSampler(weights, records, max_image_draws=2, max_group_draws=6, seed=seed)
+        for _ in range(6):
+            counts = Counter(list(sampler))
+            assert sum(counts.values()) == 10 and counts[0] + counts[1] + counts[2] == 5
+            # 5 次分给 3 张图片：两张各 2 次、一张 1 次，哪张只抽 1 次随种子和轮次变化。
+            assert sorted(counts[index] for index in range(3)) == [1, 2, 2], (seed, counts)
+            assert max(counts[index] for index in range(3, 10)) <= 2
+
+
+def test_fifty_four_images_in_one_group_are_each_drawn_once_every_epoch():
+    # 普通锈病：54 张图片同属一个组，类别内的组上限是 54，所以每轮 54 张各抽一次，不是反复抽到少数几张。
+    rust = [{'label': 'rust', 'source': 'field', 'group': 'only', 'split': 'train'} for _ in range(54)]
+    others = [{'label': 'other', 'source': 'field', 'group': f'g{index}', 'split': 'train'} for index in range(54)]
+    weights, described = plan(rust + others, labels=('rust', 'other'), max_group_draws_per_epoch=54)
+    exposure = described['exposure']
+    assert exposure['class_budget'] == {'rust': 54, 'other': 54}
+    assert weights[:54] == pytest.approx([1.] * 54) and exposure['reduced_draws'] == {'rust': 0., 'other': 0.}
+    unit = exposure['units'][0]
+    assert unit['max_draws_per_epoch'] == unit['allocated_draws'] == 54 and unit['images'] == 54
+    seen_singles = 0
+    for seed in range(30):
+        sampler = ExposureSampler(weights, rust + others, max_image_draws=2, max_group_draws=54, seed=seed)
+        for _ in range(8):
+            draws = Counter(list(sampler))
+            assert all(draws[index] == 1 for index in range(54)), (seed, [draws[index] for index in range(54)])
+            seen_singles += 1
+    assert seen_singles == 240
+    # 类别预算高于组上限时，少抽的部分如实记录为短缺，不多抽任何一张。
+    many = [{'label': 'other', 'source': 'field', 'group': f'g{index}', 'split': 'train'} for index in range(378)]
+    weights, described = plan(rust + many, labels=('rust', 'other'), max_group_draws_per_epoch=54)
+    assert sum(weights[:54]) == pytest.approx(54.) and described['exposure']['reduced_draws']['rust'] == 162.
+    assert described['draws_per_epoch'] == 270
+
+
+def test_group_capacity_is_merged_across_sources_in_the_plan_and_the_sampler():
+    # 两个来源里各有同一类别、同一组的 5 张图片：组的容量按合并后的 10 张计算，上限是 8，不是 10 或 16。
+    records = [{'label': 'a', 'source': source, 'group': 'shared', 'split': 'train'} for source in ('s1', 's2') for _ in range(5)]
+    records += [{'label': 'b', 'source': 's1', 'group': 'b', 'split': 'train'} for _ in range(5)]
+    weights, described = plan(records, max_group_draws_per_epoch=8)
+    unit, = described['exposure']['units'][0:1]
+    assert unit['group'] == 'shared' and unit['sources'] == ['s1', 's2'] and unit['images'] == 10
+    assert unit['max_draws_per_epoch'] == unit['allocated_draws'] == 8 and sum(weights[:10]) == pytest.approx(8.)
+    cells = {(cell['label'], cell['source']): cell for cell in described['exposure']['cells']}
+    assert cells['a', 's1']['max_draws_per_epoch'] == cells['a', 's2']['max_draws_per_epoch'] == 8
+    assert 'merged across sources' in described['exposure']['rule']
+    for seed in range(25):
+        draws = list(ExposureSampler(weights, records, max_image_draws=2, max_group_draws=8, seed=seed))
+        groups = Counter((records[index]['label'], records[index]['group']) for index in draws)
+        assert groups['a', 'shared'] == 8 and groups['b', 'b'] == 7 and len(draws) == 15
+        assert Counter(draws)[0] <= 2
+    # 同样的权重交给按“类别、来源、组”分组的采样器会超出上限，所以采样器必须使用与计划相同的分组。
+    with pytest.raises(ValueError, match='exceed the configured caps'):
+        ExposureSampler([1.] * 10 + [1.] * 5, records, max_image_draws=2, max_group_draws=8, seed=0)
+
+
+def test_sampler_refuses_weights_that_exceed_the_merged_group_capacity():
+    records = [{'label': 'a', 'source': source, 'group': 'shared', 'split': 'train'} for source in ('s1', 's2') for _ in range(5)]
+    records += [{'label': 'b', 'source': 's1', 'group': 'b', 'split': 'train'} for _ in range(5)]
+    # 两个来源各分到 6 次，合计 12 次，超过合并后按单图上限算出的容量 10。
+    with pytest.raises(ValueError, match='exceed the configured caps'):
+        ExposureSampler([1.2] * 10 + [1.] * 5, records, max_image_draws=2, max_group_draws=8, seed=0)
