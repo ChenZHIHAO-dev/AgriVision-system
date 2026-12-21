@@ -64,6 +64,12 @@ PROTECT_CODES = frozenset({"near_duplicate_or_same_group_as_protected_image",
                            "associated_with_protected_near_duplicate", "fingerprint_missing"})
 CONFLICT_CODES = frozenset({"label_conflict_in_near_duplicate_pair",
                             "label_conflict_between_near_duplicate_training_images"})
+# The alias registry of a proposal: a training original is restored only when every check
+# column is true and the row is categorised as a verified alias.
+ALIAS_REGISTRY = "alias-detail.csv"
+ALIAS_CHECKS = ("duplicate_of_names_the_training_file", "file_bytes_and_standard_label_agree",
+                "copy_not_in_single_supported_evaluation_list", "declared_group_has_no_protected_list_hit")
+ALIAS_CATEGORY, ALIAS_DISPOSITION = "verified_alias", "training row restored"
 PHASH_ALGORITHM = "dct_phash_64bit_4variants(original,mirror,flip,rotate180)"
 AUTOMATIC_NOTE = "仅自动检查"
 DIAGNOSTIC_FOLDER = "docs/local/maize-clean-manifest-diagnostic"
@@ -73,7 +79,7 @@ DEFAULTS = {
     "plantwild_review": "docs/local/reviews/maize/plantwild/final-decisions.json",
     "plantwild_meta": "docs/local/reviews/maize/plantwild/meta.json",
     "fieldplant_review": "docs/local/reviews/maize/fieldplant/review.csv",
-    "proposal": "docs/local/reviews/maize/dedup-phash/maize-revised-proposal",
+    "proposal": "docs/local/reviews/maize/dedup-phash/maize-revised-proposal-v2",
     "labels": "configs/labels/maize.json",
     "sealed_test": "data/maize/prepared/manifest.csv",
     "sealed_test_root": "data/maize/prepared/images",
@@ -432,14 +438,16 @@ def load_proposal(folder) -> dict:
     rows = table("sources.csv", "manifest.csv")
     if rows is None:
         raise BuildError(f"Proposal freezes neither sources.csv nor manifest.csv: {folder}")
-    quarantined, merges, false_positives = table("quarantine.csv") or [], table("group-merges.csv") or [], table("adjudicated-false-positives.csv") or []
+    quarantined, merges, false_positives = table("quarantine.csv") or [], table("group-merges.csv") or [], table("adjudicated-false-positives.csv", "cross-label-review.csv") or []
     return {
         "folder": folder.as_posix(), "frozen": frozen,
         "groups": index_unique(rows, lambda r: r["sha256"], "proposal table"),
         "quarantine": index_unique(quarantined, lambda r: r["sha256"], "proposal quarantine"),
         "merges": merges,
-        "false_positives": {frozenset((row.get("a_path"), row.get("b_path"))) for row in false_positives},
-        "alias_files": sorted(name for name in outputs if "alias" in name.lower()),
+        "false_positives": {frozenset((row.get("a_path") or row.get("a_sample_id"),
+                                       row.get("b_path") or row.get("b_sample_id")))
+                            for row in false_positives if row.get("decision") == "false_positive"},
+        "alias_files": sorted(name for name in outputs if name == ALIAS_REGISTRY),
     }
 
 
@@ -492,13 +500,33 @@ def apply_proposal(samples, proposal) -> None:
                 sample["reasons"].append(reason("label_conflict_in_near_duplicate_pair", "quarantine",
                                                 f"near duplicate carries {row.get('a_label')} and {row.get('b_label')}",
                                                 f"{proposal['folder']}/group-merges.csv"))
-    # Aliases are registered one row at a time; nothing is exempted because a column is set.
+    registry = registered_aliases(proposal, samples)
+    for sample in samples:
+        sample["registered_alias"] = registry.get(sample["sha256"])
+
+
+def registered_aliases(proposal, samples) -> dict[str, dict]:
+    """Rows of the frozen alias registry that pass every check, keyed by the training file's SHA256.
+
+    A row restores its training file only when all four check columns are true and the row is a
+    verified alias; any other row of the registry changes nothing. A verified row must name a
+    source row as it is in the source table.
+    """
+    by_sha = {sample["sha256"]: sample for sample in samples}
+    registry = {}
     for name in proposal["alias_files"]:
         for row in read_csv(Path(proposal["folder"]) / name):
-            for value in row.values():
-                sample = by_sha.get(value) or by_path.get(value)
-                if sample is not None:
-                    sample["registered_alias"] = name
+            if any(row.get(column).lower() != "true" for column in ALIAS_CHECKS):
+                continue
+            if row.get("category") != ALIAS_CATEGORY or not row.get("disposition", "").startswith(ALIAS_DISPOSITION):
+                continue
+            sample = by_sha.get(row.get("training_sha256", ""))
+            if sample is None or (sample["path"], sample["label"]) != (row.get("training_path"), row.get("training_label")):
+                raise BuildError(f"{name}: a verified alias names a row outside the source table: {row.get('training_path')}")
+            registry[sample["sha256"]] = {"registry": name, "evaluation_path": row.get("evaluation_path"),
+                                          "evaluation_sha256": row.get("evaluation_sha256"),
+                                          "evaluation_label": row.get("evaluation_label")}
+    return registry
 
 
 class Fingerprints:
@@ -680,7 +708,7 @@ def protect_training(samples, protected, proposal, report) -> None:
             hit = {"protected_list": name, "protected": right[j]["id"], "protected_path": right[j]["path"], "distance": distance}
             if side[i]["registered_alias"] and name.startswith("external_evaluation"):
                 side[i]["exposure"].append({"flag": "registered_alias_in_external_evaluation",
-                                            "registry": side[i]["registered_alias"], **hit})
+                                            **side[i]["registered_alias"], **hit})
             else:
                 seeds[i].append(hit)
     for n, sample in enumerate(side):
@@ -917,6 +945,7 @@ def manifest_row(sample, context) -> dict:
         "status": sample["status"], "status_reasons": sample["reasons"],
         "trainable": sample["trainable"], "trainable_checks": sample["trainable_checks"],
         "split": sample["split"], "usage": sample["usage"],
+        "registered_alias": sample["registered_alias"] or UNKNOWN,
         **({"usage_if_valid": sample["usage_if_valid"]} if context["diagnostic"] else {}),
         "exposure_flags": sample["exposure"],
         "exposure_history": (f"listed as a {sample['split']} row of the previous multisource manifest; "
@@ -1172,12 +1201,20 @@ def main(argv=None) -> int:
         folder / "fingerprint-gap.jsonl": to_jsonl(gap),
         folder / "splits.json": to_json({
             "dataset": provenance["dataset"], "diagnostic": diagnostic, "training_admission": False,
+            "training_allowed": False,  # the same statement as training_admission, under the entry's name
             "sealed_test": provenance["sealed_test"],
             **{name: [row["sample_id"] for row in manifest if row["usage"] == name] for name in ("train", "dev", "reference")}}),
         folder / "stats.json": to_json(stats),
         folder / "rescan.json": to_json({**result, "diagnostic": diagnostic}),
         folder / "provenance.json": to_json(provenance),
     }
+    if not diagnostic:
+        # The freeze record covers every file of the dataset directory except itself; a change to
+        # any of them makes these hashes stale, which is what the training entry checks.
+        outputs[folder / "freeze.json"] = to_json({
+            "frozen": True, "version": options.version, "training_allowed": False, "method_approval": None,
+            "files_sha256": {path.name: digest(text.encode("utf-8")) for path, text in outputs.items()
+                             if path.parent == folder}})
     for path, text in outputs.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline=chr(10))

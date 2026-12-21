@@ -15,6 +15,40 @@ FORMAL = f"data/datasets/disease/maize/{VERSION}"
 DIAGNOSTIC = f"{build.DIAGNOSTIC_FOLDER}/{VERSION}"
 VILLAGE = {"v_pending", "v_broken", "v_dev", "v_hit", "v_assoc"}
 CONFLICT = "label_conflict_between_near_duplicate_training_images"
+DISPOSITION = "training row restored; the evaluation row stays as a registered copy"
+ALIAS_COLUMNS = ("training_path",
+    "training_sha256",
+    "training_label",
+    "evaluation_path",
+    "evaluation_sha256",
+    "evaluation_role",
+    "evaluation_label",
+    "duplicate_of",
+    "hamming_distance",
+    "duplicate_of_names_the_training_file",
+    "file_bytes_and_standard_label_agree",
+    "copy_not_in_single_supported_evaluation_list",
+    "declared_group_has_no_protected_list_hit",
+    "category",
+    "disposition")
+# The fifteen rows of the frozen alias registry of proposal v2, as recorded on 2026-12-22.
+ALIAS_ROWS = (
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1723_maize_diverse (1)-C-AC-DK-273.JPG", "ebd0767fb3663117eb8773e60fa9aa79ee91ffb2e5befde0f3a11ad7e886c9f2", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1723_maize_diverse-C-AC-DK-273.JPG", "ebd0767fb3663117eb8773e60fa9aa79ee91ffb2e5befde0f3a11ad7e886c9f2", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6508_maize_diverse JM (1)-R-Pn.JPG", "c31316eeb9233435084ea45d13b92716b8af7de350dfcf57bf79231a26dbcf23", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6508_maize_diverse JM-R-Pn.JPG", "c31316eeb9233435084ea45d13b92716b8af7de350dfcf57bf79231a26dbcf23", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6543_maize_diverse JM (1)-R-Pn.JPG", "44eedc5f94a5dbd0911f04b2dc17a59db0a8c58287abe90aeb4f39e3aa7e2d23", "healthy", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6543_maize_diverse JM-R-Pn.JPG", "44eedc5f94a5dbd0911f04b2dc17a59db0a8c58287abe90aeb4f39e3aa7e2d23", "single_supported", "healthy"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6550_maize_diverse JM (1)-R-Pn.JPG", "0d629e4e26425ca01e1573e5895f5fd1aac7ac39e7e429fb5da9554074429c88", "healthy", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6550_maize_diverse JM-R-Pn.JPG", "0d629e4e26425ca01e1573e5895f5fd1aac7ac39e7e429fb5da9554074429c88", "single_supported", "healthy"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6579_maize_diverse JM (1)-R-Pn.JPG", "2e5642fac862fab386e7bd3b44dd4f5a55e43a0b1c0c4863122df8b0180c4785", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6579_maize_diverse JM-R-Pn.JPG", "2e5642fac862fab386e7bd3b44dd4f5a55e43a0b1c0c4863122df8b0180c4785", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6582_maize_diverse JM (1)-R-Pn.JPG", "a3be8a9b4f294a896e3ac1a9fc82274738fa7dd2b1deb2c7a3f1609b5629971e", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6582_maize_diverse JM-R-Pn.JPG", "a3be8a9b4f294a896e3ac1a9fc82274738fa7dd2b1deb2c7a3f1609b5629971e", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6293_maize_diverse JM (1)-C-Ac.JPG", "4cfc3cb4bdff3553f869446397d48e0b2b46d969b580cea63035ec1c47d75d6e", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6293_maize_diverse JM-C-Ac.JPG", "4cfc3cb4bdff3553f869446397d48e0b2b46d969b580cea63035ec1c47d75d6e", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6348_maize_diverse JM (1)-C-Ac.JPG", "b0893566eeb1b1eaccd1f8d7ff8eaea8b1401acb2d16b788f83e8dd06d693b92", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6348_maize_diverse JM-C-Ac.JPG", "b0893566eeb1b1eaccd1f8d7ff8eaea8b1401acb2d16b788f83e8dd06d693b92", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6365_maize_diverse JM (1)-C-Ac.JPG", "587ec39cb9b9a93125266dbc48af9aab070aec09e4eb5b51989290732bef156c", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6365_maize_diverse JM-C-Ac.JPG", "587ec39cb9b9a93125266dbc48af9aab070aec09e4eb5b51989290732bef156c", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6377_maize_diverse JM (1)-C-Ac.JPG", "3bffae2bf5b69e31106e933622d0f6641c8fa9cb9cb9f45fd1853050134926dc", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6377_maize_diverse JM-C-Ac.JPG", "3bffae2bf5b69e31106e933622d0f6641c8fa9cb9cb9f45fd1853050134926dc", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6385_maize_diverse JM (1)-C-Ac.JPG", "f2dfbd16acb283ca571250f1b3ce564968653b1efd9714ae37b0e4455385731b", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_IMG_6385_maize_diverse JM-C-Ac.JPG", "f2dfbd16acb283ca571250f1b3ce564968653b1efd9714ae37b0e4455385731b", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1919_maize_diverse (1)-R-Pn-DK-28.JPG", "ffab4de52fb544cc7fe1a6c1505e68d6579828b35c8e3913662e1eb643bc5f2a", "healthy", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1919_maize_diverse-R-Pn-DK-28.JPG", "ffab4de52fb544cc7fe1a6c1505e68d6579828b35c8e3913662e1eb643bc5f2a", "single_supported", "healthy"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1978_maize_diverse (1)-R-Pn-DK-28.JPG", "310f2d0842dc15c5a60d3722c4f2c14de46ffb0cee7fbfeae8cafdf29839f67c", "maize_gray_leaf_spot", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1978_maize_diverse-R-Pn-DK-28.JPG", "310f2d0842dc15c5a60d3722c4f2c14de46ffb0cee7fbfeae8cafdf29839f67c", "single_supported", "maize_gray_leaf_spot"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1983_maize_diverse (1)-R-Pn-DK-28.JPG", "8f12094d46c211297fbd01488afd1ed244e8ef727c6a5c4cfac7c8973241c489", "healthy", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC1983_maize_diverse-R-Pn-DK-28.JPG", "8f12094d46c211297fbd01488afd1ed244e8ef727c6a5c4cfac7c8973241c489", "single_supported", "healthy"),
+    ("data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC2007_maize_diverse (1)-R-Pn-DK-28.JPG", "96dd6395573e92c02249282e6cefdaa0f0f0cd22d323b02fdae095df6509e10d", "healthy", "data/maize/sources/pretoria-field-20237613-v1/raw/leaf_images/2012_03_DSC2007_maize_diverse-R-Pn-DK-28.JPG", "96dd6395573e92c02249282e6cefdaa0f0f0cd22d323b02fdae095df6509e10d", "single_supported", "healthy"),
+)
 
 
 def sha(name):
@@ -110,7 +144,7 @@ class World:
         self.names[row["sha256"]] = name
         return row
 
-    def freeze(self, *, split_group=False, aliases=True, false_positives=True):
+    def freeze(self, *, split_group=False, aliases=True, false_positives=True, alias_check="True"):
         """Write every input, including a frozen proposal bound to the parent manifest."""
         root, proposal = self.root, self.root / "proposal"
         write_csv(root / "sources.csv", self.rows)
@@ -165,14 +199,15 @@ class World:
         write_csv(proposal / "quarantine.csv", quarantined,
                   ["path", "sha256", "split", "label", "reason", "evidence"])
         if false_positives:
-            write_csv(proposal / "adjudicated-false-positives.csv", [
-                {"pair": "1", "a_path": self.paths["fp1"], "b_path": self.paths["fp2"], "decision": "false_positive"}])
-        for name, wanted in (("adjudicated-false-positives.csv", false_positives), ("training-original-aliases.csv", aliases)):
+            write_csv(proposal / "cross-label-review.csv", [
+                {"pair": "1", "a_sample_id": self.paths["fp1"], "b_sample_id": self.paths["fp2"], "decision": "false_positive"}])
+        for name, wanted in (("cross-label-review.csv", false_positives), ("alias-detail.csv", aliases)):
             if not wanted and (proposal / name).exists():
                 (proposal / name).unlink()
         if aliases:
-            write_csv(proposal / "training-original-aliases.csv", [
-                {"path": self.paths["p_ok"], "sha256": sha("p_ok"), "copy": "data/images/copy_of_train.jpg"}])
+            write_csv(proposal / "alias-detail.csv", [dict(zip(ALIAS_COLUMNS, [
+                self.paths["p_ok"], sha("p_ok"), GLS, "data/images/copy_of_train.jpg", sha("p_ok"), "single_supported", GLS,
+                self.paths["p_ok"], "0", alias_check, "True", "True", "True", "verified_alias", DISPOSITION]))], ALIAS_COLUMNS)
         self.refreeze()
         return self.arguments()
 
@@ -353,11 +388,15 @@ def test_registered_alias_of_a_training_original_is_classified_row_by_row(world)
     assert rows["p_ok"]["usage"] == "train"
     assert [flag["flag"] for flag in rows["p_ok"]["exposure_flags"]] == ["registered_alias_in_external_evaluation"]
     assert load(world, "rescan.json")["checks"]["registered_alias_hits_in_external_evaluation_lists"] == 1
-    # Without a registry the same copy holds the training row like any other protected hit.
-    run(world.freeze(aliases=False), "--force")
-    rows = manifest(world)
-    assert rows["p_ok"]["usage"] == "reference" and rows["p_ok"]["trainable"] is False
-    assert "near_duplicate_or_same_group_as_protected_image" in codes(rows["p_ok"])
+    assert rows["p_ok"]["registered_alias"]["evaluation_path"] == "data/images/copy_of_train.jpg"
+    # Without a registry the same copy holds the training row like any other protected hit, and so
+    # does a registry row that fails one of the four checks.
+    for build_arguments in (world.freeze(aliases=False), world.freeze(alias_check="False")):
+        run(build_arguments, "--force")
+        rows = manifest(world)
+        assert rows["p_ok"]["usage"] == "reference" and rows["p_ok"]["trainable"] is False
+        assert "near_duplicate_or_same_group_as_protected_image" in codes(rows["p_ok"])
+        assert rows["p_ok"]["registered_alias"] == "unknown"
 
 
 def test_label_conflict_code_of_the_proposal_fails_the_conflict_check(world):
@@ -406,7 +445,7 @@ def test_diagnostic_run_leaves_a_formal_build_untouched(world):
     arguments = world.freeze()
     run(arguments)
     formal = formal_files(world)
-    assert len(formal) == 9
+    assert len(formal) == 10
     assert run(arguments, "--allow-invalid") == 0
     assert formal_files(world) == formal and len(list((world.root / DIAGNOSTIC).iterdir())) == 9
     assert load(world, "provenance.json")["diagnostic"] is False
@@ -562,3 +601,56 @@ def test_vote_stances_count_only_rounds_that_gave_a_verdict():
     assert build.stances(["unsure", "common_rust", "other_or_unknown"], GLS) == ["abstain", "oppose", "abstain"]
     assert build.stances(["none_or_healthy", "gray_leaf_spot"], "healthy") == ["support", "oppose"]
     assert build.stances(["mosaic_or_virus_like"], "healthy") == ["abstain"]
+
+
+def alias_world(world, name, rows=ALIAS_ROWS, changes=None):
+    """A proposal directory holding the given alias registry rows, frozen like the real one."""
+    proposal = world.root / name
+    table = [dict(zip(ALIAS_COLUMNS, [*row, *row[:1], "0", "True", "True", "True", "True", "verified_alias", DISPOSITION]))
+             for row in rows]
+    for index, (column, value) in (changes or {}).items():
+        table[index][column] = value
+    write_csv(proposal / "alias-detail.csv", table, ALIAS_COLUMNS)
+    (proposal / "sources.csv").write_text("path,sha256,split,label,group" + chr(10), encoding="utf-8")
+    write_json(proposal / "FROZEN.json", {
+        "parent_manifest": "parent/manifest.csv", "parent_manifest_sha256": sha("parent"),
+        "output_sha256": {name: build.file_digest(proposal / name) for name in ("sources.csv", "alias-detail.csv")}})
+    return build.load_proposal(proposal)
+
+
+def test_real_alias_registry_of_proposal_v2_restores_only_rows_that_pass_every_check(world):
+    samples = [{"sha256": row[1], "path": row[0], "label": row[2]} for row in ALIAS_ROWS]
+    proposal = alias_world(world, "as-recorded")
+    registry = build.registered_aliases(proposal, samples)
+    # All fifteen registered originals are byte copies under another name in the evaluation list.
+    assert len(ALIAS_ROWS) == 15 and set(registry) == {sample["sha256"] for sample in samples}
+    assert all(entry["evaluation_path"] != samples[index]["path"] and entry["evaluation_sha256"] == samples[index]["sha256"]
+               for index, entry in enumerate(registry.values()))
+    assert sorted(sample["label"] for sample in samples) == ["healthy"] * 5 + [GLS] * 10
+    # A failed check or another category leaves the training file out, one row at a time.
+    registry = build.registered_aliases(alias_world(world, "changed", changes={
+        0: ("declared_group_has_no_protected_list_hit", "False"), 1: ("category", "diagnostic_overlap_held")}), samples)
+    assert set(registry) == {sample["sha256"] for sample in samples[2:]}
+    with pytest.raises(build.BuildError, match="outside the source table"):
+        build.registered_aliases(proposal, samples[1:])
+
+
+def test_formal_output_carries_a_freeze_record_that_never_allows_training(world):
+    arguments = world.freeze()
+    assert run(arguments) == 0
+    folder = world.root / FORMAL
+    freeze = load(world, "freeze.json")
+    assert freeze["frozen"] is True and freeze["version"] == VERSION
+    assert freeze["training_allowed"] is False and freeze["method_approval"] is None
+    # Every file of the dataset directory except the record itself is covered, and the hashes hold.
+    assert set(freeze["files_sha256"]) == {path.name for path in folder.iterdir()} - {"freeze.json"}
+    assert all(build.file_digest(folder / name) == value for name, value in freeze["files_sha256"].items())
+    splits, provenance = load(world, "splits.json"), load(world, "provenance.json")
+    assert splits["training_allowed"] is False and splits["training_admission"] is False
+    assert provenance["training_admission"] is False
+    # There is no command-line switch that would allow training.
+    with pytest.raises(SystemExit):
+        run(arguments, "--training-allowed")
+    # A diagnostic copy is not a frozen dataset.
+    assert run(arguments, "--allow-invalid") == 0
+    assert not (world.root / DIAGNOSTIC / "freeze.json").exists()
