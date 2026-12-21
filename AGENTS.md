@@ -14,7 +14,7 @@
 ## 文件与事实
 
 - 使用、构建、部署命令归 [README.md](README.md)，模型与数据事实归 [docs/model-status.md](docs/model-status.md)，系统架构归 [docs/architecture.md](docs/architecture.md)，修改原入口，不另建重复说明。
-- 进展、聊天、截图、临时报告放被忽略的 `docs/local/`；可再生缓存放 `.cache/`。新增的普通笔记在 `docs/local/` 下按主题建目录，目录名不带日期，并在 `docs/local/INDEX.md` 登记。新增的正式数据审核裁决和冻结的清单提案，按 `data/AGENTS.md` 的“3.0 清理后的数据集”一节分别放入 `data/reviews/` 和 `data/datasets/`。既有的冻结资料，以及代码或配置固定引用的路径及其输出，保留原位；迁移前另行核对引用关系和源码、输入的身份。管理员本机试用的模型和运行目录是例外，代码要求它们位于 `docs/local/` 之内。历史查 `artifacts/history.zip`，不因目录缺失复用旧实验名；AGENTS只存规则。
+- 进展、聊天、过程截图、临时报告放被忽略的 `docs/local/`；可再生缓存放 `.cache/`。供 README 等对外说明使用、需要入库的展示图放 `docs/images/`，每张的来源须可核实、不含个人信息，并在引用它的说明里写明来源和日期依据。新增的普通笔记在 `docs/local/` 下按主题建目录，目录名不带日期，并在 `docs/local/INDEX.md` 登记。新增的正式数据审核裁决和冻结的清单提案，按 `data/AGENTS.md` 的“3.0 清理后的数据集”一节分别放入 `data/reviews/` 和 `data/datasets/`。既有的冻结资料，以及代码或配置固定引用的路径及其输出，保留原位；迁移前另行核对引用关系和源码、输入的身份。管理员本机试用的模型和运行目录是例外，代码要求它们位于 `docs/local/` 之内。历史查 `artifacts/history.zip`，不因目录缺失复用旧实验名；AGENTS只存规则。
 - 保留许可、署名、`docs/`三个来源/机器JSON及仍有价值的原图、审核、清单、模型和历史证据；未跟踪或被忽略不是删除依据。
 - 数据、权重、上传文件、数据库、真实`.env*`、`secrets/`、依赖及产物不入Git；不以`git add -f`绕过忽略规则，提交前检查候选文件。
 
