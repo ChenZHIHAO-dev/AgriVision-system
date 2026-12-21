@@ -207,3 +207,12 @@ def test_training_uses_capped_sampler_and_reports_sources(tmp_path, monkeypatch)
     assert set(metadata['validation']['per_source']) == {'val'}
     history = json.loads((tmp_path / 'capped/training.json').read_text())
     assert sum(history[0]['train_draws_by_class'].values()) == metadata['sampling']['draws_per_epoch'] == 5
+
+
+def test_training_input_is_generated_from_the_original_at_the_requested_size(tmp_path):
+    # 448×252 的原图直接按请求的边长补边，不经过任何像素缓存。
+    original = tmp_path / 'original.png'
+    Image.new('RGB', (448, 252), (70, 120, 90)).save(original)
+    row = {'path': original.name, 'label': 'a', 'group': 'g', 'sha256': hashlib.sha256(original.read_bytes()).hexdigest()}
+    tensor, target = training.Images(tmp_path, [row], ['a', 'b'], 384, resize='letterbox')[0]
+    assert tensor.shape == (3, 384, 384) and target == 0

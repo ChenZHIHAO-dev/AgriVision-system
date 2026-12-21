@@ -1,0 +1,352 @@
+"""配置驱动的受控实验入口：清单准入、新实验目录、执行身份、显存回退和报告。全部用临时目录，不需要显卡。"""
+import json
+from pathlib import Path
+import shutil
+import zipfile
+
+from PIL import Image
+import pytest
+import torch
+
+from ml.agrivision_ml import controlled_experiment as experiments
+from ml.agrivision_ml import inference, train as training
+from ml.agrivision_ml.frozen_dataset import FREEZE_RECORD, MANIFEST_FILES, file_sha256
+
+
+# 审核者是否有效交给共用的审核 helper 判断；这里沿用该 helper 缺省接受的标识。
+REVIEWER = 'independent_gpt_6_1_sol'
+VERSION = 'v20261222-01'
+DATASET = f'data/datasets/disease/maize/{VERSION}'
+CONFIG = 'configs/experiments/maize-c0-clean-baseline.json'
+
+
+def write_json(path, value):
+    Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def build_root(tmp_path):
+    """一个最小的仓库：历史归档、图片、带假定冻结记录的清单目录和一份实验配置。"""
+    root = tmp_path / 'repo'
+    (root / 'artifacts/experiments').mkdir(parents=True)
+    # 执行身份要给实际执行的源码计算哈希，所以把模型源码复制进临时仓库。
+    shutil.copytree(experiments.ROOT / 'ml/agrivision_ml', root / 'ml/agrivision_ml',
+                    ignore=shutil.ignore_patterns('__pycache__'))
+    with zipfile.ZipFile(root / 'artifacts/history.zip', 'w'):
+        pass
+    source = root / 'inputs/source.csv'
+    source.parent.mkdir()
+    source.write_text('id\n', encoding='utf-8')
+    weights = root / 'weights.pth'
+    weights.write_bytes(b'initialization')
+    (root / 'configs/labels').mkdir(parents=True)
+    write_json(root / 'configs/labels/synthetic.json', {'crop': 'maize', 'labels': {'a': 'A', 'b': 'B'}})
+    images = root / 'images'
+    images.mkdir()
+    records = []
+
+    def add(label, group, split, source):
+        path = images / f'{len(records)}.png'
+        Image.new('RGB', (64, 64), (60 + len(records), 90, 100)).save(path)
+        records.append({'path': path.name, 'label': label, 'group': group, 'split': split,
+                        'source': source, 'sha256': file_sha256(path)})
+
+    for index in range(6):
+        add('a', f'pv-train-{index}', 'train', 'plantvillage-maize')
+    for index in range(4):
+        add('a', f'field-train-{index // 2}', 'train', 'pretoria-field')
+    for index in range(5):
+        add('b', f'pv-b-train-{index}', 'train', 'plantvillage-maize')
+    for index in range(3):
+        add('a', f'pv-dev-{index}', 'dev', 'plantvillage-maize')
+    for index in range(3):
+        add('a', f'field-dev-{index}', 'dev', 'pretoria-field')
+    for index in range(4):
+        add('b', f'pv-b-dev-{index}', 'dev', 'plantvillage-maize')
+    records.append({'split': 'test', 'path': 'never-opened.png'})  # 测试用途的行只核对用途
+    config = json.loads((experiments.ROOT / CONFIG).read_text(encoding='utf-8'))
+    config.update(label_file='configs/labels/synthetic.json', labels=['a', 'b'], data_root='images')
+    config['pretrained'] = {'path': 'weights.pth', 'sha256': file_sha256(weights)}
+    config['train'].update(input_size=64, batch_size=2, accumulation_steps=2, device='cpu', epochs=1)
+    config['report']['recall_label'] = 'a'
+    (root / CONFIG).parent.mkdir(parents=True)
+    write_json(root / CONFIG, config)
+    dataset = root / DATASET
+    dataset.mkdir(parents=True)
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(record) + '\n' for record in records), encoding='utf-8')
+    for name in ('splits.json', 'stats.json', 'rescan.json'):
+        write_json(dataset / name, {})
+    write_json(dataset / 'provenance.json', {
+        'training_admission': True, 'identity': 'd' * 64,
+        'inputs': [{'role': 'source', 'path': 'inputs/source.csv', 'sha256': file_sha256(source)}]})
+    freeze = {'frozen': True, 'version': VERSION, 'training_allowed': True,
+              'files_sha256': {name: file_sha256(dataset / name) for name in MANIFEST_FILES},
+              'method_approval': {'decision': 'approved', 'reviewer': REVIEWER, 'conditions_satisfied': True,
+                                  'identity': {**experiments.approval_identity(config, file_sha256(root / CONFIG)),
+                                               'dataset_identity': 'd' * 64,
+                                               'content_sha256': {name: file_sha256(dataset / name)
+                                                                  for name in MANIFEST_FILES}}}}
+    write_json(dataset / FREEZE_RECORD, freeze)
+    return root, dataset, freeze
+
+
+def refused(root, output, monkeypatch, match, *, created=False):
+    """入口拒绝运行：没有新建实验目录，也没有进入训练。"""
+    def unexpected(*_args, **_keywords):
+        raise AssertionError('training must not start')
+
+    monkeypatch.setattr(training, 'train', unexpected)
+    with pytest.raises((PermissionError, ValueError, OSError), match=match):
+        experiments.run(root / CONFIG, output, root=root, execute=True)
+    assert output.exists() is created
+
+
+def test_missing_manifest_is_refused_without_falling_back_to_another_one(tmp_path, monkeypatch):
+    root, dataset, _ = build_root(tmp_path)
+    # 旁边留一份旧式清单，入口不能改用它。
+    (root / 'data/maize/prepared').mkdir(parents=True)
+    (root / 'data/maize/prepared/manifest.csv').write_text('path,label,group,sha256,split\n', encoding='utf-8')
+    (dataset / 'manifest.jsonl').unlink()
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '清单目录缺少 manifest.jsonl')
+    shutil.rmtree(dataset)
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '清单目录不存在')
+
+
+@pytest.mark.parametrize('fault, match', [
+    ('admission', 'training_admission.*不是 true，清单未允许训练'),
+    ('not_frozen', '没有把 frozen 标为 true，清单未冻结'),
+    ('no_record', f'缺少 {FREEZE_RECORD}'),
+    ('not_allowed', '没有把 training_allowed 标为 true，清单未允许训练'),
+    ('content', 'manifest.jsonl 的内容与冻结记录的哈希不一致'),
+    ('input', '输入文件与 provenance.json 记录的哈希不一致'),
+    ('approval', '方法审批与本次运行的身份不一致'),
+    ('no_approval', '没有记录方法审批'),
+    ('identity', 'identity 必须是非空字符串'),
+    ('version', '记录的版本与配置'),
+    ('wrong_type', '不是 true，清单未允许训练'),
+])
+def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault, match):
+    root, dataset, freeze = build_root(tmp_path)
+    provenance = json.loads((dataset / 'provenance.json').read_text(encoding='utf-8'))
+    if fault == 'admission':
+        provenance['training_admission'] = False
+    elif fault == 'not_frozen':
+        freeze['frozen'] = False
+    elif fault == 'no_record':
+        (dataset / FREEZE_RECORD).unlink()
+    elif fault == 'not_allowed':
+        freeze['training_allowed'] = False
+    elif fault == 'content':
+        with (dataset / 'manifest.jsonl').open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps({'path': '0.png', 'label': 'a', 'group': 'late', 'sha256': '0' * 64,
+                                      'source': 'plantvillage-maize', 'split': 'train'}) + '\n')
+    elif fault == 'input':
+        (root / 'inputs/source.csv').write_text('changed\n', encoding='utf-8')
+    elif fault == 'approval':
+        freeze['method_approval']['identity']['config_sha256'] = '0' * 64
+    elif fault == 'no_approval':
+        del freeze['method_approval']
+    elif fault == 'identity':
+        del provenance['identity']
+    elif fault == 'version':
+        freeze['version'] = 'v20261221-01'
+    else:
+        provenance['training_admission'] = 'true'
+    write_json(dataset / 'provenance.json', provenance)
+    if fault != 'no_record':
+        write_json(dataset / FREEZE_RECORD, freeze)
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
+
+
+def test_incomplete_freeze_record_is_refused(tmp_path, monkeypatch):
+    root, dataset, freeze = build_root(tmp_path)
+    del freeze['files_sha256']['rescan.json']
+    write_json(dataset / FREEZE_RECORD, freeze)
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '逐一列出')
+    freeze['files_sha256']['rescan.json'] = 'not-a-hash'
+    write_json(dataset / FREEZE_RECORD, freeze)
+    refused(root, root / 'artifacts/experiments/run-2', monkeypatch, '不是小写的 SHA256')
+
+
+def test_changed_initialization_weights_are_refused(tmp_path, monkeypatch):
+    root, _, _ = build_root(tmp_path)
+    (root / 'weights.pth').write_bytes(b'replaced')
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '初始化权重的内容与配置记录的哈希不一致')
+
+
+@pytest.mark.parametrize('archived', [False, True])
+def test_used_experiment_directory_is_refused(tmp_path, monkeypatch, archived):
+    root, _, _ = build_root(tmp_path)
+    output = root / 'artifacts/experiments/used'
+    if archived:
+        with zipfile.ZipFile(root / 'artifacts/history.zip', 'a') as archive:
+            archive.writestr('artifacts/experiments/used/report.json', '{}')
+        match = '历史归档中已经用过'
+    else:
+        output.mkdir()  # 空目录同样算已使用
+        match = '实验目录已存在'
+    refused(root, output, monkeypatch, match, created=not archived)
+    (root / 'artifacts/history.zip').unlink()
+    refused(root, root / 'artifacts/experiments/other', monkeypatch, '无法确认实验名没有用过')
+
+
+def test_plan_prints_sampling_limits_and_starts_nothing(tmp_path, monkeypatch):
+    root, dataset, _ = build_root(tmp_path)
+    before = {path.name: path.read_bytes() for path in dataset.iterdir()}
+    plan = experiments.run(root / CONFIG, root / 'artifacts/experiments/run-1', root=root)
+    assert not (root / 'artifacts/experiments/run-1').exists()
+    assert before == {path.name: path.read_bytes() for path in dataset.iterdir()}  # 入口不把任何标记置为真
+    assert plan['classes'] == 2 and plan['train_images'] == 15 and plan['development_images'] == 10
+    assert plan['effective_batch'] == 4 and plan['optimizer_updates_per_epoch'] == 4
+    limits = {(cell['label'], cell['source']): cell for cell in plan['max_draws_per_epoch']}
+    assert set(limits) == {('a', 'plantvillage-maize'), ('a', 'pretoria-field'), ('b', 'plantvillage-maize')}
+    assert limits['a', 'pretoria-field']['max_draws_per_image'] == 2 and limits['a', 'pretoria-field']['effective_groups'] == 2
+    assert plan['identity']['config_sha256'] == file_sha256(root / CONFIG)
+    assert plan['identity']['inputs']['pretrained']['sha256'] == file_sha256(root / 'weights.pth')
+    assert set(plan['identity']['code_sha256']) == set(experiments.EXECUTED_SOURCES)
+    assert all(name.startswith('ml/agrivision_ml/') for name in plan['identity']['code_sha256'])
+
+
+def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path, monkeypatch):
+    root, dataset, _ = build_root(tmp_path)
+    before = {path.name: path.read_bytes() for path in dataset.iterdir()}
+
+    class TinyNetwork(torch.nn.Module):
+        def __init__(self, *_args, **_keywords):
+            super().__init__()
+            self.classifier = torch.nn.Linear(3, 2)
+
+        def forward(self, images):
+            return self.classifier(images.mean((2, 3)))
+
+    monkeypatch.setattr(training, 'build_model', TinyNetwork)
+    monkeypatch.setattr(inference, 'build_model', TinyNetwork)
+    output = root / 'artifacts/experiments/run-1'
+    report = experiments.run(root / CONFIG, output, root=root, execute=True)
+    assert before == {path.name: path.read_bytes() for path in dataset.iterdir()}
+    run = json.loads((output / 'run.json').read_text(encoding='utf-8'))
+    assert run['status'] == 'complete' and run['attempts'] == [
+        {'attempt': 1, 'bundle': 'attempt-1', 'input_size': 64, 'batch_size': 2, 'accumulation_steps': 2,
+         'outcome': 'trained'}]
+    assert (output / 'attempt-1/weights.pt').is_file()
+    with zipfile.ZipFile(output / 'source.zip') as archive:
+        assert sorted(archive.namelist()) == sorted(experiments.EXECUTED_SOURCES)
+    assert file_sha256(output / 'source.zip') is not None
+    metadata = json.loads((output / 'attempt-1/metadata.json').read_text(encoding='utf-8'))
+    assert metadata['development_only'] is True and metadata['labels'] == ['a', 'b']
+    assert metadata['sampling']['sampler'] == 'capped-exposure' and 'per_source' in metadata['validation']
+    assert metadata['training_config']['development_only'] and not (output / 'attempt-2').exists()
+    # 分母来自实际清单：开发集 10 张、2 个类别、10 个独立组。
+    assert report['development_set']['images'] == 10 and report['development_set']['classes'] == 2
+    assert report['development_set']['independent_groups'] == 10
+    assert report['development_set']['per_source']['pretoria-field'] == {
+        'images': 3, 'macro_f1': pytest.approx(report['development_set']['per_source']['pretoria-field']['macro_f1']),
+        'accuracy': report['development_set']['per_source']['pretoria-field']['accuracy']}
+    assert report['independent_groups_per_class']['train'] == {'a': 8, 'b': 5}
+    assert report['independent_groups_per_class']['dev'] == {'a': 6, 'b': 4}
+    assert report['focus_class_recall']['label'] == 'a' and 0 <= report['focus_class_recall']['recall'] <= 1
+    assert report['worst_class_recall']['recall'] <= report['focus_class_recall']['recall']
+    assert report['plantvillage']['present'] and report['plantvillage']['images'] == 7
+    assert report['cpu_latency']['device'] == 'cpu' and report['cpu_latency']['threads'] == 2
+    assert 0 < report['cpu_latency']['p50_ms'] <= report['cpu_latency']['p95_ms']
+    assert report['selection'] == {'split': 'dev', 'metric': 'macro_f1',
+                                   'score': metadata['validation']['macro_f1'], 'best_epoch': 1}
+    assert report['training']['optimizer_updates'] == metadata['validation']['optimizer_updates'] == 4
+    assert report['identity']['dataset_identity'] == 'd' * 64
+    assert json.loads((output / 'report.json').read_text(encoding='utf-8')) == report
+
+
+def test_out_of_memory_moves_to_a_smaller_microbatch_then_a_lower_resolution(tmp_path, monkeypatch):
+    root, _, _ = build_root(tmp_path)
+    config = json.loads((root / CONFIG).read_text(encoding='utf-8'))
+    config['train'].update(input_size=224, batch_size=4, accumulation_steps=2)
+    config['train']['fallbacks'] = [
+        {'input_size': 224, 'batch_size': 2, 'accumulation_steps': 4},
+        {'input_size': 192, 'batch_size': 4, 'accumulation_steps': 2}]
+    write_json(root / CONFIG, config)
+    freeze = json.loads((root / DATASET / FREEZE_RECORD).read_text(encoding='utf-8'))
+    freeze['method_approval']['identity'].update(experiments.approval_identity(config, file_sha256(root / CONFIG)))
+    write_json(root / DATASET / FREEZE_RECORD, freeze)
+    seen = []
+
+    def train(args):
+        seen.append((args.input_size, args.batch_size, args.accumulation_steps, args.output.name))
+        if args.input_size > 192 or (args.input_size == 224 and args.batch_size > 2):
+            raise torch.cuda.OutOfMemoryError('CUDA out of memory')
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / 'training.json').write_text('[{"optimizer_updates": 7}]', encoding='utf-8')
+        return {'validation': {'optimizer_updates': 7}}
+
+    monkeypatch.setattr(training, 'train', train)
+    monkeypatch.setattr(experiments, 'measure_latency', lambda *_args: {'p50_ms': 1., 'p95_ms': 2.})
+    monkeypatch.setattr(experiments, 'build_report', lambda _metadata, _history, _rows, _labels, _config, _identity, **keywords: keywords)
+    report = experiments.run(root / CONFIG, root / 'artifacts/experiments/run-1', root=root, execute=True)
+    assert seen == [(224, 4, 2, 'attempt-1'), (224, 2, 4, 'attempt-2'), (192, 4, 2, 'attempt-3')]
+    assert [item['outcome'] for item in report['attempts']] == ['out_of_memory', 'out_of_memory', 'trained']
+    assert json.loads((root / 'artifacts/experiments/run-1/attempt-1/attempt.json').read_text(encoding='utf-8'))['outcome'] == 'out_of_memory'
+
+
+@pytest.mark.parametrize('fallbacks, match', [
+    ([{'rate': 1}], '只能包含'),
+    ([{'input_size': 32, 'batch_size': 2, 'accumulation_steps': 2}], '不小于 64'),
+    ([{'input_size': 192, 'batch_size': 2, 'accumulation_steps': 1}], '有效批量不变'),
+    ([{'input_size': 256, 'batch_size': 2, 'accumulation_steps': 2}], '先在同一分辨率减小微批'),
+    ([{'batch_size': 2, 'accumulation_steps': 2}], '先在同一分辨率减小微批'),
+])
+def test_fallbacks_must_keep_the_effective_batch_and_reduce_memory(tmp_path, fallbacks, match):
+    root, _, _ = build_root(tmp_path)
+    config = json.loads((root / CONFIG).read_text(encoding='utf-8'))
+    config['train']['fallbacks'] = fallbacks
+    write_json(root / CONFIG, config)
+    with pytest.raises(ValueError, match=match):
+        experiments.load_config(root / CONFIG, root=root)
+
+
+def test_baseline_comparison_reports_regressions():
+    def report(macro, rust, village):
+        return {'experiment': 'candidate', 'identity': {'dataset_identity': 'd', 'content_sha256': {}},
+                'development_set': {'macro_f1': macro, 'per_class': {'a': {}, 'b': {}}},
+                'focus_class_recall': {'recall': rust}, 'worst_class_recall': {'recall': rust},
+                'plantvillage': {'present': village, 'macro_f1': macro}, 'cpu_latency': None}
+
+    baseline = {**report(.9, .8, True), 'experiment': 'baseline'}
+    compared = experiments.compare_with_baseline(report(.91, .7, True), baseline)
+    assert compared['difference'] == {'development_macro_f1': pytest.approx(.01), 'focus_class_recall': pytest.approx(-.1),
+                                      'worst_class_recall': pytest.approx(-.1), 'plantvillage_macro_f1': pytest.approx(.01)}
+    assert compared['regressed'] == {'development_macro_f1': False, 'focus_class_recall': True,
+                                     'worst_class_recall': True, 'plantvillage_macro_f1': False}
+    assert 'plantvillage_macro_f1' not in experiments.compare_with_baseline(report(.9, .8, False), baseline)['difference']
+    with pytest.raises(ValueError, match='不能比较'):
+        experiments.compare_with_baseline({**report(.9, .8, True), 'identity': {'dataset_identity': 'e', 'content_sha256': {}}}, baseline)
+
+
+def flatten(value, prefix=()):
+    """把嵌套的配置摊平成路径到值的映射，便于逐项比较。"""
+    if isinstance(value, dict):
+        return {path: item for key, part in value.items() for path, item in flatten(part, (*prefix, key)).items()}
+    if isinstance(value, list):
+        return {path: item for index, part in enumerate(value) for path, item in flatten(part, (*prefix, index)).items()}
+    return {prefix: value}
+
+
+def test_c0_and_e1_differ_only_in_resolution_settings():
+    configs = experiments.ROOT / 'configs/experiments'
+    c0 = json.loads((configs / 'maize-c0-clean-baseline.json').read_text(encoding='utf-8'))
+    e1 = json.loads((configs / 'maize-e1-resolution.json').read_text(encoding='utf-8'))
+    left, right = flatten(c0), flatten(e1)
+    changed = {path for path in left.keys() | right.keys() if left.get(path) != right.get(path)}
+    # 差异白名单：除实验名和说明外，只有分辨率及其直接相关项（微批、累积步数、回退分辨率）可以不同。
+    allowed = {('train', 'input_size'), ('train', 'batch_size'), ('train', 'accumulation_steps')}
+    assert all(path[:2] in allowed or path[:2] == ('train', 'fallbacks')
+               for path in changed - {('experiment',), ('purpose',)})
+    assert ('train', 'input_size') in changed and any(path[:2] == ('train', 'fallbacks') for path in changed)
+    assert (c0['train']['input_size'], e1['train']['input_size']) == (224, 384)
+    assert c0['train']['fallbacks'] == []
+    chain = experiments.attempt_chain(e1['train'])
+    assert [(size, batch) for size, batch, _ in chain] == [(384, 4), (384, 2), (320, 4), (320, 2)]
+    assert all(batch * accumulation == 32 for _, batch, accumulation in chain)
+    for config in (c0, e1):
+        assert experiments.load_config(configs / f"{config['experiment']}.json")[1]
+        assert config['dataset']['path'] == 'data/datasets/disease/maize/v20261222-01'
+        assert config['train']['train_loss'] == 'ce' and config['train']['architecture'] == 'convnext_tiny'
+        assert config['sampling']['exposure'] == {'power': 0.5, 'max_ratio': 4,
+                                                  'max_image_draws_per_epoch': 2, 'max_group_draws_per_epoch': 8}
