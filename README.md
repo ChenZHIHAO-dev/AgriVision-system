@@ -76,6 +76,7 @@ npm run dev
 | `AGRIVISION_ADMIN_PASSWORD_HASH` | 服务端管理员密码哈希；保留现有配置，不把明文写入文档 |
 | `DEEPSEEK_API_KEY` | 放在服务端环境或 `secrets/deepseek.env`，只由后端使用 |
 | `AGRIVISION_CORS_ORIGINS` | 允许访问 API 的网页来源；本地新增端口需要对应本地配置 |
+| `AGRIVISION_REVIEWER_IDS` | 独立审核记录接受的审核者标识，逗号分隔，由 owner 设置；未设置或留空（包括全是空白、全是逗号）时只接受原来的 `independent_gpt_6_1_sol`，不能用空值禁用全部审核者。设置后整体替换列表：列表里没有 `independent_gpt_6_1_sol` 时，已导出的试用模型包在接口上也会校验失败，因为接口使用同一个列表。该配置不能证明审核者身份；API 从环境或 `.env` 读取，检查审核记录的脚本从进程环境读取 |
 | `VITE_DATA_MODE`、`VITE_API_BASE_URL` | 前端构建默认模式与 API 地址，API 地址只填协议和域名，不追加 `/api` |
 | `AGRIVISION_WECHAT_APP_ID` | 微信联网包所属小程序 AppID；不放 AppSecret |
 | `AGRIVISION_WECHAT_LOGIN_ENABLED` | 后端微信成员登录开关，默认 `0`；当前测试阶段保持关闭 |
@@ -209,7 +210,7 @@ npm run build:app
 
 `configs/models/acceptance-v2.json` 集中记录拟议开发门槛、逐类/来源/器官/未知拒识和真实田间证据要求。它是待审项目标准，不会自动放宽旧冻结标准或将模型标为可发布；分类Macro-F1与检测AP分开验收。增强、伪标签或合成照片不能进入真实验证/最终验收集。
 
-模型的数据准入、分组、增强和训练预算先由 owner 指定的独立审核者（审核者标识须与代码当前接受的值一致）在无聊天上下文的情况下独立评审；保存方案与输入/源码身份，再执行获准范围。当前入口及输出位置以 `configs/models/workspaces.json` 为准，主要命令如下：
+模型的数据准入、分组、增强和训练预算先由 owner 指定的独立审核者在无聊天上下文的情况下独立评审；审核者标识须在环境变量 `AGRIVISION_REVIEWER_IDS` 接受的列表内，未设置或留空时只接受原来的 `independent_gpt_6_1_sol`。此时仍接受原来的标识，已导出的试用模型包继续有效，因为接口校验试用包时不涉及这些源码文件的哈希；但脚本的审核记录绑定了源码哈希，此前按旧源码哈希签发的审核记录不能再用于脚本，需要按新的源码重新审核。启用新的审核者须由项目显式配置并整体替换列表，例如 `independent_gpt_6_3astra`、`independent_gemini_neon`，新审核者使用自己的标识；该配置由 owner 设置，只决定接受哪些标识，不能证明审核者的身份。评审流程与记录要求见 [ml/AGENTS.md](ml/AGENTS.md)。保存方案与输入/源码身份，再执行获准范围。当前入口及输出位置以 `configs/models/workspaces.json` 为准，主要命令如下：
 
 | 用途 | 入口与配方 |
 | --- | --- |

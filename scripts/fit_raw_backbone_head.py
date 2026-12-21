@@ -18,6 +18,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 from scripts.cache_public_backbone import CODE as ENCODER_CODE, confined, load, row_identity, sha, write
 
@@ -192,7 +193,7 @@ def main():
     write(process, {'worker_pid': os.getpid(), 'status': 'preflight'})
     os.environ.update(OMP_NUM_THREADS='2', MKL_NUM_THREADS='2', OPENBLAS_NUM_THREADS='2', CUDA_VISIBLE_DEVICES='')
     current = identity(ROOT, path, config);approval = load(confined(ROOT, str(args.approval))) if args.approval else {}
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or approval.get('conditions_satisfied') is not True
+    if (not has_accepted_reviewer(approval) or approval.get('conditions_satisfied') is not True
             or approval.get('decision') not in {'approved', 'conditionally_approved'} or approval.get('identity') != current):
         raise PermissionError('Exact independent raw CPU head approval required')
     output = confined(ROOT, config['output'])

@@ -25,9 +25,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 CODE = (
-    'scripts/classification_ladder.py', 'ml/agrivision_ml/model.py',
+    'scripts/classification_ladder.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/model.py',
     'ml/agrivision_ml/train.py', 'ml/agrivision_ml/linear_probe.py',
     'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/sampling.py',
     'ml/agrivision_ml/preprocessing/images.py', 'ml/agrivision_ml/gpu_queue.py',
@@ -202,8 +203,8 @@ def require_approval(receipt, expected):
         raise PermissionError('Independent execution approval required')
     if receipt.get('identity') != expected or receipt.get('conditions_satisfied') is not True:
         raise PermissionError('Approval does not cover exact phase/config/code/data identity')
-    if receipt.get('reviewer') != 'independent_gpt_6_1_sol':
-        raise PermissionError('Independent GPT-6.1 Sol receipt required')
+    if not has_accepted_reviewer(receipt):
+        raise PermissionError('Independent reviewer receipt required')
 
 
 def new_run(path):
