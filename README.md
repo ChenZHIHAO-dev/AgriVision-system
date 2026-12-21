@@ -19,6 +19,7 @@ scripts/                     安装、构建与数据脚本；专项规则见本
 configs/                     数据来源、采集目标、标签与模型开发配方
 knowledge/                   产品使用的知识、作物与资料 JSON
 tests/                       frontend / api / ml 检查
+docs/architecture.md         系统架构：各部分关系、识别流程的现状与待实现事项
 ```
 
 三端共用源码以同步 UI；`apps/client/platforms/{web,app,wechat}` 只保存各平台专项约定，不是三套独立工程。共享改动同时核对三端，平台能力通过现有条件编译处理。根约定与路径上的嵌套约定共同生效；平台专项由客户端约定明确要求读取。
