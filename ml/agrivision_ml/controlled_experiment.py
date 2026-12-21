@@ -510,6 +510,9 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
             "per_class": {label: {"support": support[label], "recall": recall[label], "f1": f1[label],
                                   "independent_groups": groups(development)[label]} for label in labels},
             "per_source": {source: {"images": int(sum(sources[source]["support"])),
+                                    # 该来源的开发行分属多少个组；同一来源的许多图片可能同属一个组。
+                                    "independent_groups": len({row["group"] for row in development
+                                                               if row["source"] == source}),
                                     "macro_f1": sources[source]["macro_f1"],
                                     "accuracy": sources[source]["accuracy"]} for source in sorted(sources)},
             "subsets": {

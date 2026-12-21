@@ -21,7 +21,7 @@ from ml.agrivision_ml.preprocessing.image_sources import ImageSourceReader
 
 
 REVIEWER = 'controlled-experiment-test-reviewer'
-VERSION = 'v20261222-03'
+VERSION = 'v20261222-04'
 DATASET = f'data/datasets/disease/maize/{VERSION}'
 # manifest.jsonl 每行的字段名；path 相对于仓库根目录，组用查重合并后的 group_near。
 FIELDS = {'group': 'group_near', 'source': 'source_version', 'split': 'usage'}
@@ -635,7 +635,8 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
     assert report['independent_groups_per_class']['train'] == {'a': 10, 'b': 5}
     assert report['development_set']['independent_groups_by_source']['pretoria-field'] == 1  # Pretoria 属于同一个组
     assert report['development_set']['per_source']['pretoria-field'] == {
-        'images': 4, 'macro_f1': pytest.approx(report['development_set']['per_source']['pretoria-field']['macro_f1']),
+        'images': 4, 'independent_groups': 1,
+        'macro_f1': pytest.approx(report['development_set']['per_source']['pretoria-field']['macro_f1']),
         'accuracy': report['development_set']['per_source']['pretoria-field']['accuracy']}
     # 开发集里未经盲审的室内照片和被隔离的图片与通过审核的田间照片分开报告，合计等于全部开发行。
     subsets = report['development_set']['subsets']
@@ -841,7 +842,7 @@ def test_c0_and_e1_differ_only_in_resolution_settings():
     assert all(batch * accumulation == 32 for _, batch, accumulation in chain)
     for config in (c0, e1):
         assert experiments.load_config(configs / f"{config['experiment']}.json")[1]
-        assert config['dataset']['path'] == 'data/datasets/disease/maize/v20261222-03'
+        assert config['dataset']['path'] == 'data/datasets/disease/maize/v20261222-04'
         assert config['train']['train_loss'] == 'ce' and config['train']['architecture'] == 'convnext_tiny'
         # 四个类别目标相同：单图每轮最多 2 次，类别内的组上限 54；C0 和 E1 的设置完全一致。
         assert config['sampling']['exposure'] == {'power': 0.5, 'max_ratio': 4,
