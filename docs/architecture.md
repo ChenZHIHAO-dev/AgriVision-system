@@ -353,9 +353,12 @@
 | 角色 | 职责 |
 | --- | --- |
 | GLM-5.4 及其子智能体 | 执行开发任务，逐图判断 |
+| Product & Research PM | 功能需求的拆解与验收标准 |
+| Engineering Track | 按任务实现工程代码，走 PR 流程 |
+| file-check | 文件层级与旧文档的只读检查 |
 | GPT-6.3Astra | 顶层决策；与 gemini-Neon 共同审核 PR 的内容 |
 | gemini-Neon | 独立审计，提出新方案；与 GPT-6.3Astra 共同审核 PR 的内容 |
-| github-push-check | PR 的结构与文档同步检查，只读 |
+| Repo Steward | PR 的结构与文档同步检查，只读 |
 | GLM-5.4 | 结构检查和两位内容审核者都同意后执行合并并删除主题分支 |
 
 需要留意的不一致：[ml/AGENTS.md](../ml/AGENTS.md) 和 [README.md](../README.md) 已改为“owner 指定的独立审核者”，不再写具体名称；[owner_trial.py](../services/api/app/owner_trial.py) 的试用包审核记录仍只接受 `independent_gpt_6_1_sol` 这一审核者标识，其他训练和导出入口的审核收据校验也大多如此。新分工与这些代码的关系尚未在仓库中说明。
@@ -367,3 +370,4 @@
 | 2026-12-22 | 建立本文件：依据 `main` 提交 `0675da6` 阅读源码和配置，写明系统概览、客户端、服务端接口、识别流程的现状与待实现事项、模型、数据、训练与评估约定、部署、分支约定和协作分工 |
 | 2026-12-22 | 按只读检查结论同步文档：更新第 11 节关于审核者标识的说明 |
 | 2026-12-22 | 第 10 节改为引用根目录 AGENTS.md 的分支规则和不入 Git 的规定，不再重复；第 11 节补充 PR 审核分工 |
+| 2026-12-22 | 结构检查的执行者改为 Repo Steward；分工表补充 Product & Research PM、Engineering Track 和 file-check |
