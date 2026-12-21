@@ -85,6 +85,7 @@ def exposure_plan(rows, labels, *, power, max_ratio, max_image_draws_per_epoch, 
     每轮抽取次数等于训练行数，先在类别间平均分配。类内只在该类出现的来源之间分配，
     份额与各来源的独立组数成正比，极小的来源没有保底。来源内沿用组内阻尼。
     超过单图或单组上限的部分分给同类其他组，分不出去的少抽并记录。
+    一个组可以含有多个类别；上限和来源份额都按“类别、来源、组”计算，即在该类别内计算。
     """
     if (any(isinstance(value, bool) or not isinstance(value, int) or value < 1
             for value in (max_image_draws_per_epoch, max_group_draws_per_epoch))
@@ -92,11 +93,6 @@ def exposure_plan(rows, labels, *, power, max_ratio, max_image_draws_per_epoch, 
         raise ValueError("Exposure caps need integer per-epoch draws, the group cap at least the image cap")
     if any(not isinstance(row.get("source"), str) or not row["source"].strip() for row in rows):
         raise ValueError("Exposure caps require an explicit source on every train row")
-    owners = {}
-    for row in rows:
-        if row["group"] in owners and owners[row["group"]] != (row["label"], row["source"]):
-            raise ValueError("Exposure caps require each group to belong to one class and one source")
-        owners[row["group"]] = (row["label"], row["source"])
     weights, cells, budgets, reduced = [0.] * len(rows), [], {}, {}
     for position, label in enumerate(labels):
         budget = len(rows) // len(labels) + int(position < len(rows) % len(labels))

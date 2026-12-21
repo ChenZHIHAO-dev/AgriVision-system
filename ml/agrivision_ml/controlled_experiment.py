@@ -210,18 +210,21 @@ def preflight(config_path, output, *, root=ROOT):
     root = Path(root).resolve()
     config_path = Path(config_path).resolve()
     config, config_sha256 = load_config(config_path, root=root)
-    check_output_is_new(output, root)
     data_root = _inside(root, config["data_root"], "data_root")
     weights = _inside(root, config["pretrained"]["path"], "pretrained.path")
+
+    def run_identity():
+        """本次运行的身份；清单核对通过格式和准入标记之后才计算，并用于核对方法审批。"""
+        return approval_identity(config, config_sha256, source_hashes(root))
+
+    verified = verify_frozen_manifest(
+        _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
+        approval_identity=run_identity, root=root, data_root=data_root, labels=config["labels"])
+    check_output_is_new(output, root)
     if not weights.is_file():
         raise ExperimentRejected(f"配置指定的初始化权重不存在：{config['pretrained']['path']}")
     if file_sha256(weights) != config["pretrained"]["sha256"]:
         raise ExperimentRejected("初始化权重的内容与配置记录的哈希不一致")
-    code = source_hashes(root)
-    verified = verify_frozen_manifest(
-        _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
-        approval_identity=approval_identity(config, config_sha256, code), root=root, data_root=data_root,
-        labels=config["labels"])
     status = _git(root, "status", "--porcelain", "--", *CODE)
     rows = verified["rows"]
     train_rows = [row for row in rows if row["split"] == "train"]

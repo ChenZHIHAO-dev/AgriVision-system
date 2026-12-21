@@ -11,14 +11,16 @@ import torch
 
 from ml.agrivision_ml import controlled_experiment as experiments
 from ml.agrivision_ml import inference, train as training
-from ml.agrivision_ml.frozen_dataset import FREEZE_RECORD, MANIFEST_FILES, file_sha256
+from ml.agrivision_ml.frozen_dataset import FREEZE_RECORD, REQUIRED_FILES, file_sha256
 
 
 REVIEWER = 'controlled-experiment-test-reviewer'
 VERSION = 'v20261222-02'
 DATASET = f'data/datasets/disease/maize/{VERSION}'
-# manifest.jsonl 每行的字段名；path 相对于仓库根目录。
-FIELDS = {'group': 'collection_group', 'source': 'source_version', 'split': 'usage'}
+# manifest.jsonl 每行的字段名；path 相对于仓库根目录，组用查重合并后的 group_near。
+FIELDS = {'group': 'group_near', 'source': 'source_version', 'split': 'usage'}
+# 冻结记录列出的文件：四个必需文件加上清单目录里的其他文件。
+LISTED_FILES = (*REQUIRED_FILES, 'rescan.json', 'evaluation-list-map.jsonl', 'fingerprint-gap.jsonl')
 CONFIG = 'configs/experiments/maize-c0-clean-baseline.json'
 
 
@@ -33,11 +35,20 @@ def approval(config, root):
     code = {name: file_sha256(root / name) for name in experiments.CODE}
     return {**experiments.approval_identity(config, file_sha256(root / CONFIG), code),
             'dataset_identity': 'd' * 64,
-            'content_sha256': {name: file_sha256(root / DATASET / name) for name in MANIFEST_FILES}}
+            'content_sha256': {name: file_sha256(root / DATASET / name) for name in LISTED_FILES}}
 
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def stamp(root, dataset):
+    """清单内容变了之后，重新写出与之一致的冻结记录和方法审批（测试内部使用）。"""
+    config = json.loads((root / CONFIG).read_text(encoding='utf-8'))
+    freeze = json.loads((dataset / FREEZE_RECORD).read_text(encoding='utf-8'))
+    freeze['files_sha256'] = {name: file_sha256(dataset / name) for name in LISTED_FILES}
+    freeze['method_approval']['identity'] = approval(config, root)
+    write_json(dataset / FREEZE_RECORD, freeze)
 
 
 def build_root(tmp_path):
@@ -66,7 +77,7 @@ def build_root(tmp_path):
         row = {'path': f'images/{path.name}', 'label': label, 'group': group, 'split': split,
                'source': source, 'sha256': file_sha256(path)}
         records.append({FIELDS.get(key, key): value for key, value in row.items()}
-                       | {'group_declared': group, 'group_near': group})
+                       | {'group_declared': 'declared-' + group, 'collection_group': 'unknown'})
 
     for index in range(6):
         add('a', f'pv-train-{index}', 'train', 'plantvillage-maize')
@@ -91,13 +102,13 @@ def build_root(tmp_path):
     dataset = root / DATASET
     dataset.mkdir(parents=True)
     (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(record) + '\n' for record in records), encoding='utf-8')
-    for name in ('splits.json', 'stats.json', 'rescan.json'):
+    for name in LISTED_FILES[1:]:
         write_json(dataset / name, {})
     write_json(dataset / 'provenance.json', {
         'training_admission': True, 'identity': 'd' * 64,
         'inputs': [{'role': 'source', 'path': 'inputs/source.csv', 'sha256': file_sha256(source)}]})
     freeze = {'frozen': True, 'version': VERSION, 'training_allowed': True,
-              'files_sha256': {name: file_sha256(dataset / name) for name in MANIFEST_FILES},
+              'files_sha256': {name: file_sha256(dataset / name) for name in LISTED_FILES},
               'method_approval': {'decision': 'approved', 'reviewer': REVIEWER, 'conditions_satisfied': True,
                                   'identity': approval(config, root)}}
     write_json(dataset / FREEZE_RECORD, freeze)
@@ -138,8 +149,9 @@ def test_missing_manifest_is_refused_without_falling_back_to_another_one(tmp_pat
     ('identity', 'identity 必须是非空字符串'),
     ('version', '记录的版本与配置'),
     ('wrong_type', '不是 true，清单未允许训练'),
-    # 现在的清单就是这种状态：冻结记录还没有允许训练，也没有方法审批。
-    ('current_state', '没有把 training_allowed 标为 true，清单未允许训练'),
+    # 现在的清单就是这种状态：冻结记录格式完整，但没有允许训练，也没有方法审批。
+    # 拒绝原因必须是训练未获准，而不是格式不匹配。
+    ('current_state', '^freeze.json 没有把 training_allowed 标为 true，清单未允许训练$'),
 ])
 def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault, match):
     root, dataset, freeze = build_root(tmp_path)
@@ -154,7 +166,7 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
         freeze['training_allowed'] = False
     elif fault == 'content':
         with (dataset / 'manifest.jsonl').open('a', encoding='utf-8') as stream:
-            stream.write(json.dumps({'path': 'images/0.png', 'label': 'a', 'collection_group': 'late',
+            stream.write(json.dumps({'path': 'images/0.png', 'label': 'a', 'group_near': 'late',
                                       'sha256': '0' * 64, 'source_version': 'plantvillage-maize',
                                       'usage': 'train'}) + '\n')
     elif fault == 'input':
@@ -174,6 +186,9 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
     write_json(dataset / 'provenance.json', provenance)
     if fault != 'no_record':
         write_json(dataset / FREEZE_RECORD, freeze)
+    if fault in ('admission', 'identity', 'wrong_type'):
+        # provenance.json 本身在冻结记录的覆盖范围内；改了它之后要重新冻结，才能单独检验准入标记。
+        stamp(root, dataset)
     refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
 
 
@@ -191,14 +206,49 @@ def test_approval_must_come_from_an_accepted_reviewer_for_this_exact_source(tmp_
     refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
 
 
-def test_incomplete_freeze_record_is_refused(tmp_path, monkeypatch):
+def test_freeze_record_lists_the_files_and_their_hashes(tmp_path, monkeypatch):
     root, dataset, freeze = build_root(tmp_path)
-    del freeze['files_sha256']['rescan.json']
+    del freeze['files_sha256']['rescan.json']  # 必需文件之外的文件可以不列出
+    del freeze['method_approval']['identity']['content_sha256']['rescan.json']
     write_json(dataset / FREEZE_RECORD, freeze)
-    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '逐一列出')
-    freeze['files_sha256']['rescan.json'] = 'not-a-hash'
-    write_json(dataset / FREEZE_RECORD, freeze)
-    refused(root, root / 'artifacts/experiments/run-2', monkeypatch, '不是小写的 SHA256')
+    plan = experiments.run(root / CONFIG, root / 'artifacts/experiments/run-0', root=root)
+    assert set(plan['identity']['content_sha256']) == set(LISTED_FILES) - {'rescan.json'}
+    # (登记的条目, 是否把该文件从磁盘移走, 期望的拒绝原因)；stats.json 这一项只删除登记，不新增条目。
+    cases = (('stats.json', False, '必须列出'), ('rescan.json', True, '列出的文件不存在'),
+             ('nested/splits.json', False, '条目无效'), (FREEZE_RECORD, False, '条目无效'))
+    for name, removed, message in cases:
+        altered = json.loads(json.dumps(freeze))
+        if name == 'stats.json':
+            del altered['files_sha256'][name]
+        else:
+            altered['files_sha256'][name] = '0' * 64
+        write_json(dataset / FREEZE_RECORD, altered)
+        if removed:
+            (dataset / name).unlink()
+        refused(root, root / 'artifacts/experiments/run-1', monkeypatch, message)
+    (dataset / 'rescan.json').write_text('{}', encoding='utf-8')
+    restored = json.loads(json.dumps(freeze))
+    restored['files_sha256']['rescan.json'] = '0' * 64
+    write_json(dataset / FREEZE_RECORD, restored)
+    refused(root, root / 'artifacts/experiments/run-2', monkeypatch,
+            'rescan.json 的内容与冻结记录的哈希不一致')
+
+
+def test_rows_are_selected_by_usage_and_grouped_by_the_merged_group(tmp_path, monkeypatch):
+    root, dataset, _ = build_root(tmp_path)
+    # 同一组在 usage 上分开出现在 train 和 dev 时必须拒绝；原来的 split 字段不参与筛选。
+    rows = [json.loads(line) for line in (dataset / 'manifest.jsonl').read_text(encoding='utf-8').splitlines()]
+    rows[0]['split'], rows[-2]['split'] = 'val', 'train'
+    rows[0]['group_declared'] = rows[-2]['group_declared'] = 'shared-declared-group'
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+    stamp(root, dataset)
+    plan = experiments.run(root / CONFIG, root / 'artifacts/experiments/run-0', root=root)
+    assert (plan['train_images'], plan['development_images']) == (15, 10)
+    assert plan['identity']['content_sha256']['manifest.jsonl'] == file_sha256(dataset / 'manifest.jsonl')
+    rows[-2]['group_near'] = rows[0]['group_near']
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+    stamp(root, dataset)
+    refused(root, root / 'artifacts/experiments/run-1', monkeypatch, '同时出现在训练和开发划分中')
 
 
 def test_changed_initialization_weights_are_refused(tmp_path, monkeypatch):

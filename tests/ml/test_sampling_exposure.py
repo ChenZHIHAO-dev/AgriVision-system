@@ -86,10 +86,6 @@ def test_class_without_any_usable_source_is_rejected():
     del records[0]['source']
     with pytest.raises(ValueError, match='explicit source on every train row'):
         plan(records)
-    records = rows()
-    records[3]['group'] = 'g1'  # 同一个组不能同时属于两个来源
-    with pytest.raises(ValueError, match='one class and one source'):
-        plan(records)
 
 
 def test_draws_above_group_cap_move_to_other_groups_then_are_dropped():
@@ -105,6 +101,19 @@ def test_draws_above_group_cap_move_to_other_groups_then_are_dropped():
     starved, starved_plan = plan(records, labels=('a',), max_image_draws_per_epoch=1, max_group_draws_per_epoch=1)
     assert sum(starved) == pytest.approx(2.) and starved_plan['exposure']['reduced_draws'] == {'a': 1.}
     assert [cell['max_draws_per_epoch'] for cell in starved_plan['exposure']['cells']] == [1, 1]
+
+
+def test_a_group_with_several_classes_is_capped_within_each_class():
+    # 田间采集批次组可以同时含有两个类别；每个类别在自己的预算内使用这个组，上限分别计算。
+    records = [{'label': 'a', 'source': 'field', 'group': 'session', 'split': 'train'}] * 3
+    records += [{'label': 'b', 'source': 'field', 'group': 'session', 'split': 'train'}] * 3
+    weights, described = plan(records, max_group_draws_per_epoch=2)
+    cells = {(cell['label'], cell['source']): cell for cell in described['exposure']['cells']}
+    assert cells['a', 'field']['effective_groups'] == cells['b', 'field']['effective_groups'] == 1
+    assert sum(weights[:3]) == pytest.approx(2.) and sum(weights[3:]) == pytest.approx(2.)
+    draws = list(ExposureSampler(weights, records, max_image_draws=2, max_group_draws=2, seed=7))
+    by_class = Counter((records[index]['label']) for index in draws)
+    assert by_class == {'a': 2, 'b': 2} and len(draws) == described['draws_per_epoch']
 
 
 @pytest.mark.parametrize('changes', [
