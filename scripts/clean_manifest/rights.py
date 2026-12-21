@@ -111,7 +111,9 @@ def source_rights(row, root) -> dict:
 def held_rights(verdicts: dict, hold: dict) -> dict:
     """The same verdicts with training kept unknown: the configuration holds a source whose
     evidence a person has not checked yet, whatever the catalog already says."""
-    training = {**verdicts[TRAINING_USE], "value": UNKNOWN, "problem": HELD}
+    training = verdicts[TRAINING_USE]
+    if training["value"] != "not_allowed":
+        training = {**training, "value": UNKNOWN, "problem": HELD}
     return {**verdicts, TRAINING_USE: training, "held": hold}
 
 

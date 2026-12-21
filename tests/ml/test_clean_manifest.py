@@ -493,3 +493,10 @@ def test_equivalence_check_rejects_duplicate_rows(world):
         stream.write(path.read_text(encoding="utf-8").splitlines()[0] + "\n")
     result = compare(world.root / FORMAL, folder)
     assert result["identical"] is False and result["differences"]["candidate_duplicate_sample_ids"]
+
+
+def test_a_configured_hold_never_weakens_an_explicit_refusal(world):
+    verdicts = rights.source_rights({"allowed_uses": {"training": {"value": "not_allowed"}}}, world.root)
+    held = rights.held_rights(verdicts, {"reason": "awaiting_check"})
+    assert held["training"]["value"] == "not_allowed"
+    assert rights.training_reason(held, "research")["code"] == rights.REFUSED_CODE
