@@ -1,6 +1,5 @@
 """The expansion references frozen images instead of rewriting or copying them."""
 import csv,hashlib,json
-from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image

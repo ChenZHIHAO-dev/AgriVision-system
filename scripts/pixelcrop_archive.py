@@ -2,7 +2,7 @@
 Partial acquisition verifies Content-Range and each ZIP member CRC, not the unacquired archive MD5.
 """
 from __future__ import annotations
-import io,json,re,zipfile,zlib,base64
+import io,json,zipfile,zlib,base64
 from pathlib import Path
 import httpx
 class RangeReader(io.RawIOBase):
@@ -71,7 +71,7 @@ def rar_index(reader):
  if header.get('crc32')and f'{zlib.crc32(payload)&0xffffffff:08x}'!=header['crc32']:raise ValueError('Quick-open checksum differs')
  rows=[];p=0
  while p<len(payload):
-  expected=int.from_bytes(payload[p:p+4],'little');start=p;p+=4;length,q=vint(payload,p);end=q+length
+  expected=int.from_bytes(payload[p:p+4],'little');p+=4;length,q=vint(payload,p);end=q+length
   if zlib.crc32(payload[p:end])&0xffffffff!=expected:raise ValueError('Cached header checksum differs')
   flags,q=vint(payload,q);offset,q=vint(payload,q);n,q=vint(payload,q);cached=payload[q:q+n];info=rar_header(cached)
   if info['kind']==2 and not info['directory']:

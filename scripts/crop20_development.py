@@ -14,7 +14,6 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
-import random
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -318,43 +317,6 @@ def cache_key(teacher_sha, code_identity, ordered_manifest, dtype='float32'):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def graph_audit(database, manifest):
-    """Typed image closure against retained acquisition/source graph, read-only.
-
-    SQLite's broad tokens only retrieve possible rows. Recheck typed image
-    fields before accepting an edge; arbitrary model/manifest SHA and collection
-    URLs must not propagate. Historical `protected` flag is recorded, not
-    silently treated as a current final image.
-    """
-    import sqlite3
-    con = sqlite3.connect(Path(database).resolve().as_uri() + '?mode=ro', uri=True)
-    queue = collections.deque(set().union(*(image_tokens(r) for r in manifest)))
-    queried, matched = set(), {}
-    mapping = {'byte':'sha','pixel':'sha','path':'path','uuid':'uuid','photo_url':'url'}
-    try:
-        while queue:
-            token = queue.popleft()
-            if token in queried or token[0] not in mapping:
-                continue
-            queried.add(token)
-            for rid, doc, locator, protected, fields in con.execute(
-                'SELECT r.id,r.doc,r.locator,r.protected,r.fields FROM tokens t JOIN records r ON t.record=r.id WHERE t.kind=? AND t.value=?',
-                (mapping[token[0]],token[1])):
-                if rid in matched:
-                    continue
-                data = json.loads(fields)
-                if token not in image_tokens(data):
-                    continue
-                matched[rid] = {'graph_record':rid,'doc':doc,'locator':locator,'historical_protected_flag':protected,'image_fields':data}
-                queue.extend(image_tokens(data) - queried)
-    finally:
-        con.close()
-    combined = manifest + [{**r['image_fields'],'role':'graph_evidence'} for r in matched.values()]
-    components, edges = relation_components(combined)
-    return {'queried_image_tokens':len(queried),'matched_records':list(matched.values()),
-            'components':components,'edges':edges,'graph_parent_sha256':digest(database),
-            'semantics':'Only typed image identities propagate; historical protected flag is exposure metadata, not proof of current-final membership.',
-            'limits':['Source graph was frozen before latest acquisition; bound render/raw receipt supplies current77 identities.','Missing wheat mapping, undocumented same-object and missing pixel hashes remain unknown.']}
 
 
 def main():

@@ -74,7 +74,7 @@ def test_pid_parse_and_update_provenance():
 
 
 def test_owned_descendant_cleanup(tmp_path):
-    import json,os,subprocess,sys,time
+    import os,sys,time
     from scripts.maize_field_development import cleanup_owned_tree, start_owned
     if os.name!='nt': pytest.skip('Windows owned JobObject fixture')
     pidfile=tmp_path/'descendant.txt'

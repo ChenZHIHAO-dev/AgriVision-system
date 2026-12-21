@@ -2,7 +2,7 @@
 Training manifests are read only. The candidate sheet is manually reviewed before any challenge scores.
 """
 from __future__ import annotations
-import csv,hashlib,json,math
+import hashlib,json,math
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from PIL import Image,ImageOps,ImageDraw

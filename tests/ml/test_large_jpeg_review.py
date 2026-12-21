@@ -1,15 +1,11 @@
 """Synthetic headers/processes only; never decode real dataset images."""
 import csv
 import hashlib
-from io import BytesIO
-import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import zipfile
 
-from PIL import Image
 import pytest
 
 from scripts import review_large_jpegs as review

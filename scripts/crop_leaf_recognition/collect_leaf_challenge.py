@@ -2,7 +2,7 @@
 Photos are not yet accepted as leaf-only until manual visual QC. Do not modify old data.
 """
 from __future__ import annotations
-import argparse,csv,hashlib,json,re,time
+import csv,hashlib,json,re,time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path

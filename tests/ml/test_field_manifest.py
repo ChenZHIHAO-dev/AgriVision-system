@@ -1,7 +1,6 @@
 """田间开发清单必须保留冻结基线、整日分组和独立最终测试的排除边界。"""
 import csv
 import hashlib
-from pathlib import Path
 
 import numpy as np
 from PIL import Image

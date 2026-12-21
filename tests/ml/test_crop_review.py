@@ -1,6 +1,5 @@
 """玉米/花生筛选入口：来源限制、人工决定和复用预处理的行为回归测试。"""
 import json
-from pathlib import Path
 
 import numpy as np
 from PIL import Image

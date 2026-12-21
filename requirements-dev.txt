@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8,<10
+ruff==0.17.7
+vulture==2.16

@@ -1,8 +1,6 @@
 """自监督对照必须保留固定分组、原test隔离和内层选头边界。"""
 import csv
-import hashlib
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np

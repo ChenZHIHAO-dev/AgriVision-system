@@ -157,7 +157,7 @@ npm run build:app
 .\.venv\Scripts\python.exe scripts/model_workspace.py --task disease/maize --plan v2-balanced-001
 ```
 
-新通用分类对照的配置在 `configs/models/classification-v2.json`，输出按 `artifacts/experiments/<任务>/<作物>/<实验ID>` 保存；每次实际参数另写入输出包的 `metadata.json.training_config`。网络定义仍共用 `ml/agrivision_ml/model.py`，架构ID在同目录 `__init__.py`；换网络不需要复制一份小麦/玉米训练器。胡萝卜检测、萝卜旧冻结特征试验与作物保留蒸馏继续使用登记的专用入口，历史脚本不因整理迁移。
+新通用分类对照的配置在 `configs/models/classification-v2.json`，输出按 `artifacts/experiments/<任务>/<作物>/<实验ID>` 保存；每次实际参数另写入输出包的 `metadata.json.training_config`。网络定义仍共用 `ml/agrivision_ml/model.py`，架构ID在同目录 `__init__.py`；换网络不需要复制一份小麦/玉米训练器。胡萝卜检测、萝卜旧冻结特征试验与作物保留蒸馏继续使用登记的专用入口，受冻结清单约束的源码保持原身份；已确认退役的工具从历史归档追溯。
 
 模型代码按职责查找，入口约定见 [tasks/AGENTS.md](ml/agrivision_ml/tasks/AGENTS.md)：
 
@@ -171,7 +171,7 @@ npm run build:app
 | 真正共用的读图、分组、划分与来源传输 | `preprocessing/` |
 | 通用分类训练、校准、推理 | `train.py`、`calibrate.py`、`inference.py`，以明确清单/标签区分任务与作物 |
 
-旧模块路径保留兼容入口，实际实现只有一份。玉米等复用通用算法，通过作物配置区分，不另外复制训练器；萝卜、胡萝卜、叶片改进和 round2 已记录源码身份的历史脚本保持原路径，按其配方执行。审核命令可能写筛选表，即使参数名是 `--check` 也要先读帮助；无参数解析的花生来源和台湾审核入口不通过附加 `--help` 试探。
+旧模块路径保留兼容入口，实际实现只有一份。玉米等复用通用算法，通过作物配置区分，不另外复制训练器；萝卜、胡萝卜、叶片改进和 round2 的冻结执行源码保持身份，已退役辅助工具见卫生清单。审核命令可能写筛选表，即使参数名是 `--check` 也要先读帮助；无参数解析的花生来源和台湾审核入口不通过附加 `--help` 试探。
 
 训练流程按以下顺序执行：
 
@@ -267,6 +267,8 @@ npm run build:app
 
 保留旧头的后续对照直接复用同一特征缓存，只在CPU训练新增四行分类头。入口 `python -m scripts.crop20_retained_head --approval <独立执行批准JSON>` 检查精确输入/源码身份及启动前内存；实验ID已用过时拒绝重跑。先保存 `head-state.pt`、`logits.pt`、抽样账本和开发指标，数值门槛及内存条件均满足才尝试生成完整模型包。当前R3因土豆召回未达门槛而跳过合包，`head-state.pt`不能当作共享推理入口需要的 `weights.pt`。失败的两次内存预检、预算和最终结果均留在本机记录中。
 
+已退役的一次性工具见 `configs/hygiene.json`；原字节与移除清单在 `artifacts/history.zip` 的 `_cleanup/hygiene-20261212.json`。旧土豆24图请求批次已经结束，失败结果及预算保留；后续采集使用新的有界方案，不恢复旧入口重置额度。历史执行前说明也在该批归档的 `before/README.md` 中，查阅时不覆盖现有文件。
+
 现用包必须成对保留 `weights.pt` 与 `metadata.json`，并保留标签顺序、输入处理、温度、门槛和版本。`development_only=true` 包不供 API 正常调用；不要手工改状态字段来代替质量验收。内部高分、独立来源结果和田间验证分开解释。
 
 胡萝卜新增开发入口 `scripts/carrot_disease/develop_optima.py`，配方为 `configs/experiments/carrot-lr-earlystop.json`。它仅使用固定 train/val，保留最终日期；先只读查看计划：
@@ -305,6 +307,25 @@ uv pip install --python .venv/Scripts/python.exe -r requirements-speech.txt
 服务器保留现用代码、模型、持久数据及必要回滚版本。每次农业部署使用独立暂存目录 `/tmp/agrivision-deploy-<发布号>/`，不要向 `/home/admin` 散放通用名称的包、脚本或计划文件。部署完成后，核对暂存范围、服务/软链接/回滚引用，再清理已使用完的传输副本；仍有独立追溯价值的内容才下载到本机被忽略的 `artifacts/`，核验完整性后处理远端原件，不为可再生副本重复建立归档。可复用的部署规则整理进源码仓库；历史包、配置备份和候选权重不直接上传 GitHub。清单与处理记录留在本机 `docs/local/`。
 
 ## 7. 日常检查与排障
+
+仓库卫生检查不构建客户端、不训练或部署：
+
+```powershell
+npm run check:hygiene
+npm run test:hygiene
+# 每个新checkout启用本仓库提交卡点；已有自定义hook时保留并提示整合
+npm run setup:hygiene
+# 提交前核对暂存区的文件名和Markdown链接（读取索引版本）
+npm run check:repository:staged
+# Python死代码辅助报告，需核对兼容参数和测试替身
+npm run audit:python
+```
+
+首次准备开发工具使用 `uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt` 及 `npm ci --ignore-scripts`；现有环境不用重复安装。`check:hygiene` 串行运行命名/链接/冻结身份校验、Knip产品入口分析和Ruff F401/F841；Ruff优先使用项目`.venv`，CI使用已配置的Python。Knip从`pages.json`读取实际页面，显式保留App、类型声明和音频worklet，不执行Uni-app的Vite插件。
+
+新增/改名源码及测试禁止`_old`、`_bak`、`_copy`、`_v[0-9]`；原冻结清单及其25个逐项SHA验证通过的快照保留例外。`configs/hygiene.json`禁止退役源码回流；不更新旧冻结哈希来掩盖变化。Markdown普通/图片/引用式本地链接均检查，暂存模式以Git索引判断目标存在，代码块中的示例不当真链接。独立`hygiene.yml`在push/PR执行；Python冻结训练源码不自动格式化，公共兼容导出保持显式再导出。
+
+Vulture是补充发现命令，未纳入硬性CI：现有图像接口的兼容查询参数和测试替身形参仍可能报告未使用，不能据此删接口参数或放宽测试。硬卡点由上述Ruff、Knip及卫生脚本承担。
 
 ```powershell
 npm run typecheck

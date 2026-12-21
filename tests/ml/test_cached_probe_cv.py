@@ -1,8 +1,6 @@
 """共享冻结特征只省骨干计算，不能省掉折隔离、缓存身份和最终测试隔离。"""
 import csv
-import hashlib
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np

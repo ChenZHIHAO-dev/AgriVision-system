@@ -1,7 +1,6 @@
 """Protect final-source isolation, experiment identity and diagnostic metric meaning."""
 from copy import deepcopy
 import json
-from pathlib import Path
 
 import pytest
 

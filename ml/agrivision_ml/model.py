@@ -7,7 +7,7 @@ from torch import nn
 
 from . import DINOV2_VITB14_REG4, MOBILENET_V4
 # 保留公共导入，已有调用方可继续从 model 导入这些定义。
-from .augmentation import MEAN, STD, preprocessing
+from .augmentation import MEAN as MEAN, STD as STD, preprocessing as preprocessing
 
 
 # 接入新架构时，输出列数应与本轮标签数一致，并提供 train.py 冻结骨干时要单独训练的 classifier。

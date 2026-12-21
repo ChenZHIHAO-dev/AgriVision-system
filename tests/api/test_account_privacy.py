@@ -160,7 +160,6 @@ def test_basic_context_choices_never_call_provider_until_user_asks_again(
 ):
     from dataclasses import replace
     import httpx
-    from app.chat import Chat
 
     app = app_at(tmp_path, admin_hash)
     app.state.chat.settings = replace(

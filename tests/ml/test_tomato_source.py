@@ -1,5 +1,4 @@
 """番茄来源审计不能把待筛图当人工保留，也不能保留跨标签同像素图。"""
-import json
 from pathlib import Path
 
 from PIL import Image

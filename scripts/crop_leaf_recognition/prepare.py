@@ -4,7 +4,7 @@ Author disease labels establish crop identity only. Original disease test/unsupp
 are never training/validation inputs. Only new prepared leaf ROI files are materialized.
 """
 from __future__ import annotations
-import argparse,csv,hashlib,json,random
+import argparse,csv,hashlib,json
 from collections import defaultdict,Counter
 from pathlib import Path
 from PIL import Image,ImageOps,ImageDraw

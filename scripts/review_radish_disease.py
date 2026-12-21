@@ -1,6 +1,6 @@
 """Review radish source in capture-time order before any model prediction or split."""
 from __future__ import annotations
-import csv,json,math,re
+import csv,json,math
 from collections import defaultdict
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageOps

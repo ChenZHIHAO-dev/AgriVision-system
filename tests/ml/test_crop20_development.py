@@ -1,7 +1,6 @@
 """Pure metadata and opaque-byte fixtures. Never import torch/Pillow or decode."""
 import hashlib
 import importlib.util
-import pickle
 import zipfile
 from pathlib import Path
 

@@ -5,7 +5,6 @@ import json
 
 from PIL import Image
 import pytest
-import torch
 from torch import nn
 
 from ml.agrivision_ml import train as training

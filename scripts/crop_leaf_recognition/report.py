@@ -2,7 +2,6 @@
 from __future__ import annotations
 import argparse,csv,gc,hashlib,json,time
 from pathlib import Path
-from collections import Counter
 import numpy as np
 import torch
 from ml.agrivision_ml.inference import Predictor
@@ -65,7 +64,7 @@ def main(args):
  torch.set_num_threads(4);output=args.output.resolve();config=load(args.cohorts);assert config['frozen_before_predictions'];selection=load(output/'selection-before-final.json');policy=load(output/'pre-evaluation-policy-lock.json');chosen=selection['selected'];candidate=ROOT/chosen['bundle'];assert sha(candidate/'weights.pt')==chosen['weights_sha256']and sha(candidate/'metadata.json')==chosen['metadata_sha256'];assert sha(TEACHER/'weights.pt')==policy['baseline_weights_sha256']
  if(output/'report-cohorts-lock.json').exists():raise FileExistsError('Final report already started; no silent repeat')
  cohorts=[{'name':'old779','manifest':str((DATA/'frozen-final779.csv').relative_to(ROOT)),'role':'previously_seen_regression'},{'name':'root82','manifest':str((DATA/'root-regression82.csv').relative_to(ROOT)),'role':'previously_seen_root_regression'},{'name':'dev915','manifest':str((DATA/'manifest.csv').relative_to(ROOT)),'role':'previously_seen_16class_development_regression','split':'test'},{'name':'radish-held-leaf','manifest':str((DATA/'radish-same-source-held-leaf.csv').relative_to(ROOT)),'role':'same_source_prior_disease_test_transfer','domain':'same_source_leaf'},{'name':'radish-prior-mosaic','manifest':str((DATA/'radish-prior-disease-mosaic.csv').relative_to(ROOT)),'role':'same_source_prior_disease_external_transfer','domain':'same_source_leaf'}]+config['cohorts'];prepared={};identities=[]
- fixed=read_manifest(DATA/'manifest.csv')+rows(DATA/'frozen-final779.csv')+rows(DATA/'root-regression82.csv');blocked={key:{r[key]for r in fixed}for key in ['path','sha256','group']};development=[r for r in fixed if r.get('split')in ['train','val']];seen_new={key:set()for key in blocked}
+ fixed=read_manifest(DATA/'manifest.csv')+rows(DATA/'frozen-final779.csv')+rows(DATA/'root-regression82.csv');blocked={key:{r[key]for r in fixed}for key in ['path','sha256','group']};seen_new={key:set()for key in blocked}
  for cohort in cohorts:
   path=ROOT/cohort['manifest'];items=read_manifest(path)
   if cohort.get('manifest_sha256'):assert sha(path)==cohort['manifest_sha256']
