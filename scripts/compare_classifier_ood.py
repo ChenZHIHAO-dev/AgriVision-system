@@ -20,7 +20,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-CODE = ('scripts/compare_classifier_ood.py', 'scripts/Invoke-BoundedWorker.ps1',
+from ml.agrivision_ml.review import has_accepted_reviewer
+CODE = ('scripts/compare_classifier_ood.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'ml/agrivision_ml/ood_comparison.py', 'ml/agrivision_ml/ood.py',
         'ml/agrivision_ml/inference.py', 'ml/agrivision_ml/organ.py',
         'ml/agrivision_ml/model.py', 'ml/agrivision_ml/__init__.py',
@@ -204,7 +205,7 @@ def main():
         print(json.dumps(current, ensure_ascii=False, indent=2)); return
     approval = json.loads(args.approval.read_text(encoding='utf-8'))
     if (approval.get('decision') not in ('approved', 'conditionally_approved')
-            or approval.get('reviewer') != 'independent_gpt_6_1_sol'
+            or not has_accepted_reviewer(approval)
             or approval.get('conditions_satisfied') is not True or approval.get('identity') != current):
         raise PermissionError('Exact independent OOD execution approval required')
     write_new(output / 'identity.json', current); write_new(output / 'approval.json', approval)

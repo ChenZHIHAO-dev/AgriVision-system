@@ -21,6 +21,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 BASE_PHASES = ('features', 'affine', 'retained', 'select', 'export')
 CALIBRATED_PHASES = ('retained-calibrated', 'select-calibrated', 'export-calibrated')
@@ -32,7 +33,7 @@ SAMPLING_POLICY = {'class':'equal', 'role':'available', 'group_power':.5,
                    'max_row_weight_ratio':4, 'cell_fields':['label','role'],
                    'source_quotas':False, 'replacement':True}
 FIELDS = ('path', 'label', 'group', 'sha256', 'split', 'archive', 'member', 'crop_box')
-CODE = ('scripts/crop_expansion_heads.py', 'ml/agrivision_ml/linear_probe.py',
+CODE = ('scripts/crop_expansion_heads.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/linear_probe.py',
         'ml/agrivision_ml/head_adaptation.py', 'ml/agrivision_ml/model.py',
         'ml/agrivision_ml/inference.py', 'ml/agrivision_ml/organ.py', 'ml/agrivision_ml/leaf_gate.py', 'ml/agrivision_ml/train.py',
         'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/sampling.py',
@@ -143,7 +144,7 @@ def identity(root, path, config, phase):
         sampling_review=load(confined(root,config['sampling_review']))
         diagnostics=load(confined(root,config['sampling_diagnostics']))
         if (config.get('sampling_policy') != SAMPLING_POLICY
-                or sampling_review.get('reviewer') != 'independent_gpt_6_1_sol'
+                or not has_accepted_reviewer(sampling_review)
                 or sampling_review.get('decision') != 'approved_method_only_optionB'
                 or diagnostics.get('independent_method_review',{}).get('sha256') != config['inputs'].get(config['sampling_review'])
                 or diagnostics.get('input_manifest') != config['manifests']['train']):
@@ -153,7 +154,7 @@ def identity(root, path, config, phase):
         if (config.get('calibration_policy') != CALIBRATION_POLICY
                 or config.get('selection_arms') != ['retained-calibrated']
                 or config.get('selection_stage') != 'select-calibrated'
-                or calibration_review.get('reviewer') != 'independent_gpt_6_1_sol'
+                or not has_accepted_reviewer(calibration_review)
                 or calibration_review.get('decision') != 'approved_method_only_single_posthoc_candidate'):
             raise ValueError('Only the independently reviewed single suffix-bias candidate is allowed')
     elif (config.get('selection_arms',['retained','affine']) != ['retained','affine']
@@ -551,7 +552,7 @@ def main():
     write(receipt,{'worker_pid':os.getpid(),'status':'preflight','phase':args.phase})
     try:
         current=identity(ROOT,path,config,args.phase);approval=load(confined(ROOT,str(args.approval))) if args.approval else {}
-        if (approval.get('reviewer')!='independent_gpt_6_1_sol' or approval.get('conditions_satisfied') is not True
+        if (not has_accepted_reviewer(approval) or approval.get('conditions_satisfied') is not True
                 or approval.get('decision') not in {'approved','conditionally_approved'} or approval.get('identity')!=current):
             raise PermissionError('Exact independent M2 phase approval required')
         output=confined(ROOT,config['output'])/args.phase

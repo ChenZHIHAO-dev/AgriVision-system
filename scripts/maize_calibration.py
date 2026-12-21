@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ml.agrivision_ml.adaptation import assert_fusion_compatible, average_state_dicts
 from ml.agrivision_ml.teacher_features import rows_for_plan, validation_metrics
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 ALPHAS = (0.0, 0.25, 0.5, 0.75, 1.0)
 
@@ -177,6 +178,7 @@ def identity(config_path, config, phase):
         raise ValueError("Calibration environment differs from the pinned recipe")
     return {"scope": "maize_val_only_calibration_" + phase, "phase": phase,
             "worker_sha256": digest(__file__), "config_sha256": digest(config_path),
+            "review_sha256": digest(ROOT / "ml/agrivision_ml/review.py"),
             "inputs": inputs, "labels": config["labels"], "val_images": 1748,
             "field_images": 391, "pretoria_images": 370, "GPU": phase == "wise",
             "resources": config["resources"][phase], "policy": config["policy"],
@@ -364,7 +366,7 @@ def main():
     if not args.execute:
         print(json.dumps(expected, indent=2)); return
     approval = load(contained(args.approval)) if args.approval else {}
-    if (approval.get("decision") != "approved" or approval.get("reviewer") != "independent_gpt_6_1_sol"
+    if (approval.get("decision") != "approved" or not has_accepted_reviewer(approval)
             or approval.get("conditions_satisfied") is not True or approval.get("identity") != expected):
         raise ValueError("Exact independent calibration phase approval required")
     if args.phase != "wise":
@@ -404,6 +406,7 @@ def main():
         save(output / "identity.json", expected); save(output / "approval.json", approval)
         with zipfile.ZipFile(output / "source.zip", "x", compression=zipfile.ZIP_DEFLATED) as snapshot:
             snapshot.write(__file__, "scripts/maize_calibration.py")
+            snapshot.write(ROOT / "ml/agrivision_ml/review.py", "ml/agrivision_ml/review.py")
             snapshot.write(config_path, config_path.relative_to(ROOT).as_posix())
             for name in expected["inputs"]:
                 if name.endswith(".py"):

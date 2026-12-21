@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 
 import torch
+from .review import has_accepted_reviewer
 
 
 POINT = {'leaf_probability_min': .95, 'leaf_margin_min': .2, 'temperature': 1.}
@@ -282,7 +283,7 @@ def load_leaf_gate(bundle, metadata, state, *, allow_experimental_leaf_gate=Fals
     for key in ('feature_cache_sha256', 'selection_lock_sha256', 'm1_implementation_sha256',
                 'validation_row_identity_sha256', 'expert_registry_snapshot_sha256'):
         _sha(report['bindings'].get(key), key)
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol'
+    if (not has_accepted_reviewer(approval)
             or approval.get('decision') not in {'approved', 'conditionally_approved'}
             or approval.get('conditions_satisfied') is not True
             or approval.get('scope') != 'selective_leaf_routing_validation'

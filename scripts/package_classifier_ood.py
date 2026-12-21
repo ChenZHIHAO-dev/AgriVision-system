@@ -23,11 +23,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.compare_classifier_ood import confined, final_affine_layer, read_csv, sha, write_new
+from ml.agrivision_ml.review import has_accepted_reviewer
 
 
 PHASES = ('export-development', 'select', 'export-final', 'score-final', 'package')
 ROW_FIELDS = ('path', 'label', 'group', 'sha256', 'split', 'archive', 'member', 'crop_box')
-CODE = ('scripts/package_classifier_ood.py', 'scripts/compare_classifier_ood.py',
+CODE = ('scripts/package_classifier_ood.py', 'ml/agrivision_ml/review.py', 'scripts/compare_classifier_ood.py',
         'scripts/Invoke-BoundedWorker.ps1', 'scripts/audit_training_overlap.py',
         'ml/agrivision_ml/ood_comparison.py', 'ml/agrivision_ml/ood.py',
         'ml/agrivision_ml/inference.py', 'ml/agrivision_ml/model.py', 'ml/agrivision_ml/organ.py', 'ml/agrivision_ml/leaf_gate.py',
@@ -634,7 +635,7 @@ def create_derived_bundle(root, config, output):
 def execute_phase(config_path, config, args):
     current = identity(ROOT, config_path, config, args.phase)
     approval = load(confined(ROOT, str(args.approval))) if args.approval else {}
-    if (approval.get('reviewer') != 'independent_gpt_6_1_sol' or approval.get('conditions_satisfied') is not True
+    if (not has_accepted_reviewer(approval) or approval.get('conditions_satisfied') is not True
             or approval.get('decision') not in {'approved', 'conditionally_approved'} or approval.get('identity') != current):
         raise PermissionError('Exact independent phase execution approval required')
     output = confined(ROOT, config['output'])
