@@ -216,6 +216,15 @@ def test_licence_and_affirmative_status_do_not_substitute_for_source_evidence(tm
     assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
 
 
+def test_incomplete_denial_for_same_source_is_not_ignored_beside_an_allow(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    denied = deepcopy(config["evaluation_authorizations"][0])
+    denied.update(id="incomplete-denial", decision="not_allowed")
+    del denied["scope"]["run_ids"]
+    config["evaluation_authorizations"].append(denied)
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
 @pytest.mark.parametrize("key", ["purpose", "evidence", "decision"])
 def test_missing_affirmative_source_decision_fields_reject(tmp_path, key):
     config, run = authorization_fixture(tmp_path)

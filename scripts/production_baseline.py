@@ -273,7 +273,8 @@ def authorize_evaluation(run, row, rights, manifest_sha, rights_sha, bindings):
         return "pending_review"
     relevant = [entry for entry in bindings
                 if entry["binding"].get("source", {}).get("id") == rights.get("source")
-                and run["id"] in entry["binding"].get("scope", {}).get("run_ids", [])]
+                and (not entry["binding"].get("scope", {}).get("run_ids")
+                     or run["id"] in entry["binding"].get("scope", {}).get("run_ids", []))]
     if len(relevant) != 1:
         return "missing_or_conflicting_source_decision"
     entry = relevant[0]
