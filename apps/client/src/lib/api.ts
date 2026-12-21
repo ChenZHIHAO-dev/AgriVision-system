@@ -6,6 +6,7 @@ export type { DataMode } from './transport'
 import { crops, type Crop } from './crops'
 export type { Crop } from './crops'
 export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
+export type PhotoOrgan = 'leaf' | 'edible_organ' | 'whole_plant' | 'unknown'
 export interface DocumentAttachment {
   id: string
   name: string
@@ -67,6 +68,18 @@ export interface LesionDetection {
   score: number
   box: [number, number, number, number]
 }
+export interface PhotoRouting {
+  crop_id: string | null
+  crop_name: string
+  crop_source: 'model' | 'user_confirmed' | 'user_manual_trial'
+  crop_candidates: { id: string; name: string; score: number }[]
+  crop_model_version: string | null
+  organ: PhotoOrgan
+  organ_name: string
+  organ_source: 'model' | 'unavailable' | 'user_confirmed' | 'unspecified'
+  organ_status: 'recognized' | 'uncertain' | 'unvalidated' | 'unavailable'
+  decision: string
+}
 export interface ImageEvidence {
   image_id: string
   image_index: number
@@ -75,6 +88,25 @@ export interface ImageEvidence {
   model_version: string | null
   candidates: { id: string; name: string; score: number }[]
   quality_issues: string[]
+  manual_trial?: {
+    source: 'user_manual_trial'
+    crop_id: Crop
+    leaf_confirmed: true
+    model_version: string | null
+    original_organ: PhotoOrgan
+    original_organ_status: string
+  }
+  organ?: PhotoOrgan
+  organ_source?: 'user_confirmed' | 'unspecified' | 'model' | 'unavailable'
+  routing?: PhotoRouting | null
+  rejection_reason?: string | null
+  ood?: {
+    status: 'calibrated' | 'uncalibrated' | 'unavailable'
+    method: string | null
+    score: number | null
+    threshold: number | null
+    rejected: boolean | null
+  } | null
   prediction_type?: 'lesion_detection'
   detections?: LesionDetection[]
   box_format?: 'normalized_xyxy'
@@ -145,6 +177,7 @@ export interface CaseRecord {
     id: string
     url?: string
     quality: { issues: string[]; width: number; height: number }
+    manual_trial?: ImageEvidence['manual_trial']
     created_at: string
   }[]
   messages: Message[]
@@ -158,6 +191,11 @@ export interface CropIdentification {
   candidates: { id: string; name: string; score: number }[]
   model_version: string | null
   quality_issues: string[]
+  organ?: PhotoOrgan
+  organ_source?: 'model' | 'unavailable'
+  organ_status?: 'recognized' | 'uncertain' | 'unvalidated' | 'unavailable'
+  organ_score?: number | null
+  organ_candidates?: { id: string; score: number }[]
 }
 export interface ModelScope {
   ready: boolean
@@ -176,6 +214,10 @@ export interface VoiceTranscript {
   processing_seconds: number
 }
 export interface Meta {
+  owner_local_trial?: {
+    manual_leaf_trial: boolean
+    crops: { crop: Crop; name: string; version: string }[]
+  }
   speech?: {
     ready: boolean
     formats: string[]
