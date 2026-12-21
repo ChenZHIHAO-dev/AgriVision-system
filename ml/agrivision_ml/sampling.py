@@ -82,7 +82,7 @@ def _integer_split(values):
 def _plan_cells(rows, indices, budget, *, power, max_ratio):
     """一个类别内的来源份额和每张图片的目标抽取次数。
 
-    来源份额与各来源的独立组数成正比；一个组同时出现在两个来源时，在两个来源里各算一个组。
+    来源份额与各来源的保守组数成正比；一个组同时出现在两个来源时，在两个来源里各算一个组，不证明真实独立性。
     来源内沿用组内阻尼，所以每张图片的目标是：来源份额 × 组内阻尼份额。
     """
     sources = sorted({rows[index]["source"] for index in indices})
@@ -167,7 +167,7 @@ def exposure_plan(rows, labels, *, power, max_ratio, max_image_draws_per_epoch, 
         "max_group_draws_per_epoch": max_group_draws_per_epoch,
         "rule": "Equal class budget per epoch; within a class the cap unit is the group merged across sources "
                 "(capacity min(group cap, images in the class-group times the image cap)), whose draws go to the "
-                "sources in proportion to their independent group count with no floor for tiny sources, damped "
+                "sources in proportion to their conservative group count with no floor for tiny sources, damped "
                 "within each source; draws above the per-image or per-group cap go to other groups of the same "
                 "class, and whatever cannot be placed is not drawn and is recorded.",
         "class_budget": budgets, "reduced_draws": reduced, "cells": cells, "units": units,

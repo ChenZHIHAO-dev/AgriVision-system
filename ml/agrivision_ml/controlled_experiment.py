@@ -26,7 +26,7 @@ import torch
 
 from . import train as training
 from .dataset_admission import admission_status
-from .development_eligibility import qualify_development, require_development
+from .development_eligibility import qualify_development, require_development, validate_development_identity
 from .frozen_dataset import TRAINABLE_STATUS, file_sha256, verify_frozen_manifest
 from .sampling import EXPOSURE_KEYS, sampling_plan
 from .source_rights import LINES, LINE_NAMES, PRODUCTION_CANDIDATE, RESEARCH, describe, source_rights, training_support
@@ -45,6 +45,7 @@ CODE = (
     "ml/agrivision_ml/preprocessing/image_sources.py", "ml/agrivision_ml/dataset_admission.py",
     "ml/agrivision_ml/source_rights.py",
     "ml/agrivision_ml/development_eligibility.py",
+    "ml/agrivision_ml/source_evidence.py",
 )
 CONFIG_FIELDS = frozenset({
     "schema_version", "experiment", "purpose", "task", "crop", "organ", "label_file", "labels", "data_root",
@@ -416,6 +417,8 @@ def inspect(config_path, *, root=ROOT, line=None):
         "classes": len(config["labels"]), "train_images": len(train_rows),
         "development_images": len(rows) - len(train_rows),
         "development_eligibility": development,
+        "group_counting": {"basis": "group_near", "independence_status": "unverified",
+                           "independent_capture_groups": None},
         "max_draws_per_epoch": sampling["exposure"]["cells"], "reduced_draws": sampling["exposure"]["reduced_draws"],
         "class_draws": class_draws(config["labels"], train_rows, sampling),
         "line": line, "line_name": LINE_NAMES[line],
@@ -582,21 +585,23 @@ def resolution_results(attempts, configured):
 
 
 def build_report(metadata, history, rows, labels, config, identity, *, attempts, latency=None, predictions=None):
-    """按实际清单计算各项分母。开发集用于选型，报告里不称它为盲测。
-
-    开发集里有未经盲审的室内照片和被隔离的图片，所以“全部开发验证行”和“其中通过审核的田间照片”
-    的指标分开输出；逐张预测结果另存，供后续对同一批图片做配对检验。
-    """
+    """只对全部合格开发验证行评分；原始分母与逐行排除另列，保守分组不代表真实独立性。"""
     validation = metadata["validation"]
     sources = validation.get("per_source") or {}
     development = [row for row in rows if row["split"] == "val"]
     train = [row for row in rows if row["split"] == "train"]
+    audit = identity.get("development")
+    selected_identity = validate_development_identity(audit)
+    if sorted(row["sample_id"] for row in development) != selected_identity["selected_sample_ids"]:
+        raise ValueError("报告的合格开发验证行与身份绑定的选入ID不一致")
     label_index = {label: index for index, label in enumerate(labels)}
 
     def groups(subset):
         return {label: len({row["group"] for row in subset if row["label"] == label}) for label in labels}
 
     recall, support, f1 = [dict(zip(labels, validation[key])) for key in ("recall", "counts", "f1")]
+    if support != selected_identity["class_denominators"]:
+        raise ValueError("评分的逐类分母与合格开发选入身份不一致")
     worst = min(labels, key=recall.get)
     focus = config["report"]["recall_label"]
     prefix = config["report"]["source_prefix"]
@@ -610,40 +615,51 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
             or len(by_id) != len(predictions["rows"])
             or any(by_id[row["sample_id"]]["truth"] != label_index[row["label"]] for row in development)):
         raise ValueError("逐张预测结果与开发行不对应")
-    # 通过审核的田间照片：经过盲审，且审核状态是通过的两种之一；室内未盲审照片和被隔离的图片不在其中。
+    # 已满足资格的开发行再按盲审状态分片；隔离或未满足资格的行没有进入评分。
     reviewed = [row for row in development if row["blind_reviewed"] and row["status"] in TRAINABLE_STATUS]
     rest = [row for row in development if not (row["blind_reviewed"] and row["status"] in TRAINABLE_STATUS)]
     return {
+        "schema": "agrivision-controlled-report/2",
         "experiment": config["experiment"],
+        "group_counting": {"basis": "group_near", "kind": "conservative_near_duplicate_groups",
+                           "independence_status": "unverified", "independent_capture_groups": None},
         "selection": {"split": "dev", "metric": "macro_f1", "score": validation["macro_f1"],
                       "best_epoch": validation["epoch"]},
         "development_set": {
+            "scope": "全部合格开发验证行评分；原始和排除分母只作审计，不纳入指标。",
             "images": len(development), "classes": len(labels),
-            "independent_groups": len({row["group"] for row in development}),
-            # 同一来源的图片可能同属一个采集组（例如 Pretoria 的开发验证图片属于同一个组），
-            # 评估时不把它们当作多个独立的组。
-            "independent_groups_by_source": {source: len({row["group"] for row in development
+            "original_images": audit["original_rows"], "qualified_images": len(development),
+            "excluded_images": audit["excluded_rows"],
+            "denominator_sha256": audit["denominator_sha256"],
+            "selected_sample_ids": selected_identity["selected_sample_ids"],
+            "exclusions": [row for row in audit["rows"] if not row["included"]],
+            "conservative_groups": len({row["group"] for row in development}),
+            "independent_capture_groups": None,
+            "conservative_groups_by_source": {source: len({row["group"] for row in development
                                                           if row["source"] == source}) for source in sorted(sources)},
             "sources": sorted(sources),
             "macro_f1": validation["macro_f1"], "accuracy": validation["accuracy"],
             "per_class": {label: {"support": support[label], "recall": recall[label], "f1": f1[label],
-                                  "independent_groups": groups(development)[label]} for label in labels},
+                                  "conservative_groups": groups(development)[label],
+                                  "independent_capture_groups": None} for label in labels},
             "per_source": {source: {"images": int(sum(sources[source]["support"])),
-                                    # 该来源的开发行分属多少个组；同一来源的许多图片可能同属一个组。
-                                    "independent_groups": len({row["group"] for row in development
+                                    # 只计group_near保守近重复组，不推断真实独立采集身份。
+                                    "conservative_groups": len({row["group"] for row in development
                                                                if row["source"] == source}),
+                                    "independent_capture_groups": None,
                                     "macro_f1": sources[source]["macro_f1"],
                                     "accuracy": sources[source]["accuracy"]} for source in sorted(sources)},
             "subsets": {
-                "all_development_rows": _subset(by_id, labels, development),
-                "reviewed_field_photos": _subset(by_id, labels, reviewed),
-                "unreviewed_or_held": _subset(by_id, labels, rest),
-                "reviewed_field_photos_rule": "blind_reviewed 为 true 且审核状态为 accepted_proxy 或 verified 的开发行",
+                "all_qualified_development_rows": _subset(by_id, labels, development),
+                "blind_reviewed_qualified_rows": _subset(by_id, labels, reviewed),
+                "other_qualified_rows": _subset(by_id, labels, rest),
+                "blind_reviewed_qualified_rule": "blind_reviewed 为 true 的合格开发行",
             },
         },
         "development_predictions": _development_predictions(by_id, development, labels, label_index,
                                                              validation["epoch"]),
-        "independent_groups_per_class": {"train": groups(train), "dev": groups(development)},
+        "conservative_groups_per_class": {"train": groups(train), "dev": groups(development)},
+        "independent_capture_groups_per_class": {split: dict.fromkeys(labels) for split in ("train", "dev")},
         "focus_class_recall": {"label": focus, "recall": recall[focus], "support": support[focus]},
         "worst_class_recall": {"label": worst, "recall": recall[worst], "support": support[worst]},
         "plantvillage": {
@@ -668,17 +684,33 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
         # 因显存不足退到更低分辨率的结果单独列出，不作为配置分辨率的对照。
         "resolution": resolution_results(attempts, configured),
         "identity": identity,
-        "scope": "开发集按组与训练隔离，用于选最佳轮次和方案，不是盲测。重复抽取不增加独立原图或独立组。"
+        "scope": "全部合格开发验证行按group_near与训练隔离，用于选型，不是盲测。"
+                 "group_near是保守近重复分组，真实独立采集身份尚未证实，独立采集数为null；重复抽取不增加独立性。"
                  "CPU 时延是本机预热后串行推理的成本，不含 HTTP 传输和模型加载，不是云端时延或质量指标。",
     }
 
 
 def compare_with_baseline(report, baseline):
-    """与基线报告比较同一批指标。清单身份或类别不同时不能比较。"""
-    identity = lambda value: {key: value["identity"][key] for key in ("dataset_identity", "content_sha256")}
-    if baseline["development_set"]["per_class"].keys() != report["development_set"]["per_class"].keys() \
-            or identity(baseline) != identity(report):
-        raise ValueError("基线报告与本次运行的清单身份或类别不同，不能比较")
+    """只比较同一有效开发分母和选入身份；不可比较时只记录原因，不产生差值。"""
+    try:
+        identity = lambda value: {key: value["identity"][key] for key in ("dataset_identity", "content_sha256")}
+        if (baseline["development_set"]["per_class"].keys() != report["development_set"]["per_class"].keys()
+                or identity(baseline) != identity(report)):
+            raise ValueError("清单身份或类别不同，不能比较")
+        candidate = validate_development_identity(report["identity"].get("development"))
+        reference = validate_development_identity(baseline["identity"].get("development"))
+        for value, selected in ((report, candidate), (baseline, reference)):
+            per_class = value["development_set"]["per_class"]
+            reported = {label: item["support"] for label, item in per_class.items()}
+            if (any(type(count) is not int or count <= 0 for count in reported.values())
+                    or reported != selected["class_denominators"]
+                    or value["development_set"]["images"] != len(selected["selected_sample_ids"])):
+                raise ValueError("报告逐类分母与有效开发选入身份不一致，不能比较")
+        if candidate != reference:
+            raise ValueError("有效开发分母或选入样本ID不同，不能比较")
+    except (KeyError, TypeError, ValueError) as error:
+        return {"baseline_experiment": baseline.get("experiment"), "comparable": False,
+                "reason": str(error)}
     pairs = {
         "development_macro_f1": lambda r: r["development_set"]["macro_f1"],
         "focus_class_recall": lambda r: r["focus_class_recall"]["recall"],
@@ -691,7 +723,7 @@ def compare_with_baseline(report, baseline):
     differences = {name: read(report) - read(baseline) for name, read in pairs.items()}
     fell_back = [entry["training"]["input_size"] != entry["training"]["configured_input_size"]
                  for entry in (report, baseline)]
-    return {"baseline_experiment": baseline["experiment"], "difference": differences,
+    return {"baseline_experiment": baseline["experiment"], "comparable": True, "difference": differences,
             # 质量指标下降（差值为负）是回退；CPU 时延上升（差值为正）才是回退。
             "regressed": {name: value > 0 if name in LOWER_IS_BETTER else value < 0
                           for name, value in differences.items()},

@@ -1,6 +1,7 @@
 """受控入口与只读诊断共用的逐行开发资格；不改清单、不读图片、不签发。"""
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 from .source_rights import LOCAL_ANALYSIS, RESEARCH_SCOPES, covers, digest, source_rights
@@ -11,6 +12,43 @@ CHECKS = ("quality_ok", "review_evidence_sufficient", "review_rule_passed", "no_
           "no_unresolved_conflict", "label_in_class_table", "organ_matches")
 LABEL_EVIDENCE = ("machine_blind_vote_proxy", "expert_verified", "verified")
 EXCLUDED_MAIZE_SOURCES = ("plantwild", "plantwild_v1", "leafnet2-main")
+DEVELOPMENT_BINDING_KEYS = ("rows", "selected_sample_ids", "rights_identity", "missing_labels")
+
+
+def validate_development_identity(audit):
+    """校验报告中的实际选入身份与分母摘要；旧报告或残缺身份不作为可比较输入。"""
+    if not isinstance(audit, dict) or any(key not in audit for key in (
+            *DEVELOPMENT_BINDING_KEYS, "denominator_sha256", "ok", "original_rows", "selected_rows", "excluded_rows")):
+        raise ValueError("缺少有效开发分母或选入身份")
+    selected, decisions = audit["selected_sample_ids"], audit["rows"]
+    if (not isinstance(selected, list) or not selected or any(not isinstance(item, str) or not item for item in selected)
+            or len(set(selected)) != len(selected) or not isinstance(decisions, list) or not decisions
+            or audit["missing_labels"] != []):
+        raise ValueError("开发选入身份无效或缺少目标类")
+    try:
+        identifiers = [row["sample_id"] for row in decisions]
+        included = [row["sample_id"] for row in decisions if row["included"] is True]
+    except (TypeError, KeyError):
+        raise ValueError("逐行开发分母不完整") from None
+    if (any(not isinstance(sample, str) or not sample for sample in identifiers)
+            or len(set(identifiers)) != len(identifiers) or sorted(included) != sorted(selected)
+            or any(type(row.get("included")) is not bool or not isinstance(row.get("reasons"), list)
+                   or (row["included"] and row["reasons"]) or (not row["included"] and not row["reasons"])
+                   for row in decisions)):
+        raise ValueError("逐行开发分母与选入ID不一致")
+    counts = (audit["original_rows"], audit["selected_rows"], audit["excluded_rows"])
+    if (audit["ok"] is not True or not isinstance(audit["rights_identity"], dict)
+            or any(type(count) is not int for count in counts)
+            or counts != (len(decisions), len(selected), len(decisions) - len(selected))):
+        raise ValueError("开发资格状态或原始/合格/排除分母无效")
+    binding = {key: audit[key] for key in DEVELOPMENT_BINDING_KEYS}
+    if audit["denominator_sha256"] != digest(binding):
+        raise ValueError("开发分母哈希不匹配")
+    included_rows = [row for row in decisions if row["included"]]
+    if any(not isinstance(row.get("label"), str) or not row["label"] for row in included_rows):
+        raise ValueError("逐类开发分母缺少标签身份")
+    return {"denominator_sha256": audit["denominator_sha256"], "selected_sample_ids": sorted(selected),
+            "class_denominators": dict(sorted(Counter(row["label"] for row in included_rows).items()))}
 
 
 def qualify_development(rows, labels, *, root, line, crop):

@@ -163,6 +163,8 @@ def _admission_rows(directory, data_root, labels):
             row["qualification"] = {key: record.get(key) for key in (
                 "trainable_checks", "votes_oppose", "label_evidence_level", "review_ref",
                 "exposure_history", "exposure_flags")}
+            row.update({key: record[key] for key in ("source_path", "source_sha256", "source_group", "source_url", "archive_sha256", "parent_image_id")
+                        if key in record})
             if row["split"] == "train":
                 checks = record.get(TRAINABLE_CHECKS_FIELD)
                 if (status not in TRAINABLE_STATUS or record.get(TRAINABLE_FIELD) is not True
@@ -311,6 +313,12 @@ def verify_frozen_manifest(directory, *, version, root, data_root, labels):
         raise ManifestRejected(f"provenance.json 的 {ADMISSION_FIELD} 不是构建脚本写出的 false")
 
     rows, trainable = _admission_rows(directory, data_root, labels)
+    for row in rows:
+        if any(row.get(key) not in (None, "", "unknown") for key in ("source_path", "source_sha256")):
+            if "source_root" not in provenance or not isinstance(provenance["source_root"], str):
+                raise ManifestRejected("原件定位缺少 provenance.source_root，不能猜测原件根目录")
+            # 保留source_path原字面；传递显式根，由两入口共用的原件身份校验核对解析结果。
+            row["source_root"] = provenance["source_root"]
     _check_splits_and_rescan(directory, provenance, trainable)
     # 准入记录绑定的清单身份：构建身份、冻结记录列出的各文件以及冻结记录本身的内容哈希。
     binding = {"version": version, "dataset_identity": dataset_identity,

@@ -376,7 +376,7 @@ npm run build:app
 
 新分类对照可显式使用 `--sampling class-group --class-weight-power 0 --augmentation field`：在训练中按类别、类内采集组均衡抽样，每次在线抽取轻度光照/模糊等变换，期望类别比例接近1:1；不保证每小批严格相等，也不增加独立原图/植株数。`class` 只按类别均衡；旧默认 `shuffle` 和原损失权重保留。验证/测试不重采样、不随机增强。训练日志分别记录抽取与参与前后向的类别次数，AMP成功更新次数另记；训练拒绝覆盖非空输出目录。
 
-`train` 另有两个默认关闭的参数：`--sampling-exposure <JSON>` 启用曝光上限采样，`--validation-sources` 让验证指标按来源分别报告。曝光上限的 JSON 须写明 `power`、`max_ratio`、`max_image_draws_per_epoch` 和 `max_group_draws_per_epoch`，并配合 `--sampling class-group --class-weight-power 0` 使用：每轮抽取次数在类别间平均分配，类内按各来源的独立组数分配，极小的来源没有保底；单张图片和单个组每轮的抽取次数不超过上限，超出部分分给同类其他组，分不出去的少抽并记录；一个组含有多个类别时，上限在该类别内计算。不传该参数时采样行为不变。
+`train` 另有两个默认关闭的参数：`--sampling-exposure <JSON>` 启用曝光上限采样，`--validation-sources` 让验证指标按来源分别报告。曝光上限的 JSON 须写明 `power`、`max_ratio`、`max_image_draws_per_epoch` 和 `max_group_draws_per_epoch`，并配合 `--sampling class-group --class-weight-power 0` 使用：每轮抽取次数在类别间平均分配，类内按各来源的保守组数分配，极小的来源没有保底；单张图片和单个组每轮的抽取次数不超过上限，超出部分分给同类其他组，分不出去的少抽并记录；一个组含有多个类别时，上限在该类别内计算。不传该参数时采样行为不变。
 
 配置驱动的受控对照用 `ml.agrivision_ml.controlled_experiment`，每个对照一份配置，放在 `configs/experiments/`，同一条命令换配置即可运行：
 
@@ -384,7 +384,11 @@ npm run build:app
 
 来源版本只通过 `configs/datasets/source-bindings.json` 的显式一对一映射与 `data/catalog/sources.jsonl` 关联，不猜测横线或下划线别名。映射格式是 `schema: agrivision-source-bindings/1`、`version`、`entries`；每项包含 `source_version`、`dataset_id`、`source_release`、`catalog_record_sha256`（来源表记录的 UTF-8 JSON，键排序、无额外空白、保留非 ASCII 字符后取 SHA256）和非空 `evidence`（每项 `path`、`sha256`）。缺失、歧义、版本或证据冲突时拒绝；文件由已核实的来源事实提供，本入口不代填许可或映射。
 
+来源证据与通用清单入口共用 `agrivision-source-evidence/1` 契约，完整规则见 `data/AGENTS.md` 的 3.0 节。映射另须固定 `publication_id`，来源表记录的 `source_identity`、发布证据 JSON 和逐原件清单必须与预期版本及发布身份一致；原件与工作图身份分别保留。每用途采用公开 `evidence_file` / `evidence` 路径列表，兼容旧 `evidence_path`；多字段同时出现须为同一路径集合，每个用途的 `evidence_sha256` 和路径还须与该来源固定发布证据及映射相符。文件存在或当前字节可计算不构成预期摘要或许可核实，缺失、冲突和跨来源串用均拒绝。
+
 只读诊断和正式入口共用逐行开发资格判断。隔离、待审、未决反对、缺少使用权或有效质量标签证据的行不参与选型；原清单及暴露历史保留。`development_eligibility` 列出每行样本ID、选入情况、排除原因、审核证据和分母哈希；这些内容绑定准入身份，空开发集或缺少任一目标类会阻断导出、签发和正式对照。玉米候选诊断排除 PlantWild、LeafNet2 和隔离开发行，PlantVillage仅在满足资格后用于评估。
+
+报告版本为 `agrivision-controlled-report/2`：`conservative_groups` 及逐类/逐来源计数基于 `group_near`，表示保守近重复分组；真实独立采集身份未证实，`independent_capture_groups` 为 null，不把组数当独立采集数。报告分列原始开发行数、合格评分行数、排除数量和逐行原因。与基线比较须有相同且有效的开发分母哈希、选入样本ID和逐类分母；旧报告缺少身份、哈希错误或任一分母不同，只返回不可比较原因，不计算提升或回退数值。
 
 ```powershell
 # 只做只读检查并打印每轮各类别的计划抽取次数、占比、短缺和训练准入状态；不创建实验目录，不使用显卡
@@ -398,7 +402,7 @@ npm run build:app
 
 玉米首轮对照的配置是 `configs/experiments/maize-c0-clean-baseline.json`（C0 清洁基线，224 输入）和 `configs/experiments/maize-e1-resolution.json`（E1 分辨率对照，384 输入），两者只在输入分辨率、微批、累积步数和显存回退上不同。配置里曝光上限的数值（单图每轮最多 2 次、类别内单组每轮最多 54 次）已按裁定设定：普通锈病只有一组 54 张图片，每轮 54 张各抽一次；同一类别、同一组的图片先跨来源合并计算容量，再分到各来源。四个类别的目标抽取次数相同，受上限约束少抽的数量在报告里按类别列为短缺，不称为均衡。E1 显存不足时先减小微批并增加累积步数，仍不足则退到 320，每次尝试使用实验目录下的新子目录，有效批量和更新步数不变。入口在创建实验目录和加载显卡之前核对实验目录位于配置的 `output_root` 之内且是新的、清单已冻结且内容哈希一致、清单行的用途与审核状态相符、覆盖本次运行身份（配置、初始化权重、实际加载的源码、清单内容）的训练准入记录有效；任何一项不满足都拒绝运行并说明原因。执行身份按已加载模块的文件计算，这些文件必须就是仓库里已核验的那一份。配置中的清单路径是必填项，清单不存在或未冻结时不会回退到其他清单。实验目录须是 `artifacts/experiments/` 下的新目录，实验名先对照 `artifacts/history.zip` 确认没有用过。
 
-训练和推理都直接从原图按配置的边长生成输入。选型按组隔离的开发集 Macro-F1，开发集不是盲测。实验目录下的 `report.json` 给出指定类别（玉米为普通锈病）的召回、最差类召回、各类独立组数、每轮各类别实际被抽到的次数与占比及短缺、PlantVillage 上的表现和 CPU 双线程的 P50/P95 时延，各项分母按实际清单计算。时延只用训练划分里每个类别按清单顺序最前的 2 张图片（共 8 张）测量，报告的 `cpu_latency` 一节写明了所用图片，它不代表整个划分的图片分布；开发集的指标按“全部开发验证行”和“其中通过审核的田间照片”分开列出，`development-predictions.json` 保存逐张预测结果供配对检验。因显存不足退到更低分辨率的结果在报告的 `resolution` 里单独列出，与基线比较时标明不是配置分辨率上的对照。优胜方案之后用三个配对的随机种子复核，这一步不在该入口内。清单目录下的 `freeze.json` 记录冻结状态和各文件哈希，`training_allowed` 固定为 false、`method_approval` 为空：构建脚本只冻结版本，不准入训练；这两个字段在签发后也不改写。训练准入是独立的一步：`ml.agrivision_ml/dataset_admission.py` 的 `export` 只读导出待签发的身份（清单绑定、各实验的配置、初始化权重、源码哈希和每轮各类别的抽取次数），独立审核者签发凭据后 `sign` 向清单目录的 `admission.jsonl` 追加一条记录，全部签发历史保留。签发凭据是 JSON 文件，包含四个字段：`decision`（`approved` 或 `conditionally_approved`）、`reviewer`（审核者标识，须在环境变量 `AGRIVISION_REVIEWER_IDS` 接受的名单内，见第 2 节的配置说明）、`conditions_satisfied`（须为 true）和 `identity`（须与导出文件里的 `identity` 完全相同）。`sign` 只把记录写进它实际核对过的清单目录，导出文件里的清单路径与该目录不一致时拒绝签发。这份训练准入只对受控对照入口 `ml.agrivision_ml.controlled_experiment` 有效；共享训练器 `ml.agrivision_ml.train` 不受这份准入限制。入口只执行被有效记录覆盖的运行，签发之后源码、配置、权重或清单内容有变化，旧记录即失效。字段名和清单行字段的对应关系只在 `ml/agrivision_ml/frozen_dataset.py` 里。入口按清单行的 `usage` 取训练行和开发行，要求用途为 train 的行审核状态为 `accepted_proxy` 或 `verified` 且各项可训练检查通过，采样和划分隔离使用查重合并后的组 `group_near`。当前清单 `v20261222-04` 尚未签发准入记录，入口因此拒绝执行训练。
+训练和推理都直接从原图按配置的边长生成输入。选型按组隔离的开发集 Macro-F1，开发集不是盲测。实验目录下的 `report.json` 给出指定类别（玉米为普通锈病）的召回、最差类召回、各类 group_near 保守近重复组数、每轮各类别实际被抽到的次数与占比及短缺、PlantVillage 上的表现和 CPU 双线程的 P50/P95 时延，各项分母按实际清单计算。时延只用训练划分里每个类别按清单顺序最前的 2 张图片（共 8 张）测量，报告的 `cpu_latency` 一节写明了所用图片，它不代表整个划分的图片分布；开发集的指标按“全部合格开发验证行”和“其中经过盲审的合格开发行”分开列出，`development-predictions.json` 保存逐张预测结果供配对检验。因显存不足退到更低分辨率的结果在报告的 `resolution` 里单独列出，与基线比较时标明不是配置分辨率上的对照。优胜方案之后用三个配对的随机种子复核，这一步不在该入口内。清单目录下的 `freeze.json` 记录冻结状态和各文件哈希，`training_allowed` 固定为 false、`method_approval` 为空：构建脚本只冻结版本，不准入训练；这两个字段在签发后也不改写。训练准入是独立的一步：`ml.agrivision_ml/dataset_admission.py` 的 `export` 只读导出待签发的身份（清单绑定、各实验的配置、初始化权重、源码哈希和每轮各类别的抽取次数），独立审核者签发凭据后 `sign` 向清单目录的 `admission.jsonl` 追加一条记录，全部签发历史保留。签发凭据是 JSON 文件，包含四个字段：`decision`（`approved` 或 `conditionally_approved`）、`reviewer`（审核者标识，须在环境变量 `AGRIVISION_REVIEWER_IDS` 接受的名单内，见第 2 节的配置说明）、`conditions_satisfied`（须为 true）和 `identity`（须与导出文件里的 `identity` 完全相同）。`sign` 只把记录写进它实际核对过的清单目录，导出文件里的清单路径与该目录不一致时拒绝签发。这份训练准入只对受控对照入口 `ml.agrivision_ml.controlled_experiment` 有效；共享训练器 `ml.agrivision_ml.train` 不受这份准入限制。入口只执行被有效记录覆盖的运行，签发之后源码、配置、权重或清单内容有变化，旧记录即失效。字段名和清单行字段的对应关系只在 `ml/agrivision_ml/frozen_dataset.py` 里。入口按清单行的 `usage` 取训练行和开发行，要求用途为 train 的行审核状态为 `accepted_proxy` 或 `verified` 且各项可训练检查通过，采样和划分隔离使用查重合并后的组 `group_near`。当前清单 `v20261222-04` 尚未签发准入记录，入口因此拒绝执行训练。
 
 `configs/models/acceptance-v2.json` 集中记录拟议开发门槛、逐类/来源/器官/未知拒识和真实田间证据要求。它是待审项目标准，不会自动放宽旧冻结标准或将模型标为可发布；分类Macro-F1与检测AP分开验收。增强、伪标签或合成照片不能进入真实验证/最终验收集。
 

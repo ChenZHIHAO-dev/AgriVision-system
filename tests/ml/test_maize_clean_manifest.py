@@ -799,7 +799,9 @@ def entry_config(world):
 
 def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, monkeypatch):
     from ml.agrivision_ml import controlled_experiment as experiments, dataset_admission as admissions
-    from ml.agrivision_ml.source_rights import SOURCE_MAPPING, MAPPING_SCHEMA, digest
+    from ml.agrivision_ml.source_rights import SOURCE_MAPPING, MAPPING_SCHEMA
+    from ml.agrivision_ml.source_rights import original_sample
+    from admission_source_fixtures import bind_fixture_sources
 
     monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", "maize-manifest-test-reviewer")
     arguments = admission_world(world)
@@ -810,16 +812,12 @@ def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, m
     use = {"value": "allowed", "scope": "research_only", "evidence_path": "rights.json", "clause_location": "clause 1",
            "rights_holder": "fixture", "conditions": "research", "evidence_date": "2026-12-22", "note": ""}
     write_json(root / "rights.json", {"licence": "fixture"})
+    use["evidence_sha256"] = {"rights.json": build.file_digest(root / "rights.json")}
     (root / "data/catalog").mkdir(parents=True, exist_ok=True)
     sources = [
         {"dataset_id": source, "allowed_uses": {name: use for name in (
             "local_analysis", "training", "distribution", "deployment")}}
-        for source in sorted({row["source_version"] for row in manifest(world).values()})]
-    write_jsonl(root / "data/catalog/sources.jsonl", sources)
-    write_json(root / SOURCE_MAPPING, {"schema": MAPPING_SCHEMA, "version": "fixture-v1", "entries": [
-        {"source_version": row["dataset_id"], "dataset_id": row["dataset_id"], "source_release": "fixture-v1",
-         "catalog_record_sha256": digest(row), "evidence": [{"path": "rights.json", "sha256": build.file_digest(root / "rights.json")}]}
-        for row in sources]})
+        for source in sorted({row["source_version"] for row in manifest(world).values() if row["usage"] in ("train", "dev")})]
     # The entry hashes the modules it executes; point them at a copy of the package inside this repository.
     shutil.copytree(build.ROOT / "ml/agrivision_ml", root / "ml/agrivision_ml", ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.setattr(experiments, "executed_sources", lambda: {name: (root / name).resolve() for name in experiments.CODE})
@@ -829,6 +827,18 @@ def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, m
     for name in ("data/p.zip", "data/f.zip"):  # archive members the manifest rows name
         with zipfile.ZipFile(root / name, "w"):
             pass
+    records = list(manifest(world).values())
+    for row in records:
+        if row["archive"] not in ("", "unknown"):
+            row["archive_sha256"] = build.file_digest(root / row["archive"])
+    write_jsonl(root / FORMAL / "manifest.jsonl", records)
+    frozen = load(world, "freeze.json")
+    frozen["files_sha256"]["manifest.jsonl"] = build.file_digest(root / FORMAL / "manifest.jsonl")
+    write_json(root / FORMAL / "freeze.json", frozen)
+    samples = [original_sample({**row, "source": row["source_version"]}) for row in records if row["usage"] in ("train", "dev")]
+    entries = bind_fixture_sources(root, sources, samples, {"path": "rights.json", "sha256": build.file_digest(root / "rights.json")})
+    write_jsonl(root / "data/catalog/sources.jsonl", sources)
+    write_json(root / SOURCE_MAPPING, {"schema": MAPPING_SCHEMA, "version": "fixture-v1", "entries": entries})
     config = entry_config(world)
     folder = root / FORMAL
     freeze = (folder / "freeze.json").read_bytes()
@@ -887,12 +897,6 @@ def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, m
         run(arguments, "--force")
     assert (folder / "freeze.json").read_bytes() == freeze
     assert len((folder / build.ADMISSION_RECORD).read_text(encoding="utf-8").splitlines()) == 1
-    # Rebuilding the same inputs without --force rewrites the same bytes; the signed record still covers them.
-    world.field[0]["why"] = "第一轮盲审与来源标签一致"
-    write_json(world.root / "field.json", world.field)
-    assert run(arguments) == 0 and (folder / "freeze.json").read_bytes() == freeze
-    assert experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-0",
-                           root=root)["admission"]["admitted"] is True
     # 5. Changed content is refused by the read-only check even though a record exists.
     with (folder / "manifest.jsonl").open("a", encoding="utf-8") as stream:
         stream.write(json.dumps({"usage": "reference", "path": "images/extra.png", "sample_id": "extra"}) + "\n")

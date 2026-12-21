@@ -11,6 +11,9 @@ import hashlib
 import json
 from pathlib import Path
 
+from .source_evidence import (SourceEvidenceError, normalize_use, verify_file_reference,
+                              verify_source_identity)
+
 
 SOURCE_TABLE = "data/catalog/sources.jsonl"
 SOURCE_MAPPING = "configs/datasets/source-bindings.json"
@@ -22,10 +25,7 @@ USES_FIELD = "allowed_uses"
 LOCAL_ANALYSIS, TRAINING, DISTRIBUTION, DEPLOYMENT = "local_analysis", "training", "distribution", "deployment"
 USES = (LOCAL_ANALYSIS, TRAINING, DISTRIBUTION, DEPLOYMENT)
 USE_NAMES = {LOCAL_ANALYSIS: "本地分析", TRAINING: "训练", DISTRIBUTION: "分发", DEPLOYMENT: "部署"}
-# 每一项使用权的字段：取值、适用范围、证据文件路径、原始条款位置、权利主体、适用条件、证据日期和说明。
-ITEM_FIELDS = ("value", "scope", "evidence_path", "clause_location", "rights_holder", "conditions", "evidence_date", "note")
-# 取值为 allowed 时这些字段都必须有内容，缺任何一项按 unknown 处理。
-REQUIRED_WHEN_ALLOWED = ("evidence_path", "clause_location", "rights_holder", "conditions", "evidence_date")
+# 公开路径字段与旧字段的兼容、元数据和预期摘要规则统一在 source_evidence.py，不在入口复制。
 ALLOWED, NOT_ALLOWED, UNKNOWN = "allowed", "not_allowed", "unknown"
 SCOPES = ("research_only", "production", "unrestricted")
 UNKNOWN_SCOPE = "unknown"
@@ -48,17 +48,15 @@ def _text(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def use_item(record, use):
-    """把来源记录里某一项使用权整理成规范的字典；证据不完整的 allowed 按 unknown 处理。"""
+def use_item(record, use, *, root, expected_evidence):
+    """复用公开证据规范；只有实际用途与该来源固定预期证据完全一致才算允许。"""
     uses = record.get(USES_FIELD) if isinstance(record, dict) else None
     item = uses.get(use) if isinstance(uses, dict) else None
-    item = item if isinstance(item, dict) else {}
-    fields = {name: _text(item.get(name)) for name in ITEM_FIELDS if name not in ("value", "scope")}
-    value = item.get("value") if item.get("value") in (ALLOWED, NOT_ALLOWED) else UNKNOWN
-    if value == ALLOWED and not all(fields[name] for name in REQUIRED_WHEN_ALLOWED):
-        value = UNKNOWN  # 允许使用但证据不全，不能追溯到原始证据
-    scope = item.get("scope") if item.get("scope") in SCOPES else UNKNOWN_SCOPE
-    return {"value": value, "scope": scope, **fields}
+    verdict = normalize_use(item, root=root, expected_evidence=expected_evidence)
+    evidence = verdict["evidence"]
+    files = evidence.get("evidence_file", [])
+    return {"value": verdict["value"], "scope": verdict["scope"], "problem": verdict["problem"],
+            **evidence, "evidence_path": files[0] if len(files) == 1 else None}
 
 
 def covers(item, scopes):
@@ -94,18 +92,7 @@ def digest(value):
 
 def evidence_file(root, reference):
     """只接受根内文件与明确的内容哈希；不把非空路径当成已核实证据。"""
-    if not isinstance(reference, dict) or set(reference) != {"path", "sha256"}:
-        raise ValueError("证据须包含 path 和 sha256")
-    relative, expected = reference["path"], reference["sha256"]
-    if not isinstance(relative, str) or not isinstance(expected, str):
-        raise ValueError("证据路径和哈希须为字符串")
-    path = (root / relative).resolve()
-    if Path(relative).is_absolute() or not path.is_relative_to(root) or not path.is_file():
-        raise ValueError(f"证据不存在或不在根内：{relative}")
-    actual = hashlib.sha256(path.read_bytes()).hexdigest()
-    if actual != expected:
-        raise ValueError(f"证据哈希不符：{relative}")
-    return {"path": relative, "sha256": actual}
+    return verify_file_reference(reference, root=root)
 
 
 def mapped_sources(root, table):
@@ -120,7 +107,7 @@ def mapped_sources(root, table):
         entries = document.get("entries")
         if not isinstance(entries, list) or not entries:
             raise ValueError("来源映射entries须非空")
-        mapped, identifiers = {}, set()
+        mapped, identifiers, verified = {}, set(), {}
         for entry in entries:
             source, identifier = entry.get("source_version"), entry.get("dataset_id")
             if not _text(source) or not _text(identifier) or not _text(entry.get("source_release")):
@@ -135,10 +122,17 @@ def mapped_sources(root, table):
                 raise ValueError(f"来源映射缺少原始证据：{source}")
             for reference in references:
                 evidence_file(root, reference)
+            checked = verify_source_identity(record, [], root=root, source_version=source,
+                                             source_release=entry["source_release"], publication_id=entry.get("publication_id"))
+            fixed = {(reference["path"], reference["sha256"]) for reference in references}
+            if any((reference["path"], reference["sha256"]) not in fixed
+                   for use in checked["use_evidence"].values() for reference in use):
+                raise SourceEvidenceError("actual use evidence is not fixed by source mapping")
             mapped[source] = record
+            verified[source] = checked
             identifiers.add(identifier)
         return mapped, {"path": SOURCE_MAPPING, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                        "document": document}, None
+                        "document": document, "verified_sources": verified}, None
     except (ValueError, OSError, TypeError, AttributeError) as error:
         return {}, {"path": SOURCE_MAPPING, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}, str(error)
 
@@ -181,7 +175,7 @@ def source_rights(root, rows, line):
     needed = {}
     for row in rows:
         needed.setdefault(row["source"], set()).add(row["split"])
-    problems, records, evidence = [], {}, {}
+    problems, records, evidence, originals = [], {}, {}, {}
     items_by_source = {}
     scopes = PRODUCTION_SCOPES if line == PRODUCTION_CANDIDATE else RESEARCH_SCOPES
     for source, splits in sorted(needed.items()):
@@ -191,7 +185,17 @@ def source_rights(root, rows, line):
             for use in sorted({use for split in splits for use in required_uses(line, split)}):
                 problems.append(_problem(source, use, PENDING, mapping_error or "显式来源映射里没有这个版本的记录"))
             continue
-        items = {use: use_item(record, use) for use in USES}
+        try:
+            expected = mapping_identity["verified_sources"][source]
+            samples = [original_sample(row) for row in rows if row["source"] == source]
+            checked = verify_source_identity(record, samples, root=root, source_version=source,
+                                             source_release=expected["source_release"], publication_id=expected["publication_id"])
+            originals[source] = checked
+            items = {use: use_item(record, use, root=root, expected_evidence=checked["use_evidence"].get(use)) for use in USES}
+        except (ValueError, OSError, TypeError, KeyError) as error:
+            items_by_source[source] = None
+            problems.append(_problem(source, TRAINING, PENDING, str(error)))
+            continue
         items_by_source[source] = items
         if contradictory(items):
             problems.append(_problem(source, TRAINING, CONTRADICTORY, "本地分析不允许，而其他某一项用途允许"))
@@ -203,7 +207,7 @@ def source_rights(root, rows, line):
                     problems.append(_problem(source, use, FORBIDDEN, f"{USE_NAMES[use]}一项为 not_allowed"))
                     continue
                 if item["value"] != ALLOWED:
-                    problems.append(_problem(source, use, PENDING, f"{USE_NAMES[use]}一项为 unknown，或许可证据不完整"))
+                    problems.append(_problem(source, use, PENDING, f"{USE_NAMES[use]}一项为 unknown，或许可证据不完整：{item.get('problem')}"))
                     continue
                 # 开发行只在本机使用，范围覆盖研究用途即可；训练行按声明的准入线要求范围。
                 allowed_scopes = RESEARCH_SCOPES if use == LOCAL_ANALYSIS else scopes
@@ -212,22 +216,33 @@ def source_rights(root, rows, line):
                         source, use, PENDING if item["scope"] == UNKNOWN_SCOPE else FORBIDDEN,
                         f"{USE_NAMES[use]}一项的适用范围为 {item['scope']}，不覆盖{LINE_NAMES[line]}要求的范围"))
                     continue
-                resolved = (root / item["evidence_path"]).resolve()
-                if not resolved.is_relative_to(root) or not resolved.is_file():
-                    problems.append(_problem(source, use, PENDING, f"证据文件不存在：{item['evidence_path']}"))
-                    # 证据文件不在，这一项不能用于任何一条线，按线统计可训练数量时也不计入。
-                    items[use] = {**item, "value": UNKNOWN}
-                    continue
-                with resolved.open("rb") as stream:
-                    evidence[item["evidence_path"]] = hashlib.file_digest(stream, "sha256").hexdigest()
+                evidence.update(item["evidence_sha256"])
                 records.setdefault(source, {})[use] = item
     return {"ok": not problems, "problems": problems, "items": items_by_source,
             "identity": {"records": records, "evidence_sha256": dict(sorted(evidence.items())),
-                         "source_mapping": mapping_identity}}
+                         "source_mapping": mapping_identity, "source_identities": originals}}
+
+
+def original_sample(row):
+    """原件字段存在时必须成对使用；无原件字段时也须由固定原件清单精确确认工作图就是原件。"""
+    explicit = row.get("source_path") not in (None, "", "unknown") or row.get("source_sha256") not in (None, "", "unknown")
+    if explicit and any(row.get(key) in (None, "", "unknown") for key in ("source_path", "source_sha256")):
+        raise SourceEvidenceError("original source_path/source_sha256 incomplete")
+    if explicit and ("source_root" not in row or not isinstance(row["source_root"], str)
+                     or row["source_root"] == "unknown" or row["source_root"] != row["source_root"].strip()):
+        raise SourceEvidenceError("original source_root missing; cannot guess source_path base")
+    if not explicit and row.get("parent_image_id") not in (None, "", "unknown", row["sha256"]):
+        raise SourceEvidenceError("working image has a distinct parent; cannot substitute its digest for the original")
+    original_path = (Path(row["source_root"]) / row["source_path"]).as_posix() if explicit else row["path"]
+    sample = {"source_version": row["source"], "path": original_path,
+              "sha256": row["source_sha256"] if explicit else row["sha256"]}
+    sample.update({key: row[key] for key in ("archive", "member", "archive_sha256", "crop_box", "source_group", "source_url")
+                   if key in row and row[key] not in (None, "", "unknown")})
+    return sample
 
 
 def training_support(labels, train_rows, items_by_source):
-    """按两条线分别统计每个类别真正可以用于训练的图片数和独立组数，并给出不考虑权利时的候选数量。"""
+    """按两线统计权利满足的图片数与group_near保守组数；不证明真实独立采集数或完整训练准入。"""
     support = {name: {} for name in (*LINES, "candidates_ignoring_rights")}
     for label in labels:
         owned = [row for row in train_rows if row["label"] == label]

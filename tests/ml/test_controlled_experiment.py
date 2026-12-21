@@ -20,6 +20,7 @@ from ml.agrivision_ml.frozen_dataset import ADMISSION_RECORD, FREEZE_RECORD, REQ
 from ml.agrivision_ml.preprocessing.image_sources import ImageSourceReader
 from ml.agrivision_ml.source_rights import LOCAL_ANALYSIS, TRAINING, DISTRIBUTION, DEPLOYMENT
 from ml.agrivision_ml.source_rights import MAPPING_SCHEMA, SOURCE_MAPPING, digest
+from admission_source_fixtures import bind_fixture_sources
 
 
 REVIEWER = 'controlled-experiment-test-reviewer'
@@ -62,6 +63,18 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def synthetic_development_audit(identifiers=('a0', 'b0'), *, labels=None, excluded=()):
+    labels = labels or ['a', 'b']
+    rows = [{'sample_id': sample, 'label': label, 'included': True, 'reasons': [],
+             'sha256': hashlib.sha256(sample.encode()).hexdigest(), 'source': 'synthetic'}
+            for sample, label in zip(identifiers, labels)]
+    rows += [{'sample_id': sample, 'label': 'b', 'included': False, 'reasons': ['status_not_accepted']}
+             for sample in excluded]
+    binding = {'rows': rows, 'selected_sample_ids': sorted(identifiers), 'rights_identity': {'fixture': True}, 'missing_labels': []}
+    return {**binding, 'denominator_sha256': digest(binding), 'original_rows': len(rows),
+            'selected_rows': len(identifiers), 'excluded_rows': len(excluded), 'ok': True}
+
+
 # 来源表 data/catalog/sources.jsonl 的使用权记录：四项用途都允许，适用范围只覆盖研究用途，证据字段齐全。
 RIGHTS = 'docs/local/rights.md'
 SOURCES = ('fieldplant-rf-v11', 'plantwild_v1', 'plantvillage-maize', 'pretoria-field')
@@ -70,6 +83,7 @@ SOURCES = ('fieldplant-rf-v11', 'plantwild_v1', 'plantvillage-maize', 'pretoria-
 def use(value='allowed', scope='research_only', **changes):
     """来源表里的一项使用权；changes 用于改写其中任何一个字段。"""
     return {'value': value, 'scope': scope, 'evidence_path': RIGHTS, 'clause_location': '许可第 1 条',
+            'evidence_sha256': {RIGHTS: hashlib.sha256(b'usage evidence').hexdigest()},
             'rights_holder': '示例权利人', 'conditions': '仅用于研究', 'evidence_date': '2026-12-22', 'note': '', **changes}
 
 
@@ -87,11 +101,14 @@ def write_source_table(root, changes=None):
             else:
                 uses[name] = item
         rows.append({'dataset_id': source, 'license': 'CC0', 'rights_status': 'unknown', 'allowed_uses': uses})
+    if (root / DATASET / 'manifest.jsonl').is_file():
+        from ml.agrivision_ml.source_rights import original_sample
+
+        samples = [original_sample({**row, 'source': row['source_version']}) for row in rows_of(root / DATASET)
+                   if row['usage'] != 'reference']
+        entries = bind_fixture_sources(root, rows, samples, {'path': RIGHTS, 'sha256': file_sha256(root / RIGHTS)})
+        write_json(root / SOURCE_MAPPING, {'schema': MAPPING_SCHEMA, 'version': 'fixture-v1', 'entries': entries})
     (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
-    write_json(root / SOURCE_MAPPING, {'schema': MAPPING_SCHEMA, 'version': 'fixture-v1', 'entries': [
-        {'source_version': row['dataset_id'], 'dataset_id': row['dataset_id'], 'source_release': 'fixture-v1',
-         'catalog_record_sha256': digest(row), 'evidence': [{'path': RIGHTS, 'sha256': file_sha256(root / RIGHTS)}]}
-        for row in rows]})
 
 
 def read_source_table(root):
@@ -166,6 +183,7 @@ def build_root(tmp_path, *, archive=True):
                   'votes_oppose': 0, 'label_evidence_level': 'machine_blind_vote_proxy',
                   'review_ref': f'inputs/dev-reviews.jsonl#sample-{len(records)}',
                   'diagnostic': False, 'archive': 'data/photos.zip' if member else 'unknown',
+                  'archive_sha256': file_sha256(root / 'data/photos.zip') if member else 'unknown',
                   'member': member or 'unknown', 'crop_box': crop_box or 'unknown',
                   'group_declared': 'declared-' + group, 'collection_group': 'unknown', 'rights_status': 'unknown'}
         records.append({FIELDS.get(key, key): value for key, value in record.items()})
@@ -235,6 +253,7 @@ def build_root(tmp_path, *, archive=True):
     write_json(dataset / FREEZE_RECORD, {
         'frozen': True, 'version': VERSION, 'training_allowed': False, 'method_approval': None,
         'files_sha256': {name: file_sha256(dataset / name) for name in LISTED_FILES}})
+    write_source_table(root)
     return root, dataset
 
 
@@ -716,18 +735,18 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
         assert draws['drawn_per_epoch'] == [planned] and draws['actual_share'] == pytest.approx(planned / 17)
         assert draws['shortfall_per_epoch'] == draws['shortfall_actual_per_epoch'] == 0
     assert report['development_set']['images'] == 11 and report['development_set']['classes'] == 2
-    assert report['independent_groups_per_class']['train'] == {'a': 10, 'b': 5}
-    assert report['development_set']['independent_groups_by_source']['pretoria-field'] == 1  # Pretoria 属于同一个组
+    assert report['conservative_groups_per_class']['train'] == {'a': 10, 'b': 5}
+    assert report['development_set']['conservative_groups_by_source']['pretoria-field'] == 1
     assert report['development_set']['per_source']['pretoria-field'] == {
-        'images': 4, 'independent_groups': 1,
+        'images': 4, 'conservative_groups': 1, 'independent_capture_groups': None,
         'macro_f1': pytest.approx(report['development_set']['per_source']['pretoria-field']['macro_f1']),
         'accuracy': report['development_set']['per_source']['pretoria-field']['accuracy']}
-    # 开发集里未经盲审的室内照片和被隔离的图片与通过审核的田间照片分开报告，合计等于全部开发行。
+    # 仅对合格开发行分片；原始隔离行只在分母审核与排除原因中报告。
     subsets = report['development_set']['subsets']
-    assert subsets['all_development_rows']['images'] == 11
-    assert subsets['reviewed_field_photos']['images'] == 4 and subsets['unreviewed_or_held']['images'] == 7
-    assert subsets['all_development_rows']['macro_f1'] == pytest.approx(report['development_set']['macro_f1'])
-    assert 0 <= subsets['reviewed_field_photos']['macro_f1'] <= 1
+    assert subsets['all_qualified_development_rows']['images'] == 11
+    assert subsets['blind_reviewed_qualified_rows']['images'] == 4 and subsets['other_qualified_rows']['images'] == 7
+    assert subsets['all_qualified_development_rows']['macro_f1'] == pytest.approx(report['development_set']['macro_f1'])
+    assert 0 <= subsets['blind_reviewed_qualified_rows']['macro_f1'] <= 1
     predictions = read_json(output / 'development-predictions.json')
     assert len(predictions['rows']) == 11 and {row['sample_id'] for row in predictions['rows']} == {
         row['sample_id'] for row in rows_of(dataset) if row['usage'] == 'dev' and row['status'] != 'quarantine'}
@@ -851,8 +870,9 @@ def test_decisions_output_root_and_line_are_validated(tmp_path):
 
 def test_baseline_comparison_reports_regressions_in_both_directions():
     def report(macro, rust, village, p95):
-        return {'experiment': 'candidate', 'identity': {'dataset_identity': 'd', 'content_sha256': {}},
-                'development_set': {'macro_f1': macro, 'per_class': {'a': {}, 'b': {}}},
+        return {'experiment': 'candidate', 'identity': {'dataset_identity': 'd', 'content_sha256': {},
+                                                        'development': synthetic_development_audit()},
+                'development_set': {'images': 2, 'macro_f1': macro, 'per_class': {'a': {'support': 1}, 'b': {'support': 1}}},
                 'focus_class_recall': {'recall': rust}, 'worst_class_recall': {'recall': rust},
                 'plantvillage': {'present': village, 'macro_f1': macro},
                 'cpu_latency': None if p95 is None else {'p95_ms': p95},
@@ -870,8 +890,94 @@ def test_baseline_comparison_reports_regressions_in_both_directions():
     assert not any(compared['regressed'].values())
     compared = experiments.compare_with_baseline(report(.9, .8, False, None), baseline)
     assert 'plantvillage_macro_f1' not in compared['difference'] and 'cpu_p95_ms' not in compared['difference']
-    with pytest.raises(ValueError, match='不能比较'):
-        experiments.compare_with_baseline({**report(.9, .8, True, None), 'identity': {'dataset_identity': 'e', 'content_sha256': {}}}, baseline)
+    incompatible = experiments.compare_with_baseline({**report(.9, .8, True, None),
+                                                       'identity': {'dataset_identity': 'e', 'content_sha256': {}}}, baseline)
+    assert incompatible['comparable'] is False and '不能比较' in incompatible['reason']
+    assert 'difference' not in incompatible and 'regressed' not in incompatible
+
+
+@pytest.mark.parametrize('fault', ['different_ids', 'legacy', 'hash', 'per_class', 'inconsistent_ids', 'invalid_qualification', 'audit_counts'])
+def test_baseline_comparison_refuses_changed_qualified_denominators_without_differences(fault):
+    import copy
+
+    audit = synthetic_development_audit()
+    baseline = {'experiment': 'baseline', 'identity': {'dataset_identity': 'd', 'content_sha256': {}, 'development': audit},
+                'development_set': {'images': 2, 'per_class': {'a': {'support': 1}, 'b': {'support': 1}}}}
+    candidate = copy.deepcopy(baseline)
+    if fault == 'different_ids':
+        candidate['identity']['development'] = synthetic_development_audit(('a1', 'b1'))
+    elif fault == 'legacy':
+        del candidate['identity']['development']
+    elif fault == 'hash':
+        candidate['identity']['development']['denominator_sha256'] = '0' * 64
+    elif fault == 'per_class':
+        candidate['development_set']['per_class']['a']['support'] = 2
+    elif fault == 'inconsistent_ids':
+        candidate['identity']['development']['selected_sample_ids'] = ['a1', 'b0']
+    elif fault == 'invalid_qualification':
+        candidate['identity']['development']['ok'] = False
+    else:
+        candidate['identity']['development']['selected_rows'] = 3
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert result['comparable'] is False and result['reason']
+    assert 'difference' not in result and 'regressed' not in result
+
+
+def test_pure_synthetic_report_counts_only_qualified_rows_and_labels_conservative_groups():
+    from ml.agrivision_ml.sampling import sampling_plan
+
+    labels = ['a', 'b']
+    train = [dict(sample_id=f't-{label}', path=f'{label}.jpg', label=label, group='train-near', source='fixture', split='train')
+             for label in labels]
+    development = [dict(sample_id=sample, path=f'{sample}.jpg', label=label, group='dev-near', source='fixture', split='val',
+                        status='accepted_proxy', blind_reviewed=True) for sample, label in (('a0', 'a'), ('a1', 'a'), ('b0', 'b'))]
+    audit = synthetic_development_audit(('a0', 'a1', 'b0'), labels=['a', 'a', 'b'], excluded=('held',))
+    config = read_json(experiments.ROOT / CONFIG)
+    config['train']['input_size'] = 64
+    config['report']['recall_label'] = 'a'
+    _, sampling = sampling_plan(train, labels, 'class-group', 0, exposure=config['sampling']['exposure'])
+    metrics = training.metrics(experiments.np.array([[2, 0], [0, 1]]))
+    metadata = {'sampling': sampling, 'validation': {**metrics, 'epoch': 1,
+                 'per_source': {'fixture': {**metrics, 'support': [2, 1]}}}}
+    history = [{'train_draws_by_class': {'a': 1, 'b': 1}, 'optimizer_updates': 1}]
+    attempts = [{'input_size': 64, 'batch_size': 1, 'accumulation_steps': 1, 'outcome': 'trained'}]
+    predictions = {'labels': labels, 'rows': [{'sample_id': row['sample_id'], 'truth': labels.index(row['label']),
+        'predicted': labels.index(row['label']), 'probabilities': [1., 0.] if row['label'] == 'a' else [0., 1.]}
+        for row in development]}
+    report = experiments.build_report(metadata, history, train + development, labels, config,
+        {'dataset_identity': 'fixture', 'content_sha256': {}, 'development': audit}, attempts=attempts, predictions=predictions)
+    assert report['group_counting'] == {'basis': 'group_near', 'kind': 'conservative_near_duplicate_groups',
+                                        'independence_status': 'unverified', 'independent_capture_groups': None}
+    summary = report['development_set']
+    assert (summary['original_images'], summary['qualified_images'], summary['excluded_images']) == (4, 3, 1)
+    assert summary['conservative_groups'] == 1 and summary['independent_capture_groups'] is None
+    assert summary['exclusions'][0]['sample_id'] == 'held'
+    assert summary['subsets']['all_qualified_development_rows']['images'] == 3
+    assert report['independent_capture_groups_per_class'] == {'train': {'a': None, 'b': None}, 'dev': {'a': None, 'b': None}}
+    assert 'independent_groups' not in summary and 'independent_groups_per_class' not in report
+
+
+@pytest.mark.parametrize('has_root', [False, True])
+def test_frozen_original_metadata_requires_explicit_provenance_root_and_preserves_literal_path(tmp_path, has_root):
+    root, dataset = build_root(tmp_path)
+    rows = rows_of(dataset)
+    row = next(item for item in rows if item['usage'] == 'train' and item['path'].startswith('images/'))
+    row['source_path'] = Path(row['path']).name
+    row['source_sha256'] = row['sha256']
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(item) + '\n' for item in rows), encoding='utf-8')
+    provenance = read_json(dataset / 'provenance.json')
+    if has_root:
+        provenance['source_root'] = 'images'
+    write_json(dataset / 'provenance.json', provenance)
+    stamp(dataset)
+    if not has_root:
+        with pytest.raises(PermissionError, match='provenance.source_root'):
+            experiments.inspect(root / CONFIG, root=root)
+    else:
+        checked = experiments.inspect(root / CONFIG, root=root)
+        selected = next(item for item in checked['rows'] if item['sample_id'] == row['sample_id'])
+        assert selected['source_path'] == Path(row['path']).name and selected['source_root'] == 'images'
+        assert checked['plan']['source_rights']['ok'] is True
 
 
 def test_loaded_module_outside_the_root_is_refused(tmp_path, monkeypatch):
@@ -1068,10 +1174,20 @@ def test_changed_source_rights_invalidate_a_signed_admission(tmp_path, monkeypat
         (root / RIGHTS).write_text('renewed evidence', encoding='utf-8')
     # 更新测试映射与开发审核的证据绑定后，新身份仍须重新签发。
     if change == 'evidence':
-        mapping = read_json(root / SOURCE_MAPPING)
-        for entry in mapping['entries']:
-            entry['evidence'][0]['sha256'] = file_sha256(root / RIGHTS)
-        write_json(root / SOURCE_MAPPING, mapping)
+        # 当前字节变化先因固定预期摘要拒绝；下面显式构造一套重新核实过的合成发布证据，
+        # 证明即使新链自洽，原准入仍不覆盖；不从生产代码自动补预期值。
+        assert plan_of(root, output)['source_rights']['ok'] is False
+        from ml.agrivision_ml.source_rights import original_sample
+
+        sources = read_source_table(root)
+        for source in sources:
+            for item in source['allowed_uses'].values():
+                item['evidence_sha256'] = {RIGHTS: file_sha256(root / RIGHTS)}
+        samples = [original_sample({**row, 'source': row['source_version']}) for row in rows_of(root / DATASET)
+                   if row['usage'] != 'reference']
+        entries = bind_fixture_sources(root, sources, samples, {'path': RIGHTS, 'sha256': file_sha256(root / RIGHTS)})
+        (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in sources), encoding='utf-8')
+        write_json(root / SOURCE_MAPPING, {'schema': MAPPING_SCHEMA, 'version': 'fixture-v2', 'entries': entries})
         reviews = [json.loads(line) for line in (root / 'inputs/dev-reviews.jsonl').read_text(encoding='utf-8').splitlines()]
         for review in reviews:
             review['source_files']['review']['sha256'] = file_sha256(root / RIGHTS)
