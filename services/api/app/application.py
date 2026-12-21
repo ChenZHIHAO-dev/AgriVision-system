@@ -1,7 +1,7 @@
 import re
 import importlib.util
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from threading import Lock
 
@@ -22,8 +22,9 @@ from .case_views import now, seed_photo_transcript, serialize_case
 from .chat import Chat
 from .config import Settings
 from .context import STAGES, fill_explicit_context, is_general_question
+from .crop_feedback import CropFeedback, correction_event
 from .conversation_policy import apply_context_choices, conversation_scope
-from .crop_recognition import CropRecognizer
+from .crop_recognition import UNRECOGNIZED_LABELS, CropRecognizer
 from .evidence import aggregate_images
 from .imaging import prepare_image
 from .intake import optional_context_response
@@ -51,6 +52,11 @@ from .schemas import (
 
 
 OWNER_MANUAL_LEAF_CROPS = frozenset({"wheat", "maize", "peanut", "tomato", "cucumber"})
+# A later result replaces every field of the earlier one instead of leaving
+# disease evidence of the superseded crop choice on the record.
+RESULT_KEYS = ("status", "title", "candidates", "disease_id", "model_version", "routing", "organ",
+               "organ_source", "rejection_reason", "ood", "decision_policy", "confidence_passed",
+               "expert_called", "validation_scope", "quality_gate_passed")
 
 
 def leaf_expert(metadata):
@@ -58,9 +64,29 @@ def leaf_expert(metadata):
                 and metadata.get("organ", "leaf") == "leaf")
 
 
+def replace_result(case, prediction):
+    for key in RESULT_KEYS:
+        case.pop(key, None)
+    case.update(prediction)
+
+
+def same_choice(image, body):
+    """The photo already carries exactly this crop choice and leaf confirmation."""
+    routing = image.get("routing") or {}
+    return (routing.get("crop_source") == "user_confirmed" and routing.get("crop_id") == body.crop
+            and bool(image.get("leaf_confirmation")) == body.leaf_confirmed)
+
+
+def latest_request_id(case, image_id):
+    """The inference request that produced a photo's current result."""
+    return next((item.get("request_id") for item in reversed(case["versions"])
+                 if item.get("image_id") == image_id), None)
+
+
 def append_prediction_version(case, image_id, prediction, *, trigger=None):
     version = {
         **prediction,
+        "request_id": prediction.get("request_id") or uuid.uuid4().hex,
         "image_id": image_id,
         "created_at": now(),
         "crop": case["crop"],
@@ -83,6 +109,7 @@ def create_app(settings=None):
     knowledge = Knowledge(settings.root)
     registry = ModelRegistry(settings, knowledge)
     crop_recognizer = CropRecognizer(settings)
+    crop_feedback = CropFeedback()
     speech = SpeechTranscriber(settings.speech_model_dir or settings.models / "speech" / "sensevoice-small-int8", settings.speech_threads)
     chat = Chat(settings, knowledge)
     case_locks = {}
@@ -103,6 +130,7 @@ def create_app(settings=None):
                 return JSONResponse({"detail": "Selective leaf preview requires an isolated loopback connection"}, status_code=403)
             return await call_next(request)
     app.state.crop_recognizer = crop_recognizer
+    app.state.crop_feedback = crop_feedback
     app.state.speech = speech
     app.include_router(create_speech_router(speech))
     app.state.store = store
@@ -187,16 +215,24 @@ def create_app(settings=None):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    async def classify_photo(case, model_input, *, automatic=False, organ="unknown", override=None, expected_crop=None):
+    async def classify_photo(case, model_input, *, automatic=False, organ="unknown", override=None, expected_crop=None,
+                            leaf_confirmed=False):
         if automatic:
             recognition = await run_in_threadpool(crop_recognizer.predict, model_input)
             selective_options = ({"selective_leaf_labels": crop_recognizer.selective_leaf_labels()}
                                  if getattr(settings, "allow_experimental_leaf_gate", False) else {})
             prediction = routing_decision(recognition, registry, override=override,
                 label_names=crop_recognizer.status().get("label_names", {}), expected_crop=expected_crop,
+                auto=settings.auto_routing, organ_override="leaf" if leaf_confirmed else None,
                 **selective_options)
             if prediction["status"] == "route_ready":
-                prediction.update(await run_in_threadpool(registry.predict, prediction["routing"]["crop_id"], model_input))
+                prediction.update(await run_in_threadpool(registry.predict, prediction["routing"]["crop_id"], model_input),
+                                  expert_called=True)
+                if prediction["routing"]["organ_source"] == "user_confirmed":
+                    # An administrator's leaf confirmation is a trial, never an organ verification.
+                    prediction.update(experimental=True, quality_gate_passed=False,
+                                      validation_scope="owner-local-manual-leaf-trial")
+            prediction["request_id"] = uuid.uuid4().hex
             return prediction
         rejected = organ_rejection(organ)
         if rejected is not None:
@@ -266,6 +302,23 @@ def create_app(settings=None):
         case["updated_at"] = now()
         return case
 
+    def store_feedback(case, image, previous_routing, crop_id, *, original_request_id, prediction=None):
+        """Keep the choice as unverified feedback; no photo, account or record id is copied."""
+        crop_metadata = crop_recognizer.metadata() or {}
+        expert_metadata = (registry.metadata(crop_id) or {}) if crop_id else {}
+        crop_feedback.add(correction_event(
+            previous_routing=previous_routing, new_crop=crop_id,
+            original_request_id=original_request_id,
+            new_request_id=(prediction or {}).get("request_id"),
+            created_at=now(),
+            crop_thresholds={key: crop_metadata.get(key) for key in ("version", "threshold", "margin")}
+            | {"ood_method": (crop_metadata.get("ood") or {}).get("method"),
+               "ood_threshold": (crop_metadata.get("ood") or {}).get("threshold")},
+            expert_thresholds={key: expert_metadata.get(key) for key in
+                               ("version", "threshold", "margin", "decision_policy")},
+            prediction=prediction,
+        ))
+
     @app.get("/api/health")
     def health():
         return {"application": "agrivision", "status": "ok", "version": app.version,
@@ -281,6 +334,7 @@ def create_app(settings=None):
             "deepseek_configured": bool(settings.get_deepseek_key()),
             "knowledge_count": len(knowledge.cards),
             "crop_recognition": crop_recognizer.status(),
+            "auto_routing": settings.auto_routing,
             "speech": speech.status(),
             "product_count": len([p for p in knowledge.products if p.approved]),
             "max_upload_mb": 8,
@@ -458,6 +512,13 @@ def create_app(settings=None):
                 raise HTTPException(404, "照片不存在")
             if image.get("quality", {}).get("issues"):
                 raise HTTPException(422, "请先补拍清晰照片，再核对作物")
+            if body.expected_request_id is not None and body.expected_request_id != latest_request_id(case, image_id):
+                raise HTTPException(409, "这张照片的结果已更新，请查看最新结果后再操作")
+            if body.crop in UNRECOGNIZED_LABELS:
+                # "不确定/其他" records the choice only; no crop is assumed and no model runs.
+                store_feedback(case, image, image.get("routing"), None,
+                               original_request_id=latest_request_id(case, image_id))
+                return serialize(case, request)
             choices = (OWNER_MANUAL_LEAF_CROPS if body.manual_trial else
                 (set(CROP_NAMES) | set(crop_recognizer.status().get("labels", []))) - {"other", "unknown"})
             if body.crop not in choices:
@@ -501,12 +562,40 @@ def create_app(settings=None):
                 append_prediction_version(case, image_id, prediction, trigger="owner_manual_trial")
                 case.update({key: value for key, value in prediction.items() if key != "manual_trial"})
             else:
-                prediction = await classify_photo(case, stored_photo(case, image, owner(x_client_id)),
-                                                  automatic=True, override=body.crop)
+                previous_routing = image.get("routing")
+                if same_choice(image, body):
+                    # Repeating the unchanged choice neither runs a model nor adds a record.
+                    return serialize(case, request)
+                original_request_id = latest_request_id(case, image_id)
+                if body.leaf_confirmed:
+                    viewer = request.state.viewer
+                    if (not trial_context_active(settings) or not viewer or viewer.get("role") != "admin"
+                            or viewer.get("id") != ADMIN_USER["id"]):
+                        raise HTTPException(403, "叶片确认仅供本机管理员试用")
+                    if (body.crop not in OWNER_MANUAL_LEAF_CROPS or not leaf_expert(registry.metadata(body.crop))
+                            or importlib.util.find_spec("torch") is None):
+                        raise HTTPException(422, "该作物的叶病专家尚未就绪")
+                limits = request.state.request_limits
+                # A confirmed-leaf trial runs the expert, so it shares the upload inference quota.
+                quota = (limits.slot("recognition", settings.recognition_concurrency) if body.leaf_confirmed
+                         else nullcontext())
+                with quota:
+                    if body.leaf_confirmed:
+                        limits.reserve(("recognition", x_client_id), settings.recognition_per_minute, 60)
+                    prediction = await classify_photo(case, stored_photo(case, image, owner(x_client_id)),
+                                                      automatic=True, override=body.crop, leaf_confirmed=body.leaf_confirmed)
+                # The confirmation belongs to this photo and this crop only, and is
+                # kept only where the routing actually relied on it.
+                if prediction["routing"].get("organ_source") == "user_confirmed":
+                    image["leaf_confirmation"] = {"crop": body.crop, "image_id": image_id, "created_at": now()}
+                else:
+                    image.pop("leaf_confirmation", None)
                 image["automatic_routing"] = True
                 update_photo_scope(case, image, prediction)
                 append_prediction_version(case, image_id, prediction, trigger="crop_confirmation")
-                case.update(prediction)
+                replace_result(case, prediction)
+                store_feedback(case, image, previous_routing, body.crop, prediction=prediction,
+                               original_request_id=original_request_id)
             case.update(aggregate_images(case))
             case["updated_at"] = now()
             store.save(x_client_id, case)
@@ -577,9 +666,13 @@ def create_app(settings=None):
                 raise HTTPException(422, "现有照片均需要补拍，请上传更清晰的照片")
             for image, model_input in inputs:
                 routing = image.get("routing") or {}
+                confirmed = image.get("leaf_confirmation") or {}
                 prediction = await classify_photo(case, model_input, automatic=image.get("automatic_routing", False),
                     organ=image.get("organ", "unknown"),
                     override=routing.get("crop_id") if routing.get("crop_source") == "user_confirmed" else None,
+                    # A retry reuses a leaf confirmation only while it still matches this photo and crop.
+                    leaf_confirmed=bool(trial_context_active(settings) and confirmed.get("crop") == routing.get("crop_id")
+                                        and confirmed.get("image_id") == image["id"]),
                     expected_crop=case["crop"] if len(case["images"]) > 1 else None)
                 prediction.setdefault("organ", image.get("organ", "unknown"))
                 update_photo_scope(case, image, prediction)

@@ -92,6 +92,8 @@ import {
   type DataMode,
 } from '../../lib/api'
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
+import { cropRequestGuard, type CropOption } from '../../lib/cropChoice'
+import { diseaseModelReady } from '../../lib/crops'
 import { knowledgeModelSupported } from '../../lib/knowledgeGroups'
 import { auth, user, accountAvatarSource, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
@@ -164,13 +166,23 @@ const meta = ref<Meta | null>(null),
   busyText = ref(''),
   error = ref('')
 const correctionCrops = computed(() => {
-  const names = new Map<string, string>(crops.map((item) => [item.id, item.name]))
+  const options: Record<string, CropOption> = {}
+  for (const item of crops)
+    options[item.id] = { id: item.id, name: item.name, aliases: item.aliases }
   for (const id of meta.value?.crop_recognition?.labels || []) {
-    if (!['other', 'unknown'].includes(id))
-      names.set(id, meta.value?.crop_recognition?.label_names?.[id] || id)
+    if (!['other', 'unknown'].includes(id) && !options[id])
+      options[id] = { id, name: meta.value?.crop_recognition?.label_names?.[id] || id }
   }
-  return [...names].map(([id, name]) => ({ id, name }))
+  // 没有就绪病害专家的作物仍可选择，结果页会标明暂不支持。
+  const choices = Object.values(options).map((item) => ({
+    ...item,
+    supported: diseaseModelReady(meta.value?.models || [], item.id),
+  }))
+  // 有就绪病害模型的作物排在前面，其余标明暂不支持。
+  return [...choices.filter((item) => item.supported), ...choices.filter((item) => !item.supported)]
 })
+// 作物确认与纠正请求的先后顺序，用来丢弃迟到的旧响应。
+const cropRequest = cropRequestGuard()
 const records = ref<CaseRecord[]>([]),
   cards = ref<KnowledgeCard[]>([]),
   current = ref<CaseRecord | null>(null)
@@ -949,18 +961,47 @@ async function retryRecognition() {
     busy.value = false
   }
 }
-async function confirmPhotoCrop(imageId: string, cropId: string, manualTrial = false) {
+async function confirmPhotoCrop(
+  imageId: string,
+  cropId: string,
+  manualTrial = false,
+  leafConfirmed = false,
+) {
   if (!current.value || busy.value) return
   if (manualTrial && !manualTrialCrops.value.some((item) => item.id === cropId)) return
+  // 叶片确认只在本机 live 模式的管理员试用中发送；服务端还会独立校验身份与环境。
+  const confirmedLeaf = !manualTrial && leafConfirmed && isAdmin.value && mode.value === 'live'
+  const caseId = current.value.id
+  const ticket = cropRequest.begin()
+  // 告诉服务端这次操作基于哪一次识别结果；结果已被更新时，服务端会拒绝覆盖。
+  const seenVersions = current.value.versions.filter((item) => item.image_id === imageId)
+  const seen = seenVersions.length ? seenVersions[seenVersions.length - 1].request_id : undefined
+  const cropName = correctionCrops.value.find((item) => item.id === cropId)?.name || ''
   busy.value = true
-  busyText.value = manualTrial ? '正在试用叶病模型…' : '正在核对照片并更新结果…'
+  busyText.value = manualTrial
+    ? '正在试用叶病模型…'
+    : cropId === 'other'
+      ? '正在记录你的选择…'
+      : `作物已改为${cropName}，正在重新检查并识别…`
   try {
-    current.value = await request<CaseRecord>(
-      `/api/cases/${current.value.id}/images/${imageId}/crop`,
+    const updated = await request<CaseRecord>(
+      `/api/cases/${caseId}/images/${imageId}/crop`,
       'POST',
-      { crop: cropId, ...(manualTrial ? { manual_trial: true, leaf_confirmed: true } : {}) },
+      {
+        crop: cropId,
+        ...(seen ? { expected_request_id: seen } : {}),
+        ...(manualTrial
+          ? { manual_trial: true, leaf_confirmed: true }
+          : confirmedLeaf
+            ? { leaf_confirmed: true }
+            : {}),
+      },
     )
+    // 之后又开始处理作物，或已切换到其他记录时，丢弃这次迟到的旧响应。
+    if (!cropRequest.isCurrent(ticket) || current.value?.id !== caseId) return
+    current.value = updated
     lastPhotoCase.value = current.value
+    if (cropId === 'other') showToast('已记录：暂不确定作物。可稍后再选择，或补充整株照片')
     await refresh()
   } catch (value) {
     showError(value)
@@ -2050,6 +2091,7 @@ function newFromDrawer() {
         :crop-options="correctionCrops"
         :owner-manual-trial="manualTrialCrops.length > 0"
         :manual-trial-crops="manualTrialCrops"
+        :leaf-confirmation="manualTrialCrops.length > 0"
         @photo="viewPhoto"
         @source="openSource"
         @edit="editCase"

@@ -13,9 +13,10 @@ function state(status: string) {
         uncertain: '未判明',
         needs_retake: '需补拍',
         needs_model: '模型未就绪',
-        needs_crop_confirmation: '待核对作物',
+        awaiting_crop_confirmation: '待确认作物',
+        needs_crop_confirmation: '待选择作物',
         needs_leaf_photo: '需叶片近照',
-        unsupported_crop_disease: '模型未覆盖',
+        unsupported_crop_disease: '暂不支持',
         model_error: '需重试',
         pending: '待处理',
       } as Record<string, string>
@@ -39,7 +40,11 @@ function state(status: string) {
           ><text v-if="image.quality_issues?.length" class="receipt-issue">{{
             image.quality_issues.join('；')
           }}</text></view
-        ><text class="receipt-state">{{ state(image.status) }}</text></view
+        ><text class="receipt-state">{{
+          image.status === 'needs_leaf_photo' && result.outcome === 'organ_not_verified'
+            ? '暂无法验证叶片'
+            : state(image.status)
+        }}</text></view
       ></view
     >
     <button

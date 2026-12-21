@@ -74,11 +74,21 @@ export interface PhotoRouting {
   crop_source: 'model' | 'user_confirmed' | 'user_manual_trial'
   crop_candidates: { id: string; name: string; score: number }[]
   crop_model_version: string | null
+  // 作物模型自己的判断，手动选择后仍保留，供追溯。
+  crop_score?: number | null
+  crop_ood_skipped?: true
   organ: PhotoOrgan
   organ_name: string
   organ_source: 'model' | 'unavailable' | 'user_confirmed' | 'unspecified'
-  organ_status: 'recognized' | 'uncertain' | 'unvalidated' | 'unavailable'
+  organ_status: 'recognized' | 'uncertain' | 'unvalidated' | 'unavailable' | 'user_confirmed'
+  organ_score?: number | null
   decision: string
+  // 停止原因；已进入病害识别时为 null。
+  stop_reason?: string | null
+  organ_verified?: boolean
+  expert_ready?: boolean
+  expert_called?: boolean
+  model_organ_status?: string
 }
 export interface ImageEvidence {
   image_id: string
@@ -107,6 +117,7 @@ export interface ImageEvidence {
     threshold: number | null
     rejected: boolean | null
   } | null
+  expert_called?: boolean
   prediction_type?: 'lesion_detection'
   detections?: LesionDetection[]
   box_format?: 'normalized_xyxy'
@@ -181,7 +192,7 @@ export interface CaseRecord {
     created_at: string
   }[]
   messages: Message[]
-  versions: { title: string; created_at: string }[]
+  versions: { title: string; created_at: string; image_id?: string; request_id?: string }[]
   advice: { summary: string; actions: string[]; sources: Source[]; products: Product[] }
 }
 export interface CropIdentification {
@@ -227,6 +238,8 @@ export interface Meta {
     reason?: string
   }
   crop_recognition?: ModelScope
+  // 关闭时，作物可信的结果也先等用户确认，不自动调用病害模型。
+  auto_routing?: boolean
   version: string
   models: (ModelScope & {
     crop: Crop
