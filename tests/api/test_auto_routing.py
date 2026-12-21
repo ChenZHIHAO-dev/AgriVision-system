@@ -364,7 +364,8 @@ def test_missing_disabled_and_forbidden_experts_are_different_states(tmp_path, a
     app = create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models", admin_password_hash=admin_hash))
     models = tmp_path / "models"
     for crop, metadata in (("wheat", json.dumps({"validated": False, "development_ready": True})),
-                           ("peanut", "{not json"), ("maize", "[]")):
+                           ("peanut", "{not json"), ("maize", "[]"),
+                           ("cucumber", json.dumps({"release_stage": "owner_local_trial"}))):
         (models / crop).mkdir(parents=True)
         (models / crop / "metadata.json").write_text(metadata, encoding="utf-8")
     app.state.crop_recognizer.predict = lambda _: crop_evidence(status="uncertain")
@@ -372,8 +373,9 @@ def test_missing_disabled_and_forbidden_experts_are_different_states(tmp_path, a
         headers = account_headers(client)
         record = client.post("/api/cases", headers=headers, files={"file": photo()}).json()
     path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+    # A trial bundle is present but may not be loaded by an ordinary server.
     for crop, reason in (("radish", "expert_not_found"), ("wheat", "expert_disabled"), ("peanut", "expert_unreadable"),
-                         ("maize", "expert_unreadable")):
+                         ("maize", "expert_unreadable"), ("cucumber", "expert_not_permitted")):
         result = client.post(path, headers=headers, json={"crop": crop})
         assert result.status_code == 200, result.text
         route = result.json()["recognition"]["image_results"][0]["routing"]
