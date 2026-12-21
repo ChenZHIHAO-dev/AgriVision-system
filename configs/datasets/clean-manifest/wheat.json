@@ -13,7 +13,7 @@
   "rights_rule": "allowed-uses-v1",
   "catalog": "data/catalog/sources.jsonl",
   "labels": "configs/labels/wheat-review.json",
-  "data_root": "data/wheat",
+  "data_root": "data/wheat/prepared/images",
   "source_table": {
     "path": "data/wheat/prepared/sources.csv",
     "columns": {"organ": "part"},
@@ -53,6 +53,7 @@
   },
   "reviews": {},
   "diagnostic_evidence": {
+    "path_prefix": "prepared/images/",
     "inventory": "docs/local/reviews/wheat/inventory.json",
     "components": "docs/local/reviews/wheat/recovery/near-components.json",
     "holds": "docs/local/reviews/wheat/recovery/followup-training-quarantine-proposal.jsonl"
@@ -61,7 +62,7 @@
   "protected": {
     "sealed_test": {
       "list": "data/wheat/prepared/manifest.csv",
-      "root": "",
+      "root": "prepared/images",
       "split": "test"
     },
     "evaluation": [],

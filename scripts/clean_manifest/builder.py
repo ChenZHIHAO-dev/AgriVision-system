@@ -231,8 +231,12 @@ def availability(samples, config, purpose, rule_mode) -> dict:
     lines = (purpose,) if rule_mode == rights.LEGACY_RULE else tuple(rights.PURPOSE_SCOPES)
     # Rows whose review accepted them, before the usage right is consulted.
     accepted = [s for s in samples if s["split"] == "train" and s["base_status"] in TRAINABLE_STATUS]
-    passed = [s for s in accepted if all(value for name, value in s["trainable_checks"].items()
-                                         if name != "license_allows")]
+    def status_without_rights(sample):
+        return max([sample["base_status"], *(entry["status"] for entry in sample["reasons"]
+                   if entry["code"] not in rights.CODE_STATUS)], key=STATUS_RANK.get)
+
+    passed = [s for s in accepted if status_without_rights(s) in TRAINABLE_STATUS
+              and all(value for name, value in s["trainable_checks"].items() if name != "license_allows")]
     blocked = Counter(name for s in accepted for name, value in s["trainable_checks"].items()
                       if name != "license_allows" and not value)
     usable = {}
@@ -426,7 +430,8 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
             sample["reasons"].append(reason("unfrozen_diagnostic_evidence", "pending",
                 "stored candidates only; grouping and review remain unapproved", evidence["components"]))
         for hold in holds:
-            sample = by_path.get(hold["path"])
+            path = hold["path"].removeprefix(evidence.get("path_prefix", ""))
+            sample = by_path.get(path)
             if sample is None or sample["sha256"] != hold["sha256"] or sample["split"] != hold["current_split"]:
                 raise BuildError(f"Diagnostic hold differs from source table: {hold['path']}")
             if sample["split"] == "train":
@@ -538,6 +543,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         "list": None, "rows": 0, "note": "this crop configuration names no sealed test list"}
     provenance = {
         "dataset": f"{config['task']}/{config['crop']}/{options.version}", "crop": config["crop"], "task": config["task"],
+        "data_root": config.get("data_root", ""),
         "diagnostic": diagnostic, "training_admission": False, "identity": identity,
         "script": {"path": entry_point, "sha256": scripts[entry_point],
                    "modules": {path: value for path, value in scripts.items() if path != entry_point}},

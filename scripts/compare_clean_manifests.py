@@ -43,8 +43,12 @@ def normalise(row: dict) -> dict:
 
 def compare(reference: Path, candidate: Path) -> dict:
     result = {"reference": reference.as_posix(), "candidate": candidate.as_posix(), "differences": {}}
-    left = {row["sample_id"]: row for row in map(normalise, read_jsonl(reference / "manifest.jsonl"))}
-    right = {row["sample_id"]: row for row in map(normalise, read_jsonl(candidate / "manifest.jsonl"))}
+    documents = [read_jsonl(folder / "manifest.jsonl") for folder in (reference, candidate)]
+    for side, rows in zip(("reference", "candidate"), documents):
+        duplicates = [key for key, count in Counter(row["sample_id"] for row in rows).items() if count > 1]
+        if duplicates:
+            result["differences"][f"{side}_duplicate_sample_ids"] = duplicates
+    left, right = [{row["sample_id"]: normalise(row) for row in rows} for rows in documents]
     differing = Counter()
     examples = []
     for key in sorted(set(left) | set(right)):

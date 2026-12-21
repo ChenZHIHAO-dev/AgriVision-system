@@ -11,7 +11,7 @@ from scripts.compare_clean_manifests import compare
 
 # ``maize_world`` is the fixture of the maize tests: every recorded input of a small maize build.
 from test_maize_clean_manifest import (  # noqa: F401
-    LABELS, formal_files, load, manifest, phash, sha, train_names, write_csv, write_json, write_jsonl, world as maize_world,
+    LABELS, formal_files, load, manifest, phash, read_csv, sha, train_names, write_csv, write_json, write_jsonl, world as maize_world,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -470,3 +470,26 @@ def test_unfrozen_wheat_evidence_is_diagnostic_only(tmp_path):
     provenance = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
     assert provenance["proposal"] is None and provenance["validation_errors"]["unfrozen_diagnostic_evidence"]
     assert not (folder / "freeze.json").exists() and not (root / "data").exists()
+
+
+def test_availability_never_counts_a_quarantined_row_even_with_allowed_rights(world, capsys):
+    write_catalog(world, {source: grant(training="unrestricted") for source in CATALOG})
+    held = read_csv(world.root / "proposal/quarantine.csv")
+    held.append({**{key: value for key, value in world.rows[0].items() if key in held[0]},
+                 "reason": "awaiting_adjudication", "evidence": "recorded_hold"})
+    write_csv(world.root / "proposal/quarantine.csv", held, list(held[0]))
+    world.refreeze()
+    assert run(configure(world), "--report-only") == 0
+    found = report_of(capsys.readouterr())
+    assert found["trainable_rows"] == {"research": 9, "production_candidate": 9}
+
+
+def test_equivalence_check_rejects_duplicate_rows(world):
+    assert maize.main(world.arguments()) == 0
+    assert run(configure(world), "--allow-invalid", "--rights-rule", "legacy", "--version", VERSION) == 0
+    folder = world.root / DIAGNOSTIC / VERSION
+    path = folder / "manifest.jsonl"
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(path.read_text(encoding="utf-8").splitlines()[0] + "\n")
+    result = compare(world.root / FORMAL, folder)
+    assert result["identical"] is False and result["differences"]["candidate_duplicate_sample_ids"]
