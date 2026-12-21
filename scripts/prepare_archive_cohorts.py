@@ -203,6 +203,15 @@ def phashes(record: dict) -> list[int]:
     return [int(v, 16) for v in values]
 
 
+def near_variants(record: dict, view: dict | None = None) -> set[int]:
+    """All pHash variants a record contributes to near-duplicate lookup.
+
+    Every variant is both queried and indexed on both sides of a comparison, so
+    a pair is judged by its minimum Hamming distance over all variant pairs.
+    """
+    return set(phashes(record)) | set(phashes(view) if view else [])
+
+
 def normalized_role(value) -> str:
     value = str(value or "").lower()
     return "val" if value in {"valid", "validation"} else value if value in ROLE_RANK else ""
@@ -441,19 +450,15 @@ def build_proposal(root: Path, plan: dict, progress=None) -> tuple[dict, dict, l
             if token in frame_tokens:
                 roles.join(index, frame_tokens[token])
             frame_tokens[token] = index
-        variants = phashes(fp)
-        if entry["view"]:
-            variants += phashes(entry["view"])
-        for variant in set(variants):
+        for variant in near_variants(fp, entry["view"]):
             for other in near_tree.query(variant, radius):
                 physical.join(index, int(other))
                 near_edges += 1
-        # Store all actual views; the four mirror/flip hashes are already a
-        # closed transformation family, so one per view is enough in the tree.
-        if variants:
-            near_tree.add(variants[0], str(index))
-            if entry["view"] and phashes(entry["view"]):
-                near_tree.add(phashes(entry["view"])[0], str(index))
+        # Every variant of every view is stored. The mirror/flip family is not
+        # closed under the radius: two images can agree only on a non-first
+        # variant pair, and a first-variant-only tree compares asymmetrically.
+        for variant in near_variants(fp, entry["view"]):
+            near_tree.add(variant, str(index))
 
     physical_members = defaultdict(list)
     for index in range(len(entries)):
@@ -488,7 +493,8 @@ def build_proposal(root: Path, plan: dict, progress=None) -> tuple[dict, dict, l
                 total += 1
                 covered += bool(available)
             for fingerprint in available:
-                old_tree.add(phashes(fingerprint)[0], token)
+                for variant in near_variants(fingerprint):
+                    old_tree.add(variant, token)
         old_coverage[crop] = {"train_rows": total, "train_rows_with_cached_phash": covered,
                               "complete": covered == total}
     all_old_train_covered = all(item["complete"] for item in old_coverage.values())
@@ -500,10 +506,7 @@ def build_proposal(root: Path, plan: dict, progress=None) -> tuple[dict, dict, l
             entry["old_roles"].update(old_uuid_roles.get(identity, set()))
         for identity in entry["capture_tokens"]:
             entry["old_roles"].update(old_capture_roles.get(identity, set()))
-        variants = phashes(entry["fp"])
-        if entry["view"]:
-            variants += phashes(entry["view"])
-        for variant in set(variants):
+        for variant in near_variants(entry["fp"], entry["view"]):
             for token in old_tree.query(variant, radius):
                 entry["old_roles"].add(old_row_roles[token])
 
