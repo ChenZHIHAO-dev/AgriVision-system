@@ -538,7 +538,7 @@ def test_fieldplant_box_crop_variants_join_two_box_crops(tmp_path, reverse):
 @pytest.mark.parametrize("reverse", [False, True])
 def test_one_edge_per_image_pair_however_many_variants_match(tmp_path, reverse):
     first, second = image(1), image(2)
-    # All 16 variant pairs are within the radius.
+    # All four variant pairs are within the radius, one for each variant of the first image.
     first[1]["phash"] = spaced_variants(ZERO)
     second[1]["phash"] = [f"{int(v, 16) ^ 3:016x}" for v in spaced_variants(ZERO)]
     result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, indexed_in_order(first, second, reverse))))

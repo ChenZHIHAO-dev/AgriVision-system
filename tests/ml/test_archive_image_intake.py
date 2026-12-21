@@ -117,6 +117,17 @@ def test_every_protected_variant_is_indexed_for_the_non_first_variant_of_a_new_i
     assert tree.query(int(variants[3], 16) ^ 0b111111, 6) == {key: 6}
 
 
+def test_protected_tree_keeps_the_closest_hit_when_variants_of_one_image_both_match(tmp_path, monkeypatch):
+    plan, key = protected_plan(tmp_path, monkeypatch)
+    variants = [f"{v:016x}" for v in (0, 1, 3, 7)]
+    (tmp_path / "extra.jsonl").write_text(json.dumps({"key": key, "status": "ok", "sha256": key, "path": "current/source.png",
+                                                      "phash": variants}) + "\n", encoding="utf-8")
+    tree, _exact, _locations, _scope = existing_fingerprints(tmp_path, plan)
+    for probe in (0, 1, 3, 7, 2, 5):
+        closest = min((probe ^ value).bit_count() for value in (0, 1, 3, 7))
+        assert tree.query(probe, 6) == ({key: closest} if closest <= 6 else {})
+
+
 def test_missing_required_current_train_fingerprint_blocks_intake(tmp_path, monkeypatch):
     plan, _key = protected_plan(tmp_path, monkeypatch, additional=False)
     with pytest.raises(ValueError, match="Required current-reference fingerprints missing"):
