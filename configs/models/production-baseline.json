@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "purpose": "Local proxy baseline for the packages whose version matches the production models. Diagnostic only: no training, upload, deployment, activation or package change, and no release decision.",
+  "assets_root_note": "Paths are relative to the checkout that holds artifacts/ and data/; pass it with --assets-root. Nothing there is written.",
+  "threads": 2,
+  "warmup": 5,
+  "packages": {
+    "wheat": {
+      "bundle": "artifacts/models/wheat",
+      "matched_package": {
+        "version": "20261125-202036",
+        "weights_sha256": "2baedb3ffe3ed79fb63f8fc30b1b1821ce7a7ede8affaa92911aa355fbbc8475"
+      }
+    },
+    "maize": {
+      "bundle": "artifacts/models/maize",
+      "matched_package": {
+        "version": "20261126-211334",
+        "weights_sha256": "47c78cb5e5dc756b3e866fb7e6a60b59f12fe8a25ab3521ce25c04f712f29a60"
+      }
+    },
+    "peanut": {
+      "bundle": "artifacts/models/peanut",
+      "matched_package": {
+        "version": "20261126-205154",
+        "weights_sha256": "250f50e7b0907c1e548686050c481b8079b0c468d60e99a63837ef5767167df6"
+      }
+    },
+    "tomato": {
+      "bundle": "artifacts/models/tomato",
+      "matched_package": {
+        "version": "20261127-061900-internal-preview-20261127062702",
+        "weights_sha256": "d80bed0ed2ce8807a8c77a1782e2f30d17e1d18bf7c0b65651905d832e0998c7"
+      }
+    },
+    "cucumber": {
+      "bundle": "artifacts/models/cucumber",
+      "matched_package": {
+        "version": "20261127-063437-internal-preview-20261127063835",
+        "weights_sha256": "34568e4c9c2f17eebc0ebab1ffbd43c2c60e8d5009768ab983b2e96b8a233a8a"
+      }
+    },
+    "crop-identification": {
+      "bundle": "artifacts/experiments/crop-expansion/round2/internal-preview",
+      "matched_package": {
+        "version": "crop-round2-dinov2-padded-retain-ft-internal-preview-20261128071519",
+        "weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572"
+      }
+    }
+  },
+  "exposure_manifests": {
+    "wheat": "data/wheat/prepared/manifest.csv",
+    "maize": "data/maize/prepared/manifest.csv",
+    "peanut": "data/peanut/prepared/manifest.csv",
+    "tomato": "data/tomato/prepared/manifest.csv",
+    "cucumber": "data/cucumber/prepared/manifest.csv",
+    "crop-identification": "data/crop-identification/expansion/round2/prepared/manifest.csv"
+  },
+  "pool_definitions": {
+    "A": "Seen development samples: the val split of the measured package's own training manifest, or val images of another crop used as unknown input. Evaluation use is the val role itself; results are not blind.",
+    "B": "Open regression samples already scored in the package's release record.",
+    "T": "Sealed test sets. Counted only; measure refuses them.",
+    "C": "Samples with unknown duplicate status. Not listed here; the gap is reported outside this configuration."
+  },
+  "runs": [
+    {
+      "id": "wheat-A",
+      "model": "wheat",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/wheat/prepared/manifest.csv",
+      "data_root": "data/wheat/prepared/images",
+      "strata": [
+        "part"
+      ],
+      "strata_from": "data/wheat/prepared/sources.csv"
+    },
+    {
+      "id": "wheat-T",
+      "model": "wheat",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/wheat/prepared/manifest.csv",
+      "data_root": "data/wheat/prepared/images"
+    },
+    {
+      "id": "maize-A",
+      "model": "maize",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/maize/prepared/manifest.csv",
+      "data_root": "data/maize/prepared/images"
+    },
+    {
+      "id": "maize-T",
+      "model": "maize",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/maize/prepared/manifest.csv",
+      "data_root": "data/maize/prepared/images"
+    },
+    {
+      "id": "peanut-A",
+      "model": "peanut",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/peanut/prepared/manifest.csv",
+      "data_root": "data/peanut/prepared/images"
+    },
+    {
+      "id": "peanut-T",
+      "model": "peanut",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/peanut/prepared/manifest.csv",
+      "data_root": "data/peanut/prepared/images"
+    },
+    {
+      "id": "tomato-A",
+      "model": "tomato",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/tomato/prepared/manifest.csv",
+      "data_root": "data/tomato/prepared/images"
+    },
+    {
+      "id": "tomato-T",
+      "model": "tomato",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/tomato/prepared/manifest.csv",
+      "data_root": "data/tomato/prepared/images"
+    },
+    {
+      "id": "cucumber-A",
+      "model": "cucumber",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/cucumber/prepared/manifest.csv",
+      "data_root": "data/cucumber/prepared/images"
+    },
+    {
+      "id": "cucumber-T",
+      "model": "cucumber",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/cucumber/prepared/manifest.csv",
+      "data_root": "data/cucumber/prepared/images"
+    },
+    {
+      "id": "crop-identification-A",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/crop-identification/expansion/round2/prepared/manifest.csv",
+      "data_root": "data",
+      "strata": [
+        "domain"
+      ],
+      "strata_from": "data/crop-identification/expansion/round2/prepared/sources.csv"
+    },
+    {
+      "id": "crop-identification-B-roots",
+      "model": "crop-identification",
+      "pool": "B",
+      "split": "test",
+      "manifest": "data/crop-identification/expansion/round2/root-challenge-v2/manifest.csv",
+      "data_root": "data"
+    },
+    {
+      "id": "crop-identification-B-unknown",
+      "model": "crop-identification",
+      "pool": "B",
+      "split": "test",
+      "manifest": "data/crop-identification/expansion/round2/unsupported-stress/manifest.csv",
+      "data_root": "data",
+      "truth": "unknown"
+    },
+    {
+      "id": "crop-identification-T",
+      "model": "crop-identification",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/crop-identification/expansion/round2/prepared/frozen-final779.csv",
+      "data_root": "data"
+    },
+    {
+      "id": "wheat-A-unknown-maize",
+      "model": "wheat",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/maize/prepared/manifest.csv",
+      "data_root": "data/maize/prepared/images",
+      "truth": "unknown",
+      "limit": 300
+    },
+    {
+      "id": "wheat-A-unknown-tomato",
+      "model": "wheat",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/tomato/prepared/manifest.csv",
+      "data_root": "data/tomato/prepared/images",
+      "truth": "unknown",
+      "limit": 300
+    },
+    {
+      "id": "peanut-A-unknown-maize",
+      "model": "peanut",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/maize/prepared/manifest.csv",
+      "data_root": "data/maize/prepared/images",
+      "truth": "unknown",
+      "limit": 300
+    },
+    {
+      "id": "peanut-A-unknown-tomato",
+      "model": "peanut",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/tomato/prepared/manifest.csv",
+      "data_root": "data/tomato/prepared/images",
+      "truth": "unknown",
+      "limit": 300
+    },
+    {
+      "id": "peanut-A-unknown-wheat-leaf",
+      "model": "peanut",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/wheat/prepared/manifest.csv",
+      "data_root": "data/wheat/prepared/images",
+      "truth": "unknown",
+      "limit": 300,
+      "strata": [
+        "part"
+      ],
+      "strata_from": "data/wheat/prepared/sources.csv",
+      "where": {
+        "part": "叶片"
+      }
+    },
+    {
+      "id": "maize-A-pretoria-seen",
+      "model": "maize",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/maize/prepared-field/manifest-admitted.csv",
+      "data_root": ".",
+      "strata": [
+        "source"
+      ],
+      "strata_from": "data/maize/prepared-field/sources-admitted.csv",
+      "where": {
+        "source": "pretoria-field-20237613-v1"
+      },
+      "group_identity": "capture_identity_not_published",
+      "basis": "Pretoria field images that were already used for model selection. Evaluation use is recorded in the local licence review; the rest of the source is in the train split of a development manifest and is not measured."
+    },
+    {
+      "id": "peanut-A-agml",
+      "model": "peanut",
+      "pool": "A",
+      "manifest": "data/peanut/evaluation/agml-leaf-supported.csv",
+      "data_root": "data/peanut",
+      "group_identity": "unverified",
+      "basis": "AGML leaf images with supported labels. Evaluation use is recorded in the local licence review; the manifest marks the capture groups as unknown."
+    }
+  ]
+}

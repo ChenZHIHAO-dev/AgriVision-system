@@ -84,6 +84,12 @@ class Predictor:
         return self._candidates(logits)
 
     @torch.inference_mode()
+    def probabilities(self, path):
+        """Every class score in label order, for offline evaluation that keeps the full output."""
+        logits, _ = self._forward(path)
+        return (logits/float(self.metadata.get('temperature', 1.0))).softmax(1)[0].cpu().tolist()
+
+    @torch.inference_mode()
     def predict_context(self, path):
         """Crop, optional organ and configured OOD evidence from one forward."""
         runtime = getattr(self, "_organ_runtime", None)

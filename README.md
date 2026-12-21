@@ -249,6 +249,18 @@ npm run build:app
 
 上述历史入口绑定各自固定配方，不能直接换数据当通用训练器。实际执行参数、精确批准、资源边界及失败尝试记录随配方和本地执行证据保存；源码/输入变化后旧批准失效。GPU阶段串行，不重置已有实验或下载预算。诊断不构造编码器、不回放图像；无未知队列的任务保持未测，已见病例不恢复独立验收身份。
 
+现网版本的本机代理基线由 `scripts/production_baseline.py` 按顺序执行，配置在 `configs/models/production-baseline.json`。它只读取模型包和清单，在 CPU 上做推理，结果写入被忽略的 `artifacts/`；不训练、不上传、不部署，也不改动任何模型包。测量前先固定协议（配置和评分代码的哈希、清单哈希、模型包身份），测量时发现其中任何一项变化就拒绝执行。只测量已见开发样本和已开放的回归样本，封存测试集只计数；每张图保留全部类别得分。结果是本机代理诊断，不是线上实测，也不是验收或发布依据：
+
+```powershell
+# 只读：列出每次测量用的清单、图片数和各类组数
+.\.venv\Scripts\python.exe scripts/production_baseline.py plan --assets-root <存放 artifacts 和 data 的检出>
+# 固定协议到新目录；评分代码有未提交改动时拒绝
+.\.venv\Scripts\python.exe scripts/production_baseline.py freeze --assets-root <同上> --output artifacts/experiments/production-baseline/<新目录>
+# 逐项测量，每项一个进程；再汇总成表
+.\.venv\Scripts\python.exe scripts/production_baseline.py measure --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
+.\.venv\Scripts\python.exe scripts/production_baseline.py report --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
+```
+
 大Teacher入口用`--phase profile`、`extract`、`fit`分别生成精确身份；未加`--execute --approval <收据>`时只读取元数据与校验值。DINO-L使用本地timm权重，BioCLIP 2只加载视觉塔；两者不导出重复骨干。`fit`只在train拟合并由固定val选C，最终图像不参与。可选BioCLIP、ONNX依赖放隔离训练环境，普通API不依赖它们。前景掩码是单份可再生缓存；通用saliency不能直接当作已经验证的叶片分割或器官真值。
 
 共享分类训练器可通过`--distillation`读取已审核的JSON配方，须同时使用`--development-only`。配方绑定训练清单、Teacher训练目标NPZ及元数据的SHA，并声明蒸馏温度与三项损失权重；可绑定原Teacher的来源均衡配方，沿用分来源验证选轮。Teacher不驻留GPU，训练投影单独保存，在线仍只加载标准Student的`weights.pt`和`metadata.json`。普通CE默认行为不变；实际训练仍须独立审核数据、配方和预算。
