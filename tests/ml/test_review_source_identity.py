@@ -181,7 +181,11 @@ def prepare(entry, root, monkeypatch):
             name: (root / name).resolve() for name in controlled_experiment.CODE})
         def identity():
             config, checksum = controlled_experiment.load_config(config_path, root=root)
-            return controlled_experiment.approval_identity(config, checksum, controlled_experiment.source_hashes(root))
+            # This test isolates source identity; rights and denominator validation use full fixtures elsewhere.
+            return controlled_experiment.approval_identity(
+                config, checksum, controlled_experiment.source_hashes(root),
+                controlled_experiment.weights_provenance(config, root, config['line']), config['line'],
+                {'records': {}}, {'denominator_sha256': 'source-identity-test-fixture'})
         return identity, None, None
     raise AssertionError(entry)
 
