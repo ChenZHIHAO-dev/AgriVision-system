@@ -539,8 +539,12 @@ def create_app(settings=None):
         The confirmation stood in for the crop model's organ answer, which stays
         traceable on the photo. That answer returns; without any, the organ is
         unknown and its source unavailable.
+
+        The routing of a photo saved the old way with a named crop carries no
+        organ answer at all, so every organ field is filled in here.
         """
-        if routing.get("organ_source") != "user_confirmed":
+        if routing.get("organ_source") not in (None, "user_confirmed"):
+            # Not a manual declaration: the routing's organ answer is the model's own and stays.
             return {}
         model = image.get("model_routing") or {}
         status = model.get("organ_status", routing.get("model_organ_status", "unavailable"))

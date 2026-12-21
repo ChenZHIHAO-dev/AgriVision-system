@@ -460,6 +460,66 @@ def test_old_records_without_a_stop_reason_still_open_correct_and_retry(tmp_path
         assert calls == []
 
 
+@pytest.mark.parametrize("organ_evidence", [
+    None, crop_evidence(), crop_evidence(organ="edible_organ"),
+    crop_evidence(organ="unknown", organ_status="unvalidated"),
+])
+def test_a_photo_saved_the_old_way_without_any_routing_can_be_withdrawn_directly(
+    tmp_path, admin_hash, account_headers, organ_evidence
+):
+    app = create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models",
+                              admin_password_hash=admin_hash, auto_routing=True))
+    calls, disease = expert()
+    app.state.crop_recognizer.predict = certified_leaf
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    with TestClient(app) as client:
+        headers = account_headers(client)
+        # The old upload path named the crop. Such a photo has a crop but no routing,
+        # no request id and no leaf declaration.
+        record = client.post("/api/cases", headers=headers, data={"crop": "maize"}, files={"file": photo()}).json()
+        assert record["crop"] == "maize"
+        assert record["status"] == "identified" and record["disease_id"]
+        old = app.state.store.get("u_dev-admin", record["id"])
+        del old["images"][0]["routing"]
+        old.pop("request_id", None)
+        for version in old["versions"]:
+            version.pop("request_id", None)
+        assert "leaf_confirmation" not in old["images"][0] and "model_routing" not in old["images"][0]
+        if organ_evidence is not None:
+            # A legacy photo may still retain model evidence and a stale trial declaration.
+            old["images"][0]["model_routing"] = organ_evidence.copy()
+            old["images"][0]["leaf_confirmation"] = {"crop": "maize"}
+            old["images"][0]["manual_trial"] = {"experimental": True}
+        app.state.store.save("u_dev-admin", old)
+        calls.clear()
+        path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+        declined = client.post(path, headers=headers, json={"crop": "other"})
+        assert declined.status_code == 200, declined.text
+    declined = declined.json()
+    assert_cleared(declined, record["disease_id"])
+    expected = {"organ": "unknown", "organ_name": "部位待判断", "organ_source": "unavailable", "organ_status": "unavailable",
+                "organ_score": None, "organ_verified": False}
+    if organ_evidence is not None:
+        expected.update({key: organ_evidence[key] for key in ("organ", "organ_source", "organ_status", "organ_score")})
+        expected["organ_name"] = {"leaf": "叶片", "edible_organ": "果实或根", "unknown": "部位待判断"}[expected["organ"]]
+        expected["organ_verified"] = expected["organ_status"] == "recognized"
+    for routing in (declined["images"][0]["routing"], declined["recognition"]["image_results"][0]["routing"],
+                    declined["versions"][-1]["routing"]):
+        assert {key: routing[key] for key in expected} == expected
+    for scope in (declined["images"][0], declined):
+        assert scope["organ"] == expected["organ"] and scope["organ_source"] == expected["organ_source"]
+    assert "leaf_confirmation" not in declined["images"][0] and "manual_trial" not in declined["images"][0]
+    if organ_evidence is not None:
+        assert declined["images"][0]["model_routing"] == organ_evidence
+    assert declined["versions"][-1]["trigger"] == "crop_declined"
+    event = app.state.crop_feedback.pending()[-1]
+    assert event["kind"] == "declined" and event["new_selection"] == {"crop_id": None}
+    assert event["inference"]["organ_source"] == expected["organ_source"]
+    assert event["inference"]["organ_verified"] is expected["organ_verified"]
+    assert calls == []
+
+
 def test_a_named_crop_never_skips_the_organ_check_on_upload_supplement_or_retry(tmp_path, admin_hash, account_headers):
     app = create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models", admin_password_hash=admin_hash))
     calls, disease = expert()

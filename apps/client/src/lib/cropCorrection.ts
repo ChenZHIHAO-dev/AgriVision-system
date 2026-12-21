@@ -37,6 +37,11 @@ function failureKind(error: unknown): FailureKind {
   return 'uncertain'
 }
 
+// 读取最新记录时的 401：登录已过期，交给页面按登录过期处理。
+function isSessionLost(error: unknown): error is Error & { status: 401 } {
+  return error instanceof Error && 'status' in error && error.status === 401
+}
+
 export interface CorrectionHandlers {
   send: (input: CorrectionInput) => Promise<CaseRecord>
   reload: (caseId: string) => Promise<CaseRecord>
@@ -45,7 +50,7 @@ export interface CorrectionHandlers {
   onPending: (caseId: string, text: string) => void
   // 更正没有完成，旧结果照常显示。
   onRestored: () => void
-  // 服务端明确拒绝时是那个错误本身（保留 ApiError，页面据此处理 401）；其余情况是说明文字。
+  // 服务端明确拒绝，或读取最新记录时登录已过期时，是那个错误本身（保留 ApiError，页面据此处理 401）；其余情况是说明文字。
   onError: (error: Error | string) => void
   onApplied: (record: CaseRecord) => void
   onBusy: (busy: boolean) => void
@@ -82,10 +87,11 @@ export function createCropCorrection(handlers: CorrectionHandlers) {
         // 结果可能已经提交：读取最新记录交给用户核对，不重放这次请求。
         try {
           record = await handlers.reload(input.caseId)
-        } catch {
+        } catch (error) {
           if (!isCurrent(ticket, input.caseId)) return 'stale'
           handlers.onRestored()
-          handlers.onError(CORRECTION_ERRORS.reloadFailed)
+          // A reload refused because the session ended is reported as that, not as a failed reload.
+          handlers.onError(isSessionLost(error) ? error : CORRECTION_ERRORS.reloadFailed)
           return kind
         }
         if (!isCurrent(ticket, input.caseId)) return 'stale'

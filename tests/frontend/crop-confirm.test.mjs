@@ -1075,3 +1075,57 @@ test('with the page wiring, a 401 from a crop correction still ends the session 
   assert.ok(state.opened)
   assert.equal(state.error.value, '登录已过期')
 })
+
+test('with the page wiring, a 401 while reloading after a 409 or a timeout ends the session and stays unconfirmed', async () => {
+  const input = { caseId: 'case-one', imageId: 'img', cropId: 'maize', expectedRequestId: 'r1' }
+  const triggers = [
+    ['conflict', (ApiError) => new ApiError('这张照片的结果已更新，请查看最新结果后再操作', 409)],
+    ['uncertain', () => new Error('请求超时')],
+  ]
+  for (const [outcome, sendFailure] of triggers) {
+    const { controller, state, ApiError } = await pageWiring()
+    // The submission fails as before; the read of the latest record then answers 401.
+    state.readAnswer = true
+    const failures = [sendFailure(ApiError), new ApiError('登录已过期', 401)]
+    let answer = 0
+    state.answer = ({ reject }) => setTimeout(() => reject(failures[answer++]), 0)
+    const result = await controller.run(input, '处理中')
+    assert.equal(state.sends.length, 1, outcome)
+    assert.equal(state.reloads.length, 1, outcome)
+    assert.equal(result, outcome)
+    // The session ends as for any 401; the page does not only report a failed reload.
+    assert.equal(state.expired, 1, outcome)
+    assert.ok(state.opened, outcome)
+    assert.equal(state.error.value, '登录已过期', outcome)
+    assert.equal(state.busy.value, false, outcome)
+  }
+})
+
+test('a 401 on reload reaches the error handler as the original error without applying or replaying', async () => {
+  const { createCropCorrection } = load()
+  for (const failure of [apiError(409, 'updated'), new Error('timeout')]) {
+    const expired = apiError(401, '登录已过期')
+    const log = []
+    const controller = createCropCorrection({
+      send: async () => {
+        log.push('send')
+        throw failure
+      },
+      reload: async () => {
+        log.push('reload')
+        throw expired
+      },
+      currentCaseId: () => 'case-one',
+      onPending: () => {},
+      onRestored: () => log.push('restored'),
+      onApplied: () => assert.fail('a failed reload cannot apply a record'),
+      onError: (error) => {
+        assert.equal(error, expired)
+        log.push('expired')
+      },
+      onBusy: (busy) => log.push(busy),
+    })
+    await controller.run({ caseId: 'case-one', imageId: 'img', cropId: 'maize' }, '处理中')
+    assert.deepEqual(log, [true, 'send', 'reload', 'restored', 'expired', false])
+  }
+})
