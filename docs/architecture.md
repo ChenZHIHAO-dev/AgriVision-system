@@ -253,7 +253,7 @@
 | `_downloads/` | 只读归档，附 `ARCHIVE_MANIFEST.json` |
 | `catalog/` | `sources`、`taxonomy`、`assets` |
 | `reviews/<作物ID>/` | 逐票与裁决（JSONL） |
-| `datasets/<任务>/<作物ID>/<版本>/` | `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`；跨作物用 `all` |
+| `datasets/<任务>/<作物ID>/<版本>/` | `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`、`rescan.json`、`evaluation-list-map.jsonl`、`fingerprint-gap.jsonl` 和 `freeze.json`（仅正式构建写出）；跨作物用 `all` |
 | `quarantine/` | 存疑样本的原因和引用 |
 | `cache/` | 可重建的缓存 |
 
@@ -373,3 +373,4 @@
 | 2026-12-22 | 独立审核记录的审核者标识改由 `AGRIVISION_REVIEWER_IDS` 决定，未设置或留空时只接受原来的 `independent_gpt_6_1_sol`；校验集中到 `ml/agrivision_ml/review.py` |
 | 2026-12-22 | 结构检查的执行者改为 Repo Steward；分工表补充 Product & Research PM、Engineering Track 和 file-check |
 | 2026-12-22 | 两位内容审核者的名称更新为当前命名 |
+| 2026-12-22 | 清理后的版本目录补充查重复扫记录、外部评估清单对应表、指纹缺口清单和冻结记录四种文件，冻结记录只在正式构建时写出 |

@@ -128,7 +128,7 @@ npm run build:app
 | `data/_downloads` | 3.0 清理后的只读归档 |
 | `data/catalog` | 3.0 清理后的来源（`sources`）、分类（`taxonomy`）与素材（`assets`）目录 |
 | `data/reviews/<作物>` | 3.0 清理后的逐票与裁决（JSONL） |
-| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`；跨作物用 `all` |
+| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`、`rescan.json`、`evaluation-list-map.jsonl`、`fingerprint-gap.jsonl` 和 `freeze.json`（仅正式构建写出）；跨作物用 `all` |
 | `data/quarantine` | 3.0 清理后存疑样本的原因和引用 |
 | `data/cache` | 3.0 清理后可重建的缓存 |
 | `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |

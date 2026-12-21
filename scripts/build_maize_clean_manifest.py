@@ -3,8 +3,13 @@
 The build reads the frozen parent manifest and its source table, the blind and manual review
 decisions, a frozen deduplication proposal and existing fingerprint records. It writes the
 data 3.0 layout under ``<root>/data``: ``reviews/maize/<version>.jsonl``,
-``datasets/<task>/maize/<version>/`` with ``manifest.jsonl``, ``splits.json``, ``stats.json`` and
-``provenance.json``, and ``quarantine/maize-<version>.jsonl``.
+``datasets/<task>/maize/<version>/`` and ``quarantine/maize-<version>.jsonl``. The dataset directory
+holds ``manifest.jsonl`` (one row per sample), ``splits.json`` (sample ids by usage), ``stats.json``
+(counts, groups per class and expected draws), ``provenance.json`` (input identities, rules and
+validation results), ``rescan.json`` (the near-duplicate rescan of the result),
+``evaluation-list-map.jsonl`` (how each external evaluation row maps to the manifest),
+``fingerprint-gap.jsonl`` (originals without a stored fingerprint) and, in a formal build only,
+``freeze.json`` (the SHA256 of every other file and the training flag).
 
 It never opens an archive, computes an image fingerprint, moves or edits an input, and every
 output keeps ``training_admission=false``. The proposal directory is an input, so a regenerated
