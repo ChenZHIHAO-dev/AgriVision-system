@@ -14,7 +14,7 @@ STRATEGIES = ("blind_vote", "owner_manual", "automatic")
 # one to the column of its table.
 FIELDS = ("path", "label", "group", "sha256", "split", "source", "archive", "member", "crop_box",
           "source_label", "source_split", "organ", "license", "rights_status",
-          "source_path", "source_sha256", "source_group", "source_url")
+          "source_path", "source_sha256", "source_group", "source_url", "archive_sha256", "parent_image_id")
 NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
 
 

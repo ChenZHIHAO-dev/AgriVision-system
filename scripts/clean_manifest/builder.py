@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 
 from scripts.prepare_archive_cohorts import digest
+from ml.agrivision_ml.source_evidence import CONTRACT, SourceEvidenceError, canonical_sha256
 
 from . import rights
 from .config import REVIEW_RULE, read_config
@@ -59,18 +60,31 @@ def unset_rights(problem: str) -> dict:
     return {use: {"value": UNKNOWN, "scope": UNKNOWN, "problem": problem, "evidence": {}} for use in rights.USES}
 
 
-def read_rights(config, catalog, root) -> dict:
+def read_rights(config, catalog, root, rows) -> dict:
     """The usage rights of every source the configuration names, keyed by source-table source id.
 
     A source the configuration holds stays unknown until the hold is lifted from the configuration.
     """
-    result = {}
+    result, config["_source_bindings"] = {}, {}
     for source, rule in config["sources"].items():
         row = catalog.get(rule["catalog_id"])
         if row is None:
             raise BuildError(f"Catalog {config['catalog']} has no row with "
                              f"{rights.CATALOG_KEY} {rule['catalog_id']} (source {source})")
-        result[source] = rights.source_rights(row, root)
+        rights.validate_declarations(row)
+        expected = {"source_version": source, "source_release": rule.get("source_release"),
+                    "publication_id": rule.get("publication_id")}
+        try:
+            if not rule.get("catalog_record_sha256") or canonical_sha256(row) != rule["catalog_record_sha256"]:
+                raise SourceEvidenceError("expected catalog_record_sha256 missing or conflicting")
+            originals = [rights.original_identity(row, config, root) for row in rows if row["source"] == source]
+            result[source], identity = rights.bound_source_rights(row, originals, root, **expected)
+            config["_source_bindings"][source] = {"ok": True, **identity}
+        except (SourceEvidenceError, OSError, TypeError, ValueError) as error:
+            if isinstance(error, BuildError):
+                raise
+            result[source] = unset_rights(f"source_identity_unverified: {error}")
+            config["_source_bindings"][source] = {"ok": False, **expected, "problem": str(error)}
         if source in config.get("rights_hold", {}):
             result[source] = rights.held_rights(result[source], config["rights_hold"][source])
     return result
@@ -264,6 +278,7 @@ def availability(samples, config, purpose, rule_mode) -> dict:
         "sources": {source: {"catalog_id": config["sources"][source]["catalog_id"],
                              "training": source_rights_of(source, samples, config),
                              "allowed_uses": {use: config["_rights"][source][use] for use in rights.USES},
+                             "source_identity": config.get("_source_bindings", {}).get(source),
                              "held": config["_rights"][source].get("held"),
                              "review": config["sources"][source].get("review")} for source in sorted(config["sources"])},
         "trainable_rows": {line: len(rows) for line, rows in usable.items()},
@@ -358,14 +373,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         if row.get(rights.CATALOG_KEY) in catalog:
             raise BuildError(f"Catalog names {row.get(rights.CATALOG_KEY)} twice")
         catalog[row.get(rights.CATALOG_KEY)] = row
-    config["_rights"] = (read_rights(config, catalog, root) if rule_mode != rights.LEGACY_RULE else
-                         {source: unset_rights("historical_comparison_only") for source in config["sources"]})
     config["_rule_mode"] = rule_mode
-    for source, verdicts in config["_rights"].items():
-        for use in rights.USES:
-            for name in verdicts[use]["evidence"].get("evidence_file", []):
-                if (root / name).is_file():
-                    pinned(f"rights_evidence:{source}:{use}", name)
 
     fingerprints = Fingerprints()
     for store in options.fingerprints or config.get("fingerprints", []):
@@ -383,6 +391,16 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         strategies[name] = load_strategy(name, strategy, record, pinned(f"{name}_index", index) if index else None)
     rows = load_source_table(pinned("source_table", options.source_table or config["source_table"]["path"]),
                              config["source_table"], lambda relative: pinned("joined_table", relative))
+    config["_rights"] = (read_rights(config, catalog, root, rows) if rule_mode != rights.LEGACY_RULE else
+                         {source: unset_rights("historical_comparison_only") for source in config["sources"]})
+    for source, verdicts in config["_rights"].items():
+        for use in rights.USES:
+            for name in verdicts[use]["evidence"].get("evidence_file", []):
+                pinned(f"rights_evidence:{source}:{use}", name)
+        binding = config.get("_source_bindings", {}).get(source, {})
+        if binding.get("ok"):
+            for role in ("publication", "originals_manifest"):
+                pinned(f"source_identity:{source}:{role}", binding[role]["path"])
     inputs = {"protected": {}, "proposal": None}
     proposal = options.proposal or config.get("proposal")
     if proposal:
@@ -502,7 +520,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
     entry_point = "scripts/build_clean_manifest.py"
     scripts[entry_point] = file_digest(here.parents[1] / "build_clean_manifest.py")
     # Imported implementation changes must invalidate the build identity too.
-    for name in ("scripts/build_maize_clean_manifest.py", "scripts/prepare_archive_cohorts.py"):
+    for name in ("scripts/build_maize_clean_manifest.py", "scripts/prepare_archive_cohorts.py", "ml/agrivision_ml/source_evidence.py"):
         scripts[name] = file_digest(code_root / name)
     identity = digest(json.dumps({"inputs": pins, "scripts": scripts, "task": config["task"], "crop": config["crop"],
                                   "purpose": options.purpose, "rights_rule": rule_mode, "diagnostic": diagnostic},
@@ -533,7 +551,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         row["crop"], row["exposure_history"] = config["crop"], config["exposure_history"].format(split=sample["split"])
         if rule_mode != rights.LEGACY_RULE:
             row["quality"] = "passed" if sample["_quality_evidence"] else UNKNOWN
-            row.update({key: sample[key] or UNKNOWN for key in ("source_path", "source_sha256", "source_group", "source_url")})
+            row.update({key: sample[key] or UNKNOWN for key in ("source_path", "source_sha256", "source_group", "source_url", "archive_sha256")})
     quarantined = [quarantine_row(sample, context) for sample in samples if sample["status"] in {"quarantine", "excluded"}]
     stats["evaluation_lists"] = {
         "rows": len(evaluation),
@@ -557,6 +575,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         "source_root": config.get("source_root", config.get("data_root", "")),
         "diagnostic": diagnostic, "training_admission": False, "identity": identity,
         "review_rule": "legacy-rounds" if rule_mode == rights.LEGACY_RULE else REVIEW_RULE,
+        "source_evidence_contract": None if rule_mode == rights.LEGACY_RULE else CONTRACT,
         "script": {"path": entry_point, "sha256": scripts[entry_point],
                    "modules": {path: value for path, value in scripts.items() if path != entry_point}},
         "config": config_pin, "rights_rule": {"version": rule_mode, "purpose": options.purpose,

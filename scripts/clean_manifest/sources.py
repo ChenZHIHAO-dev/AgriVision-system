@@ -59,7 +59,7 @@ def sample_from_source(row, number, config) -> dict:
         raise BuildError(f"Source table line {number}: missing path, label, group, sha256 or split")
     if not HEX64.fullmatch(row["sha256"]) or row["split"] not in config["splits"]:
         raise BuildError(f"Source table line {number}: invalid SHA256 or split")
-    if row.get("source_sha256") and not HEX64.fullmatch(row["source_sha256"]):
+    if row.get("source_sha256") not in (None, "", UNKNOWN) and not HEX64.fullmatch(row["source_sha256"]):
         raise BuildError(f"Source table line {number}: invalid original source SHA256")
     box = row.get("crop_box") or ""
     crop_box = json.loads(box) if box else None
@@ -70,18 +70,22 @@ def sample_from_source(row, number, config) -> dict:
     parent_rule = config["sources"].get(row["source"], {}).get("parent", {})
     marker = parent_rule.get("marker", "")
     parent = f"{parent_rule['prefix']}{member.split(marker, 1)[0]}" if marker and marker in member else ""
-    original_sha = row.get("source_sha256", "") if config.get("_rule_mode") != "legacy" else ""
+    current = config.get("_rule_mode") != "legacy"
+    original_sha = row.get("source_sha256", "") if current else ""
+    original_sha = original_sha if HEX64.fullmatch(original_sha) else ""
+    derived_original = current and any(row.get(key) not in (None, "", UNKNOWN) for key in ("source_path", "source_sha256"))
+    recorded_parent = row.get("parent_image_id", "") if current else ""
+    recorded_parent = recorded_parent if recorded_parent not in (None, "", UNKNOWN) else ""
     identity = f"{row['source']}_{row['sha256'][:16]}"
     if crop_box is not None:
         identity += "_" + digest(box.encode())[:8]
     return {
-        "sample_id": identity, "parent_image_id": parent or original_sha or row["sha256"], "line": number,
+        "sample_id": identity, "parent_image_id": parent or original_sha or recorded_parent or (UNKNOWN if derived_original else row["sha256"]), "line": number,
         "path": row["path"], "label": row["label"], "group_declared": row["group"],
         "sha256": row["sha256"], "split": row["split"], "source": row["source"], "member": member,
-        "archive": row.get("archive", ""), "crop_box": box, "parent_token": parent or original_sha,
-        "source_label": row.get("source_label", ""),
-        "source_split": row.get("source_split", "") or (row["split"] if config.get("_rule_mode") != "legacy" else ""),
-        **{key: row.get(key, "") for key in ("source_path", "source_sha256", "source_group", "source_url")},
+        "archive": row.get("archive", ""), "crop_box": box, "parent_token": parent or original_sha or recorded_parent,
+        "source_label": row.get("source_label", ""), "source_split": row.get("source_split", ""),
+        **{key: row.get(key, "") for key in ("source_path", "source_sha256", "source_group", "source_url", "archive_sha256")},
         "license": row.get("license", ""), "rights_status": row.get("rights_status", ""),
         "organ": organ_of(row, config), "group_near": row["group"], "base_status": "pending",
         "reasons": [], "review": None, "auto_check": None, "fingerprint": None, "exposure": [],

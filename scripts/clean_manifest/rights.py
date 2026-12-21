@@ -13,8 +13,10 @@ in one place if the catalog settles on other names.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+from ml.agrivision_ml.source_evidence import METADATA_KEYS, SCOPES, SourceEvidenceError, normalize_use, verify_source_identity
 from scripts.build_maize_clean_manifest import UNKNOWN, BuildError, license_key
 
 RIGHTS_RULE = "allowed-uses-v1"
@@ -26,12 +28,10 @@ LOCAL_ANALYSIS_USE, TRAINING_USE = "local_analysis", "training"
 USES = (LOCAL_ANALYSIS_USE, TRAINING_USE, "distribution", "deployment")
 EXTRA_USES = ("evaluation",)
 VALUES = ("allowed", "not_allowed", "unknown")
-SCOPES = ("research_only", "production", "unrestricted")
 # Every item supplies its own scope and evidence metadata; a prose attachment cannot fill
 # missing structured fields. The original catalog fields are never rewritten.
 VALUE_KEY, SCOPE_KEY, NOTE_KEY = "value", "scope", "note"
-EVIDENCE_FILE_KEYS = ("evidence_file", "evidence")
-EVIDENCE_KEYS = ("clause_location", "rights_holder", "conditions", "evidence_date")
+EVIDENCE_KEYS = METADATA_KEYS
 # Which scopes cover each admission line. A production grant covers research; a research-only
 # grant does not make a release candidate.
 PURPOSE_SCOPES = {"research": SCOPES, "production_candidate": ("production", "unrestricted")}
@@ -51,50 +51,68 @@ OUT_OF_SCOPE, REFUSED_LINE, NOT_ALLOWED, HELD = (
     "held_by_the_crop_configuration")
 
 
+def original_identity(row, config, root) -> dict:
+    """Translate the explicitly recorded original locator, keeping working-image bytes separate.
+
+    An incomplete derived-original pair stays incomplete; a working hash cannot fill a
+    missing source_sha256. This function never opens the original or an archive member.
+    """
+    root = Path(root).resolve()
+    derived = any(row.get(key) not in (None, "", UNKNOWN) for key in ("source_path", "source_sha256"))
+    base = config.get("source_root", config.get("data_root", "")) if derived else config.get("data_root", "")
+    original = row.get("source_path") if derived else row.get("path")
+    if original == UNKNOWN:
+        original = None
+    path = (root / base / original).resolve() if original else None
+    archive = (root / row["archive"]).resolve() if row.get("archive") else None
+    original_sha = row.get("source_sha256", "") if derived else row.get("sha256", "")
+    if not derived and row.get("parent_image_id") not in (None, "", UNKNOWN, row.get("sha256")):
+        original_sha = ""  # a known different parent rules out treating these working bytes as original
+    result = {
+        "source_version": row["source"],
+        "path": path.relative_to(root).as_posix() if path and path.is_relative_to(root) else "",
+        "sha256": original_sha,
+        "archive": archive.relative_to(root).as_posix() if archive and archive.is_relative_to(root) else "",
+        "member": row.get("member", ""), "archive_sha256": row.get("archive_sha256", ""),
+        "crop_box": json.loads(row["crop_box"]) if row.get("crop_box") else None,
+    }
+    result.update({key: row[key] for key in ("source_group", "source_url") if row.get(key) not in (None, "", UNKNOWN)})
+    return result
+
+
 def _unknown(problem: str) -> dict:
     return {"value": UNKNOWN, "scope": UNKNOWN, "problem": problem, "evidence": {}}
 
 
-def evidence_files(item: dict) -> list[str]:
-    """The evidence files an item names, as paths relative to the repository root."""
-    files = []
-    for key in EVIDENCE_FILE_KEYS:
-        value = item.get(key)
-        files += [name for name in (value if isinstance(value, list) else [value])
-                  if isinstance(name, str) and name.strip()]
-    return files
-
-
-def use_verdict(item, row, root) -> dict:
+def use_verdict(item, row, root, expected_evidence=None) -> dict:
     """Judge one use item as recorded; anything short of a complete ``allowed`` is downgraded."""
-    if not isinstance(item, dict):
-        return _unknown(MISSING_USE)
-    value = item.get(VALUE_KEY)
-    if value not in VALUES:
-        return _unknown(INVALID_VALUE if value else MISSING_USE)
-    scope = item.get(SCOPE_KEY) if item.get(SCOPE_KEY) in SCOPES else UNKNOWN
-    files = evidence_files(item)
-    evidence = {"evidence_file": files, **{key: item.get(key) for key in (*EVIDENCE_KEYS, NOTE_KEY)}}
-    if value != "allowed":
-        return {"value": value, "scope": scope, "problem": None, "evidence": evidence}
-    verdict = {"value": UNKNOWN, "scope": scope, "problem": None, "evidence": {}}
-    if scope == UNKNOWN:
-        return {**verdict, "problem": INVALID_SCOPE}
-    blank = [key for key in EVIDENCE_KEYS if not isinstance(item.get(key), str) or not item[key].strip()]
-    absent = sorted({name for name in files if not (Path(root) / name).is_file()})
-    if not files or blank or absent:
-        missing = [MISSING_EVIDENCE] + ([] if files else ["no evidence file"]) + blank + [
-            f"file not found: {name}" for name in absent]
-        return {**verdict, "problem": "; ".join(missing)}
-    return {**verdict, "value": "allowed", "evidence": evidence}
+    try:
+        return normalize_use(item, root=root, expected_evidence=expected_evidence)
+    except SourceEvidenceError as error:
+        if "conflicting" in str(error) or "ambiguous" in str(error):
+            raise BuildError(f"Conflicting source evidence: {error}") from error
+        return _unknown(str(error))
 
 
-def source_rights(row, root) -> dict:
+def validate_declarations(row):
+    """An explicit contradiction is an error even when the identity binding is missing."""
+    uses = row.get(CATALOG_FIELD) or {}
+    uses = uses if isinstance(uses, dict) else {}
+    declared = {use: item.get(VALUE_KEY) for use, item in uses.items() if isinstance(item, dict)}
+    granted = sorted(use for use, value in declared.items() if use != LOCAL_ANALYSIS_USE and value == "allowed")
+    if declared.get(LOCAL_ANALYSIS_USE) != "allowed" and granted:
+        raise BuildError(f"catalog row {row.get(CATALOG_KEY)} contradicts itself: local analysis is "
+                         f"{declared.get(LOCAL_ANALYSIS_USE) or 'not recorded'} while {', '.join(granted)} is allowed")
+
+
+def source_rights(row, root, *, expected_evidence=None) -> dict:
     """The verdicts of one catalog row; a row that contradicts itself stops the build."""
+    validate_declarations(row)
     uses = row.get(CATALOG_FIELD) if isinstance(row, dict) else None
     uses = uses if isinstance(uses, dict) else {}
-    verdicts = {use: use_verdict(uses.get(use), row, root) for use in USES}
-    verdicts.update({use: use_verdict(uses[use], row, root) for use in EXTRA_USES if use in uses})
+    expected_evidence = expected_evidence or {}
+    verdicts = {use: use_verdict(uses.get(use), row, root, expected_evidence.get(use)) for use in USES}
+    verdicts.update({use: use_verdict(uses[use], row, root, expected_evidence.get(use)) for use in EXTRA_USES if use in uses})
     if not uses:
         for verdict in verdicts.values():
             verdict["problem"] = MISSING_FIELD
@@ -108,6 +126,12 @@ def source_rights(row, root) -> dict:
     return verdicts
 
 
+def bound_source_rights(record, samples, root, **expected) -> tuple[dict, dict]:
+    """The public contract shared with PR6, applied to an explicitly bound source batch."""
+    identity = verify_source_identity(record, samples, root=root, **expected)
+    return source_rights(record, root, expected_evidence=identity["use_evidence"]), identity
+
+
 def held_rights(verdicts: dict, hold: dict) -> dict:
     """The same verdicts with training kept unknown: the configuration holds a source whose
     evidence a person has not checked yet, whatever the catalog already says."""
@@ -117,19 +141,25 @@ def held_rights(verdicts: dict, hold: dict) -> dict:
     return {**verdicts, TRAINING_USE: training, "held": hold}
 
 
+def required_uses(purpose):
+    return (TRAINING_USE, "distribution", "deployment") if purpose == "production_candidate" else (TRAINING_USE,)
+
+
 def allows_training(verdicts: dict, purpose: str) -> bool:
     """The admission line of a purpose: training allowed, with a scope that covers the purpose
     and no refusal recorded for that line."""
-    training = verdicts[TRAINING_USE]
-    return (training["value"] == "allowed" and training["scope"] in PURPOSE_SCOPES[purpose]
-            and verdicts.get("lines", {}).get(purpose) != "not_allowed")
+    return (verdicts.get("lines", {}).get(purpose) != "not_allowed" and all(
+        verdicts[use]["value"] == "allowed" and verdicts[use]["scope"] in PURPOSE_SCOPES[purpose]
+        for use in required_uses(purpose)))
 
 
 def training_reason(verdicts: dict, purpose: str) -> dict | None:
     """The reason a row carries when its source may not be trained on for the purpose; None if it may."""
-    training = verdicts[TRAINING_USE]
     if allows_training(verdicts, purpose):
         return None
+    use = next((use for use in required_uses(purpose) if verdicts[use]["value"] != "allowed"
+                or verdicts[use]["scope"] not in PURPOSE_SCOPES[purpose]), TRAINING_USE)
+    training = verdicts[use]
     evidence = training["evidence"]
     files = evidence.get("evidence_file") or []
     if training["value"] == "allowed" and verdicts.get("lines", {}).get(purpose) == "not_allowed":
@@ -137,17 +167,17 @@ def training_reason(verdicts: dict, purpose: str) -> dict | None:
         detail = f"the catalog refuses {purpose} use of this source"
     elif training["value"] == "allowed":
         code, problem = REFUSED_CODE, OUT_OF_SCOPE
-        detail = f"training is allowed for {training['scope']} use, which does not cover {purpose}"
+        detail = f"{use} is allowed for {training['scope']} use, which does not cover {purpose}"
     elif training["value"] == "not_allowed":
         code, problem = REFUSED_CODE, NOT_ALLOWED
-        detail = "training is not allowed for this source"
+        detail = f"{use} is not allowed for this source"
     else:
         code, problem = PENDING_CODE, training["problem"]
-        detail = "the training use of this source is not settled"
+        detail = f"the {use} use of this source is not settled"
     return {"code": code, "status": CODE_STATUS[code],
             "detail": f"{detail} ({problem}); evidence {', '.join(files) or UNKNOWN}",
             "evidence": files[0] if files else UNKNOWN,
-            "rights": {"use": TRAINING_USE, "value": training["value"], "scope": training["scope"],
+            "rights": {"use": use, "value": training["value"], "scope": training["scope"],
                        "purpose": purpose, "problem": problem,
                        **({"hold": verdicts["held"]} if "held" in verdicts else {})}}
 

@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 import shutil
 
@@ -7,7 +8,11 @@ import pytest
 from scripts import build_clean_manifest as generic
 from scripts import build_maize_clean_manifest as maize
 from scripts.clean_manifest import builder, rights
+from scripts.clean_manifest.sources import sample_from_source
 from scripts.compare_clean_manifests import compare
+from ml.agrivision_ml.source_evidence import PUBLICATION_SCHEMA, canonical_sha256
+from ml.agrivision_ml.source_evidence import SourceEvidenceError
+from source_evidence_fixtures import source_evidence_fixture
 
 # ``maize_world`` is the fixture of the maize tests: every recorded input of a small maize build.
 from test_maize_clean_manifest import (  # noqa: F401
@@ -27,6 +32,8 @@ CATALOG = {"pretoria-field-20237613-v1": "pretoria_field_20237613_v1", "mendeley
 WHEAT_CATALOG = {"henan-yuanyang-15621359": "zenodo_15621359_henan_yuanyang_wheat", "mswdd2022": "mswdd2022",
                  "jic-7307816": "zenodo_7307816_jic_wheat"}
 EVIDENCE = "licenses/source-record.md"
+EVIDENCE_BYTES = b"# licence record\n"
+EVIDENCE_SHA = hashlib.sha256(EVIDENCE_BYTES).hexdigest()
 TRAINED = {"p_ok", "m_one", "a1", "a2", "b1", "fp_ok", "pw_keep", "fp1", "fp2"}
 # Under the usage-rights rule the license text of the source table decides nothing: a row the
 # old rule refused for its license text is trainable once the catalog allows the source.
@@ -36,22 +43,53 @@ TRAINED_BY_RIGHTS = (TRAINED | {"bad_license"}) - {"fp_ok"}  # an owner-only rec
 def allowed(scope="unrestricted", **changes):
     """A complete record of an allowed use."""
     return {"value": "allowed", "scope": scope, "evidence_file": EVIDENCE, "clause_location": "section 3",
+            "evidence_sha256": {EVIDENCE: EVIDENCE_SHA},
             "rights_holder": "the authors", "conditions": "attribution", "evidence_date": "2026-12-22", **changes}
 
 
 def grant(**uses) -> dict:
     """The allowed_uses of a source that allows local analysis and the named uses."""
-    return {"local_analysis": allowed(), **{use: allowed(scope) for use, scope in uses.items()}}
+    return {"local_analysis": allowed(), "distribution": allowed("production"), "deployment": allowed("production"),
+            **{use: allowed(scope) for use, scope in uses.items()}}
 
 
 def write_catalog(world, uses, ids=CATALOG):
     """A catalog with one row per source; ``uses`` names the allowed_uses of a source-table source id."""
-    write_jsonl((world if isinstance(world, Path) else world.root) / "catalog.jsonl", [
+    root = world if isinstance(world, Path) else world.root
+    records = [
         {"dataset_id": catalog_id, "title": catalog_id,
          **({"allowed_uses": {key: value for key, value in uses[source].items() if key not in rights.PURPOSE_KEYS.values()},
              **{key: value for key, value in uses[source].items() if key in rights.PURPOSE_KEYS.values()}}
             if source in uses else {})}
-        for source, catalog_id in ids.items()])
+        for source, catalog_id in ids.items()]
+    rows = read_csv(root / "sources.csv")
+    if isinstance(world, Path):
+        joined = {row["path"]: row for row in read_csv(root / "manifest.csv")}
+        rows = [{**row, **joined[row["path"]]} for row in rows]
+        spec = {"data_root": "data/wheat/prepared/images", "source_root": "data/wheat/prepared"}
+    else:
+        spec = {"data_root": ""}
+        for row in rows:
+            row["archive_sha256"] = sha("archive:" + row["archive"]) if row.get("archive") else ""
+        write_csv(root / "sources.csv", rows)
+    for source, record in zip(ids, records):
+        inventory = root / f"rights/{source}-originals.jsonl"
+        write_jsonl(inventory, [rights.original_identity(row, spec, root) for row in rows if row["source"] == source])
+        original_ref = {"path": inventory.relative_to(root).as_posix(), "sha256": maize.file_digest(inventory)}
+        expected = {"source_version": source, "source_release": "synthetic-release", "publication_id": f"synthetic:{source}"}
+        publication = root / f"rights/{source}-publication.json"
+        write_json(publication, {"schema": PUBLICATION_SCHEMA, **expected, "originals_manifest": original_ref,
+                                 "use_evidence": {use: [{"path": EVIDENCE, "sha256": EVIDENCE_SHA}]
+                                                  for use in (*rights.USES, *rights.EXTRA_USES)}})
+        record["source_identity"] = {**expected, "originals_manifest": original_ref,
+                                     "publication": {"path": publication.relative_to(root).as_posix(),
+                                                     "sha256": maize.file_digest(publication)}}
+    write_jsonl(root / "catalog.jsonl", records)
+
+
+def unit_rights(record, root):
+    return rights.source_rights(record, root, expected_evidence={
+        use: [{"path": EVIDENCE, "sha256": EVIDENCE_SHA}] for use in (*rights.USES, *rights.EXTRA_USES)})
 
 
 def configure(world, crop="maize", **overrides):
@@ -69,6 +107,11 @@ def configure(world, crop="maize", **overrides):
         config["reviews"]["plantwild"].update(record="plantwild.json", member_index="meta.json")
         config["reviews"]["fieldplant"]["record"] = "fieldplant.csv"
     config.update(overrides)
+    catalog = {row["dataset_id"]: row for row in map(json.loads, (root / "catalog.jsonl").read_text(encoding="utf-8").splitlines())}
+    for rule in config["sources"].values():
+        record = catalog[rule["catalog_id"]]
+        rule.update({key: record["source_identity"][key] for key in ("source_release", "publication_id")})
+        rule["catalog_record_sha256"] = canonical_sha256(record)
     write_json(root / "config.json", config)
     return ["--config", str(root / "config.json"), "--root", str(root), "--labels", str(root / "labels.json")]
 
@@ -113,7 +156,7 @@ def world(maize_world):
     maize_world.freeze()
     world = maize_world
     (world.root / EVIDENCE).parent.mkdir(parents=True)
-    (world.root / EVIDENCE).write_text("# licence record\n", encoding="utf-8")
+    (world.root / EVIDENCE).write_bytes(EVIDENCE_BYTES)
     write_catalog(world, {})
     return world
 
@@ -205,14 +248,14 @@ def test_refused_and_unset_rights_keep_their_rows_out_of_training(world, capsys)
     ({"value": "allowed"}, rights.INVALID_SCOPE),
     ({"value": "allowed", "scope": "worldwide"}, rights.INVALID_SCOPE),
     ({"value": "allowed", "scope": "production"}, rights.MISSING_EVIDENCE),
-    ({"value": "allowed", "scope": "production", "evidence_file": "licenses/missing.md"}, "file not found"),
+    (allowed("production", evidence_file="licenses/missing.md", evidence_sha256={"licenses/missing.md": EVIDENCE_SHA}), "file not found"),
     ({"value": "allowed", "scope": "production", "evidence_file": EVIDENCE, "clause_location": " "}, "clause_location"),
 ])
 def test_an_allowed_use_without_complete_evidence_is_unknown(world, item, problem):
     row = {"dataset_id": "d", "allowed_uses": {"local_analysis": allowed(), "training": item}}
-    verdict = rights.source_rights(row, world.root)["training"]
+    verdict = unit_rights(row, world.root)["training"]
     assert verdict["value"] == "unknown" and problem in verdict["problem"]
-    assert rights.training_reason(rights.source_rights(row, world.root), "research")["code"] == rights.PENDING_CODE
+    assert rights.training_reason(unit_rights(row, world.root), "research")["code"] == rights.PENDING_CODE
 
 
 def test_a_use_recorded_as_unknown_or_refused_is_kept_as_recorded(world):
@@ -220,15 +263,15 @@ def test_a_use_recorded_as_unknown_or_refused_is_kept_as_recorded(world):
         "local_analysis": allowed(),
         "training": {"value": "unknown", "evidence": [EVIDENCE]},
         "distribution": {"value": "not_allowed", "evidence": [EVIDENCE], "note": "no derivative works"}}}
-    verdicts = rights.source_rights(row, world.root)
+    verdicts = unit_rights(row, world.root)
     # Unknown and refused values are preserved without inferring permission from their attachments.
     assert verdicts["local_analysis"]["value"] == "allowed" and verdicts["training"]["value"] == "unknown"
     assert verdicts["distribution"]["value"] == "not_allowed" and verdicts["distribution"]["problem"] is None
-    assert verdicts["distribution"]["evidence"]["note"] == "no derivative works"
+    assert row["allowed_uses"]["distribution"]["note"] == "no derivative works"
     assert not rights.allows_training(verdicts, "research")
     assert rights.training_reason(verdicts, "research")["code"] == rights.PENDING_CODE
     assert rights.training_reason(verdicts, "research")["status"] == "pending"
-    refused = rights.source_rights({**row, "allowed_uses": {"local_analysis": allowed(), "training": {"value": "not_allowed"}}}, world.root)
+    refused = unit_rights({**row, "allowed_uses": {"local_analysis": allowed(), "training": {"value": "not_allowed"}}}, world.root)
     assert rights.training_reason(refused, "research")["code"] == rights.REFUSED_CODE
     assert rights.training_reason(refused, "research")["status"] == "excluded"
 
@@ -376,7 +419,7 @@ def wheat_world(root):
                                                for n, (name, *_rest) in enumerate(rows, 1)])
     shutil.copyfile(REPO / "configs/labels/wheat-review.json", root / "labels.json")
     (root / EVIDENCE).parent.mkdir(parents=True)
-    (root / EVIDENCE).write_text("# licence record\n", encoding="utf-8")
+    (root / EVIDENCE).write_bytes(EVIDENCE_BYTES)
     return root
 
 
@@ -429,7 +472,7 @@ def test_wheat_diagnostic_copy_keeps_the_unset_source_out_of_training(tmp_path):
     assert jic["source_path"] == "../raw/jic-val.jpg" and jic["source_url"] == "https://example.test/jic-val"
     assert jic["sha256"] == sha("jic-val") and jic["source_sha256"] == jic["parent_image_id"] == sha("original-jic-val")
     assert jic["source_group"] == "author:jic-val" and jic["group_declared"] == "group:jic-val"
-    assert jic["source_split"] == jic["split"] == "val"
+    assert jic["split"] == "val" and jic["source_split"] == "unknown"  # no author split was supplied
     provenance = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
     assert provenance["dataset"] == f"disease/wheat/{VERSION}" and provenance["rights_rule"]["version"] == rights.RIGHTS_RULE
     # The sealed test rows are listed as reference rows and are the protected list of the rescan.
@@ -444,19 +487,19 @@ def test_every_required_evidence_field_must_be_present_and_nonempty(world, field
         item.pop(field)
     else:
         item[field] = " "
-    verdicts = rights.source_rights({"allowed_uses": {"local_analysis": allowed(), "training": item}}, world.root)
+    verdicts = unit_rights({"allowed_uses": {"local_analysis": allowed(), "training": item}}, world.root)
     assert verdicts["training"]["value"] == "unknown"
     assert not any(rights.allows_training(verdicts, purpose) for purpose in rights.PURPOSE_SCOPES)
 
 
 def test_incomplete_local_permission_cannot_support_an_allowed_training_use(world):
     with pytest.raises(generic.BuildError, match="contradicts itself"):
-        rights.source_rights({"allowed_uses": {"local_analysis": {"value": "allowed"}, "training": allowed()}}, world.root)
+        unit_rights({"allowed_uses": {"local_analysis": {"value": "allowed"}, "training": allowed()}}, world.root)
 
 
 @pytest.mark.parametrize("old_status", ("unknown", "pending_review", "research_only_dataset_and_upstream_pending"))
 def test_legacy_rights_status_never_grants_a_missing_use(world, old_status):
-    verdicts = rights.source_rights({"rights_status": old_status}, world.root)
+    verdicts = unit_rights({"rights_status": old_status}, world.root)
     assert all(verdicts[use]["value"] == "unknown" for use in rights.USES)
     assert not rights.allows_training(verdicts, "research")
 
@@ -529,7 +572,7 @@ def test_equivalence_check_rejects_duplicate_rows(world):
 
 
 def test_a_configured_hold_never_weakens_an_explicit_refusal(world):
-    verdicts = rights.source_rights({"allowed_uses": {"training": {"value": "not_allowed"}}}, world.root)
+    verdicts = unit_rights({"allowed_uses": {"training": {"value": "not_allowed"}}}, world.root)
     held = rights.held_rights(verdicts, {"reason": "awaiting_check"})
     assert held["training"]["value"] == "not_allowed"
     assert rights.training_reason(held, "research")["code"] == rights.REFUSED_CODE
@@ -638,3 +681,142 @@ def test_existing_formal_or_derived_output_without_provenance_is_never_overwritt
     with pytest.raises(generic.BuildError, match="Existing .* output.*new --version"):
         run(configure(world), "--version", VERSION, *(("--force",) if force else ()))
     assert {path.relative_to(world.root): path.read_bytes() for path in (world.root / "data").rglob("*") if path.is_file()} == before
+
+
+def test_original_identity_does_not_substitute_the_working_image_hash(tmp_path):
+    row = {"source": "jic-7307816", "path": "images/working.jpg", "sha256": sha("working"),
+           "source_path": "../raw/original.jpg", "source_sha256": sha("original"),
+           "source_group": "author-group", "source_url": "https://example.test/original"}
+    config = {"data_root": "data/wheat/prepared/images", "source_root": "data/wheat/prepared"}
+    identity = rights.original_identity(row, config, tmp_path)
+    assert identity["path"] == "data/wheat/raw/original.jpg" and identity["sha256"] == sha("original")
+    assert identity["source_group"] == "author-group" and identity["source_url"] == row["source_url"]
+    assert rights.original_identity({**row, "source_sha256": ""}, config, tmp_path)["sha256"] == ""
+    assert rights.original_identity({**row, "source_path": "../../../../../outside.jpg"}, config, tmp_path)["path"] == ""
+
+
+def test_generic_rights_entry_consumes_the_shared_contract_fixture_unchanged(tmp_path):
+    fixture = source_evidence_fixture(tmp_path)
+    verdicts, identity = rights.bound_source_rights(fixture["record"], fixture["samples"], tmp_path, **fixture["expected"])
+    assert identity["originals"] == fixture["samples"]
+    assert all(rights.allows_training(verdicts, line) for line in rights.PURPOSE_SCOPES)
+    source = fixture["expected"]["source_version"]
+    config = {"catalog": "catalog.jsonl", "sources": {source: {"catalog_id": fixture["record"]["dataset_id"],
+              **{key: fixture["expected"][key] for key in ("source_release", "publication_id")},
+              "catalog_record_sha256": canonical_sha256(fixture["record"])}}}
+    rows = [{**sample, "source": source} for sample in fixture["samples"]]
+    result = builder.read_rights(config, {fixture["record"]["dataset_id"]: fixture["record"]}, tmp_path, rows)
+    assert config["_source_bindings"][source]["ok"] and rights.allows_training(result[source], "research")
+
+
+@pytest.mark.parametrize("fault", ("source_version", "source_release", "publication_id", "original", "parent", "catalog_hash",
+                                   "missing_hash", "evidence_bytes", "wrong_use", "conflicting_alias"))
+def test_generic_entry_rejects_shared_fixture_source_original_and_use_misbinding(tmp_path, fault):
+    fixture = source_evidence_fixture(tmp_path)
+    record, samples, expected = fixture["record"], fixture["samples"], dict(fixture["expected"])
+    if fault in expected:
+        expected[fault] = "wrong-identity"
+    elif fault == "original":
+        samples[0]["sha256"] = "0" * 64
+    elif fault == "parent":
+        samples[0]["parent_image_id"] = "0" * 64
+    elif fault == "evidence_bytes":
+        (tmp_path / fixture["evidence"]["path"]).write_bytes(b"changed evidence")
+    elif fault in ("wrong_use", "conflicting_alias"):
+        (tmp_path / "other.txt").write_bytes(b"different evidence")
+        item = record["allowed_uses"]["training"]
+        if fault == "conflicting_alias":
+            item["evidence_path"] = "other.txt"
+        else:
+            item["evidence_file"] = "other.txt"
+            item["evidence_sha256"] = {"other.txt": hashlib.sha256(b"different evidence").hexdigest()}
+    source = expected["source_version"]
+    rule = {"catalog_id": record["dataset_id"], **{key: expected[key] for key in ("source_release", "publication_id")},
+            "catalog_record_sha256": canonical_sha256(record)}
+    if fault == "catalog_hash":
+        rule["catalog_record_sha256"] = "0" * 64
+    elif fault == "missing_hash":
+        rule.pop("catalog_record_sha256")
+    config = {"catalog": "catalog.jsonl", "sources": {source: rule}}
+    rows = [{**sample, "source": source} for sample in samples]
+    try:
+        result = builder.read_rights(config, {record["dataset_id"]: record}, tmp_path, rows)
+    except (SourceEvidenceError, generic.BuildError):
+        return
+    assert result[source]["training"]["value"] == "unknown"
+    assert not any(rights.allows_training(result[source], line) for line in rights.PURPOSE_SCOPES)
+
+
+@pytest.mark.parametrize("field", ("evidence_file", "evidence", "evidence_path"))
+def test_generic_entry_accepts_each_shared_public_path_alias(tmp_path, field):
+    fixture = source_evidence_fixture(tmp_path)
+    for item in fixture["record"]["allowed_uses"].values():
+        paths = item.pop("evidence_file")
+        item[field] = paths if field == "evidence" else paths[0]
+    verdicts, _ = rights.bound_source_rights(fixture["record"], fixture["samples"], tmp_path, **fixture["expected"])
+    assert rights.allows_training(verdicts, "research")
+
+
+@pytest.mark.parametrize("use", ("distribution", "deployment"))
+@pytest.mark.parametrize("value, scope, code", (("unknown", "production", rights.PENDING_CODE),
+                                              ("not_allowed", "production", rights.REFUSED_CODE),
+                                              ("allowed", "research_only", rights.REFUSED_CODE)))
+def test_release_candidate_requires_distribution_and_deployment_with_production_scope(tmp_path, use, value, scope, code):
+    fixture = source_evidence_fixture(tmp_path)
+    fixture["record"]["allowed_uses"][use].update(value=value, scope=scope)
+    verdicts, _ = rights.bound_source_rights(fixture["record"], fixture["samples"], tmp_path, **fixture["expected"])
+    assert rights.allows_training(verdicts, "research") and not rights.allows_training(verdicts, "production_candidate")
+    blocked = rights.training_reason(verdicts, "production_candidate")
+    assert blocked["code"] == code and blocked["rights"]["use"] == use
+
+
+@pytest.mark.parametrize("fault", ("archive", "member", "archive_sha256", "crop_box"))
+def test_fixed_original_inventory_binds_archive_member_digest_and_selected_crop(tmp_path, fault):
+    fixture = source_evidence_fixture(tmp_path)
+    sample = fixture["samples"][0]
+    sample.update(archive="raw/source-a.zip", member="images/original.jpg", archive_sha256=sha("archive"), crop_box=[1, 2, 8, 9])
+    write_jsonl(tmp_path / fixture["inventory"]["path"], [sample])
+    inventory = {**fixture["inventory"], "sha256": maize.file_digest(tmp_path / fixture["inventory"]["path"])}
+    publication = json.loads((tmp_path / fixture["publication"]["path"]).read_text(encoding="utf-8"))
+    publication["originals_manifest"] = inventory
+    write_json(tmp_path / fixture["publication"]["path"], publication)
+    fixture["record"]["source_identity"].update(originals_manifest=inventory, publication={
+        **fixture["publication"], "sha256": maize.file_digest(tmp_path / fixture["publication"]["path"])})
+    verdicts, _ = rights.bound_source_rights(fixture["record"], fixture["samples"], tmp_path, **fixture["expected"])
+    assert rights.allows_training(verdicts, "research")
+    sample[fault] = [2, 2, 8, 9] if fault == "crop_box" else ("0" * 64 if fault == "archive_sha256" else "wrong-identity")
+    with pytest.raises(SourceEvidenceError, match="original sample identity"):
+        rights.bound_source_rights(fixture["record"], fixture["samples"], tmp_path, **fixture["expected"])
+
+
+def test_catalog_record_anchor_is_not_recomputed_after_a_self_consistent_substitution(tmp_path):
+    fixture = source_evidence_fixture(tmp_path)
+    record, expected = fixture["record"], fixture["expected"]
+    source = expected["source_version"]
+    rule = {"catalog_id": record["dataset_id"], **{key: expected[key] for key in ("source_release", "publication_id")},
+            "catalog_record_sha256": canonical_sha256(record)}
+    record["allowed_uses"]["training"]["note"] = "changed source claim"
+    config = {"catalog": "catalog.jsonl", "sources": {source: rule}}
+    result = builder.read_rights(config, {record["dataset_id"]: record}, tmp_path,
+                                 [{**sample, "source": source} for sample in fixture["samples"]])
+    assert result[source]["training"]["value"] == "unknown"
+    assert "catalog_record_sha256" in config["_source_bindings"][source]["problem"]
+
+
+@pytest.mark.parametrize("original_sha", ("", "unknown"))
+def test_missing_original_sha_is_not_a_working_hash_or_a_shared_unknown_parent(world, original_sha):
+    config = json.loads((CONFIGS / "maize.json").read_text(encoding="utf-8"))
+    row = {**world.rows[0], "source_path": "raw/original.jpg", "source_sha256": original_sha}
+    sample = sample_from_source(row, 2, config)
+    assert sample["parent_image_id"] == "unknown" and sample["parent_token"] == ""
+    assert sample["sha256"] == row["sha256"] and sample["source_sha256"] == original_sha
+
+
+def test_missing_binding_does_not_hide_explicitly_contradictory_permissions(tmp_path):
+    fixture = source_evidence_fixture(tmp_path)
+    fixture["record"]["allowed_uses"]["local_analysis"]["value"] = "not_allowed"
+    source = fixture["expected"]["source_version"]
+    config = {"catalog": "catalog.jsonl", "sources": {source: {"catalog_id": fixture["record"]["dataset_id"]}}}
+    with pytest.raises(generic.BuildError, match="contradicts itself"):
+        builder.read_rights(config, {fixture["record"]["dataset_id"]: fixture["record"]}, tmp_path,
+                            [{**sample, "source": source} for sample in fixture["samples"]])

@@ -159,13 +159,15 @@ npm run build:app
 .\.venv\Scripts\python.exe scripts/compare_clean_manifests.py --reference F:/college/AgriVision/data/datasets/disease/maize/v20261222-04 --candidate docs/local/clean-manifest-diagnostic/maize/vYYYYMMDD-NN
 ```
 
-作物配置见 [玉米](configs/datasets/clean-manifest/maize.json) 和 [小麦](configs/datasets/clean-manifest/wheat.json)：声明来源表及列映射/关联表、标签表、作者标签映射、器官、审核策略、保护清单和指纹。使用权只读取来源表 `data/catalog/sources.jsonl` 的 `allowed_uses`，字段协议集中在 `scripts/clean_manifest/rights.py`；缺证据按未知处理，不能从原有 `rights_status` 推断允许。`--purpose research` 要求训练权覆盖研究；`--purpose production_candidate` 要求训练权覆盖生产。各用途的证据与判定分别记入 provenance，分发、部署仍须各自核实，训练覆盖统计不构成发布授权。默认规则 `allowed-uses-v1` 只作用于新构建；旧玉米入口供历史复现使用。
+作物配置见 [玉米](configs/datasets/clean-manifest/maize.json) 和 [小麦](configs/datasets/clean-manifest/wheat.json)：声明来源表及列映射/关联表、标签表、作者标签映射、器官、审核策略、保护清单和指纹。使用权只读取来源表 `data/catalog/sources.jsonl` 的 `allowed_uses`，两入口共用 `ml/agrivision_ml/source_evidence.py` 的证据契约，构建用途策略见 `scripts/clean_manifest/rights.py`；缺证据按未知处理，不能从原有 `rights_status` 推断允许。`--purpose research` 要求训练权覆盖研究；`--purpose production_candidate` 要求训练、分发、部署三项均允许且覆盖生产，按实际阻断用途记录待核或拒绝原因。统计不构成签发或发布授权。默认规则 `allowed-uses-v1` 只作用于新构建；旧玉米入口供历史复现使用。
 
 输入的 `sha256` 一律按文件实际字节计算；标签表和作物配置另记 `lf_content_sha256`（CRLF 转 LF 后的内容标识），标签映射版本引用该内容标识，避免检出换行影响对照，同时保留原字节审计。正式构建必须有绑定父清单的冻结查重提案，写出与玉米相同的八个版本文件，保持 `training_allowed=false`；有 `admission.jsonl` 的版本一律禁止重建。小麦未完成审核时只读取现有盘点、连通组和隔离候选生成诊断，并标记没有冻结提案，不能转为正式版本。
 
 当前审核规则为 `independent-models-v1`：接受结论还须有至少两个不同模型的明确支持且无未决反对，轮次名和统一 reviewer 描述不能代替模型身份。逐图审核记录的 `vote_metadata` 按轮次保存 `model_id`（模型身份，不能用 worker/运行编号代替）、`model_version` 和 `label_hidden: true`；同模型多轮只计一个支持模型。正向质量证据放在同记录的 `quality`，须有 `value: passed`、该样本 `sha256`、非空 `ref`、`reviewer`、`reviewed_at`；裁剪样本还须有与所选裁框一致的 `crop_box` 坐标数组。证据缺失或质量 unknown 的行不能用于训练，也不能从自动解码成功推断质量通过。配置中的 `legacy_evidence` 只在通用入口显式 `--rights-rule legacy --allow-invalid` 时使用，供旧版等价对照；默认诊断和当前正式构建均执行新门槛。任何已有 `freeze.json` 的正式目录都禁止写入，`--force` 也不例外，须选择新版本。
 
 既有正式目录内容和该版本的 `data/reviews/`、`data/quarantine/` 派生记录也不得被覆盖，即使缺少 provenance 或签发记录；发生碰撞须选新版本。小麦保留 `source_path`、`source_sha256`、`source_group`、`source_url`，以 `source_root` 解释原件路径；工作图 SHA256 与父原件摘要分别记录，不把来源分组冒充独立组。
+
+来源证据契约为 `agrivision-source-evidence/1`，结构见 [data/AGENTS.md](data/AGENTS.md)。每个配置来源须显式固定 `source_release`、`publication_id` 和 `catalog_record_sha256`，缺失时只统计待核，不能自动从当前来源表补齐。每用途路径支持 `evidence_file`、`evidence` 和旧 `evidence_path`；同时提供时规范化路径集合必须相同，重复或冲突拒绝。每用途 `evidence_sha256` 固定预期摘要，并须与已核对发布记录的该用途证据列表一致。版本、原件身份、预期摘要或发布身份错绑时整个来源按未知处理；脚本只读取元数据/证据文件，不为此读取图片、解压归档、生成授权或修补真实来源表。当前玉米和小麦配置尚无已核实的发布身份锚，不能凭现有许可字符串放行。
 
 同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。
 
