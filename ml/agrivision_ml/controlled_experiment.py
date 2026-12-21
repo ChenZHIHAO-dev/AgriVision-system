@@ -452,10 +452,15 @@ def parser():
     return result
 
 
-def main(argv=None):
+def main(argv=None, *, root=ROOT):
     arguments = parser().parse_args(argv)
     try:
-        report = run(arguments.config, arguments.output, baseline=arguments.baseline, execute=arguments.execute)
+        report = run(arguments.config, arguments.output, root=root, baseline=arguments.baseline,
+                     execute=arguments.execute)
     except (PermissionError, ValueError, OSError) as error:
         raise SystemExit(f"拒绝运行：{error}") from None
     print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

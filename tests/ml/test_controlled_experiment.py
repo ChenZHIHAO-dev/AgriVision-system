@@ -350,3 +350,15 @@ def test_c0_and_e1_differ_only_in_resolution_settings():
         assert config['train']['train_loss'] == 'ce' and config['train']['architecture'] == 'convnext_tiny'
         assert config['sampling']['exposure'] == {'power': 0.5, 'max_ratio': 4,
                                                   'max_image_draws_per_epoch': 2, 'max_group_draws_per_epoch': 8}
+
+
+def test_command_line_entry(tmp_path, capsys):
+    root, _, _ = build_root(tmp_path)
+    output = root / 'artifacts/experiments/run-1'
+    arguments = ['--config', str(root / CONFIG), '--output', str(output)]
+    experiments.main(arguments, root=root)
+    assert json.loads(capsys.readouterr().out)['experiment'] == 'maize-c0-clean-baseline'
+    assert not output.exists()
+    output.mkdir()
+    with pytest.raises(SystemExit, match='拒绝运行：.*实验目录已存在'):
+        experiments.main(arguments, root=root)
