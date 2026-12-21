@@ -266,6 +266,56 @@
       "data_root": "data/peanut",
       "group_identity": "unverified",
       "basis": "AGML leaf images with supported labels. Evaluation use is recorded in the local licence review; the manifest marks the capture groups as unknown."
+    },
+    {
+      "id": "crop-identification-A-disease-wheat",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/wheat/prepared/manifest.csv",
+      "data_root": "data/wheat/prepared/images",
+      "limit": 150,
+      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
+    },
+    {
+      "id": "crop-identification-A-disease-maize",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/maize/prepared/manifest.csv",
+      "data_root": "data/maize/prepared/images",
+      "limit": 150,
+      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
+    },
+    {
+      "id": "crop-identification-A-disease-peanut",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/peanut/prepared/manifest.csv",
+      "data_root": "data/peanut/prepared/images",
+      "limit": 150,
+      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
+    },
+    {
+      "id": "crop-identification-A-disease-tomato",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/tomato/prepared/manifest.csv",
+      "data_root": "data/tomato/prepared/images",
+      "limit": 150,
+      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
+    },
+    {
+      "id": "crop-identification-A-disease-cucumber",
+      "model": "crop-identification",
+      "pool": "A",
+      "split": "val",
+      "manifest": "data/cucumber/prepared/manifest.csv",
+      "data_root": "data/cucumber/prepared/images",
+      "limit": 150,
+      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
     }
   ]
 }
