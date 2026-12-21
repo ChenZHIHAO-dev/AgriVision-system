@@ -204,7 +204,9 @@ def compare(protected: dict, candidates: dict, fingerprints: dict, radius: int, 
         if sha:
             exact.setdefault(sha, []).append(key)
         if record["status"] == "ok":
-            tree.add(int(record["phash"][0], 16), key)
+            # Every variant is indexed; the candidate side already queries all of its own.
+            for value in record["phash"]:
+                tree.add(int(value, 16), key)
     hits = []
     for key in candidates:
         if deadline is not None and time.monotonic() > deadline:

@@ -450,10 +450,17 @@ def build_proposal(root: Path, plan: dict, progress=None) -> tuple[dict, dict, l
             if token in frame_tokens:
                 roles.join(index, frame_tokens[token])
             frame_tokens[token] = index
+        # One edge per pair: several variant pairs of the same two entries can
+        # fall inside the radius, so keep the closest distance for each peer.
+        entry["near_peers"] = {}
         for variant in near_variants(fp, entry["view"]):
-            for other in near_tree.query(variant, radius):
-                physical.join(index, int(other))
-                near_edges += 1
+            for other, distance in near_tree.query(variant, radius).items():
+                peer = int(other)
+                if distance < entry["near_peers"].get(peer, radius + 1):
+                    entry["near_peers"][peer] = distance
+        for peer in entry["near_peers"]:
+            physical.join(index, peer)
+            near_edges += 1
         # Every variant of every view is stored. The mirror/flip family is not
         # closed under the radius: two images can agree only on a non-first
         # variant pair, and a first-variant-only tree compares asymmetrically.
