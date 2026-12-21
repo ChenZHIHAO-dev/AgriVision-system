@@ -64,6 +64,26 @@ def test_reencoded_mirrored_image_is_quarantined_without_mutation(tmp_path):
     assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
 
 
+def spaced(family):
+    return [f"{family ^ (k * 0x1111111111111111):016x}" for k in range(4)]
+
+
+def test_candidate_matching_only_a_non_first_protected_variant_is_reported_once():
+    protected = {"p": {"declared_sha256": "a" * 64, "references": [{"role": "final"}]}}
+    candidates = {"c": {"declared_sha256": "b" * 64, "references": []}}
+    records = {"p": {"status": "ok", "sha256": "a" * 64, "phash": spaced(0)},
+               "c": {"status": "ok", "sha256": "b" * 64, "phash": spaced((1 << 64) - 1)}}
+    # The six lowest bits: four in the lowest nibble and two in the next one.
+    records["c"]["phash"][2] = f"{int(records['p']['phash'][3], 16) ^ 0b111111:016x}"
+    hits = compare(protected, candidates, records, 6)
+    assert [(hit["candidate_key"], [(m["key"], m["phash_distance"]) for m in hit["protected_matches"]]) for hit in hits] == [("c", [("p", 6)])]
+    assert compare(protected, candidates, records, 5) == []
+    # Sixteen matching variant pairs are still one protected match at its closest distance.
+    records["c"]["phash"] = [f"{int(value, 16) ^ 3:016x}" for value in records["p"]["phash"]]
+    hits = compare(protected, candidates, records, 6)
+    assert [(m["key"], m["phash_distance"]) for m in hits[0]["protected_matches"]] == [("p", 2)]
+
+
 def test_exact_hash_remains_protected_when_pixels_are_unavailable():
     protected = {"p": {"declared_sha256": "a" * 64, "references": [{"role": "final"}]}}
     candidates = {"c": {"declared_sha256": "a" * 64, "references": []}}

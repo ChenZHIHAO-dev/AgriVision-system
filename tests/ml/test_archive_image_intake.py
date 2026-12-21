@@ -105,6 +105,18 @@ def test_additional_current_train_cache_prevents_false_clearance(tmp_path, monke
     assert scope["required_current_reference_missing"] == 0
 
 
+def test_every_protected_variant_is_indexed_for_the_non_first_variant_of_a_new_image(tmp_path, monkeypatch):
+    plan, key = protected_plan(tmp_path, monkeypatch)
+    variants = [f"{k * 0x1111111111111111:016x}" for k in range(4)]
+    (tmp_path / "extra.jsonl").write_text(json.dumps({"key": key, "status": "ok", "sha256": key, "path": "current/source.png",
+                                                      "phash": variants}) + "\n", encoding="utf-8")
+    tree, _exact, _locations, _scope = existing_fingerprints(tmp_path, plan)
+    for number, value in enumerate(variants):
+        assert tree.query(int(value, 16), 0) == {key: 0}
+        assert tree.query(int(variants[number], 16) ^ (1 << (63 - number)), 1) == {key: 1}
+    assert tree.query(int(variants[3], 16) ^ 0b111111, 6) == {key: 6}
+
+
 def test_missing_required_current_train_fingerprint_blocks_intake(tmp_path, monkeypatch):
     plan, _key = protected_plan(tmp_path, monkeypatch, additional=False)
     with pytest.raises(ValueError, match="Required current-reference fingerprints missing"):

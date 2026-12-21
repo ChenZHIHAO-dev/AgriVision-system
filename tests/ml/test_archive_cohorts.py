@@ -387,12 +387,13 @@ def test_fast_near_lookup_matches_exhaustive_hamming_including_band_boundaries(r
         assert index.query(probe, radius) == expected
 
 
-ZERO, ONES, MASK64 = 0, (1 << 64) - 1, (1 << 64) - 1
+ZERO, ONES = 0, (1 << 64) - 1
+ODD, EVEN = 0x5555555555555555, 0xAAAAAAAAAAAAAAAA
 SIX_BITS, SEVEN_BITS = 0b00111111, 0b00111111 ^ (1 << 6)
 
 
 def spaced_variants(base):
-    """Four variants spaced at Hamming distance 32 from each other."""
+    """Four variants spaced at Hamming distance 16 or more from every other family."""
     return [f"{base ^ (k * 0x1111111111111111):016x}" for k in range(4)]
 
 
@@ -409,8 +410,28 @@ def radius(plan):
     return plan
 
 
-def components_by_member(result):
-    return {r["member"]: (r["physical_component"], r["group"], r["split"]) for r in result["candidates"]["maize"]}
+def renamed(item, member):
+    return ({**item[0], "member": member}, {**item[1], "member": member})
+
+
+def indexed_in_order(first, second, reverse):
+    """Name two images so that the generator, which sorts by member name, indexes them in the asked order."""
+    names = ["images/001.jpg", "images/002.jpg"]
+    if reverse:
+        names.reverse()
+    return [renamed(first, names[0]), renamed(second, names[1])]
+
+
+def assert_indexed_order(entries, first, second, reverse):
+    # Entries are indexed in member-name order: assert the swap really took effect.
+    expected = [second, first] if reverse else [first, second]
+    assert [entry["key"][1] for entry in entries] == ["images/001.jpg", "images/002.jpg"]
+    assert [entry["sha"] for entry in entries] == [item[1]["sha256"] for item in expected]
+
+
+def near_pairs_of(entries):
+    """Unordered pairs with their minimum distance, read back from the generator's per-entry peers."""
+    return {frozenset((index, peer)): distance for index, entry in enumerate(entries) for peer, distance in entry["near_peers"].items()}
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -418,11 +439,13 @@ def components_by_member(result):
 def test_every_variant_pair_joins_regardless_of_which_image_is_indexed_first(tmp_path, left, right, reverse):
     first, second = image(1), image(2)
     first[1]["phash"], second[1]["phash"] = single_near_pair(left, right, SIX_BITS)
-    images = [second, first] if reverse else [first, second]
-    result, _summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, images)))
+    result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, indexed_in_order(first, second, reverse))))
+    assert_indexed_order(entries, first, second, reverse)
     rows = result["candidates"]["maize"]
     assert len({r["physical_component"] for r in rows}) == len({r["group"] for r in rows}) == 1
     assert all(r["near_candidate"] for r in rows)
+    assert near_pairs_of(entries) == {frozenset((0, 1)): SIX_BITS.bit_count()}
+    assert summary["near_candidate_edges"] == 1
 
 
 @pytest.mark.parametrize("bits,joined", [(SIX_BITS, True), (SEVEN_BITS, False)])
@@ -457,54 +480,77 @@ def test_old_training_near_ancestor_is_found_for_every_variant_pair(tmp_path, le
     assert "legacy_train" in row["lineage_roles"]
 
 
-def field_image(number, view_variants, full_variants=None):
+def field_image(number, view_variants, full_variants):
     meta, fp = image(number, source="fieldplant-rf-v11", raw="Corn Healthy")
-    fp["phash"] = full_variants or spaced_variants(ZERO)
+    fp["phash"] = full_variants
     fp["box_views"] = [{"box_index": 0, "source_label": "Corn Healthy", "pixel_xyxy_after_exif": [100, 100, 300, 300],
                         "status": "ok", "overlap_check_complete": True, "possible_protected_overlap": False,
-                        "clipped_to_parent": False, "phash": view_variants, "view_id": "view-0"}]
+                        "clipped_to_parent": False, "phash": list(view_variants), "view_id": "view-0"}]
     return meta, fp
+
+
+def exhaustive_pairs(images):
+    """Minimum distance over all variant pairs for every pair of images."""
+    variants = [[int(v, 16) for v in fp["phash"]] + [int(v, 16) for view in fp["box_views"] for v in view["phash"]]
+                for _meta, fp in images]
+    return {frozenset((a, b)): min((x ^ y).bit_count() for x in variants[a] for y in variants[b])
+            for a in range(len(images)) for b in range(a + 1, len(images))
+            if min((x ^ y).bit_count() for x in variants[a] for y in variants[b]) <= 6}
 
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_fieldplant_box_crop_variants_join_when_full_images_are_far(tmp_path, reverse):
-    crop, full = field_image(1, spaced_variants(ONES)), image(2)
-    crop[1]["box_views"][0]["phash"][3] = f"{int(full[1]["phash"][2], 16) ^ SIX_BITS:016x}"
-    full[1]["phash"] = spaced_variants(ZERO)
-    images = [full, crop] if reverse else [crop, full]
-    result, _summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, images)))
+    # Full images of different families are far apart, and every crop variant
+    # but one is far from the other image: only the crop-to-full path can join them.
+    crop = field_image(1, spaced_variants(ODD), spaced_variants(ZERO))
+    full = image(2)
+    full[1]["phash"] = spaced_variants(ONES)
+    crop[1]["box_views"][0]["phash"][3] = f"{int(full[1]['phash'][2], 16) ^ SIX_BITS:016x}"
+    exhaustive = exhaustive_pairs([crop, full])
+    assert set(exhaustive) == {frozenset((0, 1))}
+    for broken in (crop, full):
+        without_crop = [renamed(broken, broken[0]["member"]), renamed(full if broken is crop else crop, "images/x.jpg")]
+        # Removing the crop from both the index and the query must remove the only path.
+        if broken is crop:
+            without_crop[0][1]["box_views"] = []
+            assert exhaustive_pairs(without_crop) == {}
+    result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, indexed_in_order(crop, full, reverse))))
+    assert_indexed_order(entries, crop, full, reverse)
+    assert near_pairs_of(entries) == {frozenset((0, 1)): SIX_BITS.bit_count()}
+    assert summary["near_candidate_edges"] == 1
     assert len({r["physical_component"] for r in result["candidates"]["maize"]}) == 1
 
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_fieldplant_box_crop_variants_join_two_box_crops(tmp_path, reverse):
-    left, right = field_image(1, spaced_variants(ZERO)), field_image(2, spaced_variants(ONES), spaced_variants(ONES))
-    left[1]["box_views"][0]["phash"][1] = f"{int(left[1]["phash"][0], 16) ^ SIX_BITS:016x}"
-    right[1]["box_views"][0]["phash"][2] = f"{int(left[1]["box_views"][0]["phash"][1], 16) ^ SIX_BITS:016x}"
-    images = [right, left] if reverse else [left, right]
-    result, _summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, images)))
+    # Full images and crops each come from their own family; only two crop variants are close.
+    left = field_image(1, spaced_variants(ODD), spaced_variants(ZERO))
+    right = field_image(2, spaced_variants(EVEN), spaced_variants(ONES))
+    right[1]["box_views"][0]["phash"][2] = f"{int(left[1]['box_views'][0]['phash'][1], 16) ^ SIX_BITS:016x}"
+    assert set(exhaustive_pairs([left, right])) == {frozenset((0, 1))}
+    result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, indexed_in_order(left, right, reverse))))
+    assert_indexed_order(entries, left, right, reverse)
+    assert near_pairs_of(entries) == {frozenset((0, 1)): SIX_BITS.bit_count()}
+    assert summary["near_candidate_edges"] == 1
     assert len({r["physical_component"] for r in result["candidates"]["maize"]}) == 1
 
 
-def exhaustive_components(images):
-    variants = []
-    for meta, fp in images:
-        values = [int(v, 16) for v in fp["phash"]]
-        for view in fp["box_views"]:
-            values += [int(v, 16) for v in view["phash"]]
-        variants.append(values)
-    joined = Components(len(images))
-    for a in range(len(images)):
-        for b in range(a + 1, len(images)):
-            if min((x ^ y).bit_count() for x in variants[a] for y in variants[b]) <= 6:
-                joined.join(a, b)
-    return {tuple(sorted(b for b in range(len(images)) if joined.find(b) == joined.find(a))) for a in range(len(images))}
+@pytest.mark.parametrize("reverse", [False, True])
+def test_one_edge_per_image_pair_however_many_variants_match(tmp_path, reverse):
+    first, second = image(1), image(2)
+    # All 16 variant pairs are within the radius.
+    first[1]["phash"] = spaced_variants(ZERO)
+    second[1]["phash"] = [f"{int(v, 16) ^ 3:016x}" for v in spaced_variants(ZERO)]
+    result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, indexed_in_order(first, second, reverse))))
+    assert_indexed_order(entries, first, second, reverse)
+    assert near_pairs_of(entries) == {frozenset((0, 1)): 2}
+    assert summary["near_candidate_edges"] == 1
 
 
 def clustered_images(rng):
     images = []
     for number in range(1, 45):
-        centre = rng.choice([ZERO, ONES, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, rng.getrandbits(64)])
+        centre = rng.choice([ZERO, ONES, ODD, EVEN, rng.getrandbits(64)])
         masks = [sum(1 << bit for bit in rng.sample(range(64), rng.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])))
                  for _ in range(4)]
         if number % 3:
@@ -518,29 +564,69 @@ def clustered_images(rng):
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2, 3])
-def test_components_equal_exhaustive_minimum_distance_and_ignore_insertion_order(tmp_path, seed):
-    rng = random.Random(7)
-    images = clustered_images(rng)
-    expected = exhaustive_components(images)
-    roles = None
+def test_every_pair_matches_exhaustive_minimum_distance_and_ignores_insertion_order(tmp_path, seed):
+    images = clustered_images(random.Random(seed))
+    expected = exhaustive_pairs(images)
+    assert expected and any(len(p) == 2 for p in expected)
+    reference = None
     for permutation_seed in [-1, 0, 1, 2]:
         order = list(range(len(images)))
         if permutation_seed >= 0:
             random.Random(permutation_seed).shuffle(order)
-        shuffled = []
-        for position, number in enumerate(order):
-            meta, fp = images[number]
-            member = f"images/{position:03d}.jpg"
-            shuffled.append(({**meta, "member": member}, {**fp, "member": member}))
-        result, summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, shuffled)))
+        shuffled = [renamed(images[number], f"images/{position:03d}.jpg") for position, number in enumerate(order)]
+        result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, shuffled)))
+        assert [entry["key"][1] for entry in entries] == sorted(entry["key"][1] for entry in entries)
+        # Entry indexes follow member names, so they map back to the shuffled image numbers.
+        pairs = {frozenset(order[int(entries[entry]["key"][1][7:10])] for entry in pair): distance
+                 for pair, distance in near_pairs_of(entries).items()}
         rows = result["candidates"]["maize"]
-        actual = {tuple(sorted(int(r["member"][7:10]) for r in rows if r["physical_component"] == component))
-                  for component in {r["physical_component"] for r in rows}}
-        assert actual == {tuple(sorted(order.index(n) for n in members)) for members in expected}
-        # Representative selection inside a component is by member name, so
-        # only the hit pairs, components and roles must be order-invariant.
-        positions = {order[int(r["member"][7:10])]: (r["group"], r["split"]) for r in rows}
-        assert roles is None or positions == roles
-        roles = roles or positions
-    assert any(len(members) > 1 for members in expected)
-    assert any(len(members) == 1 for members in expected)
+        components = {tuple(sorted(order[int(r["member"][7:10])] for r in rows if r["physical_component"] == component))
+                      for component in {r["physical_component"] for r in rows}}
+        joined = Components(len(images))
+        for pair in pairs:
+            joined.join(*pair)
+        assert components == {tuple(sorted(b for b in range(len(images)) if joined.find(b) == joined.find(a))) for a in range(len(images))}
+        # Representative selection inside a component is by member name, so only
+        # hit pairs, minimum distances, components and roles must be order-invariant.
+        roles = {order[int(r["member"][7:10])]: (r["group"], r["split"]) for r in rows}
+        if reference is None:
+            reference = (pairs, roles)
+        else:
+            assert pairs == reference[0]
+            assert roles == reference[1]
+        assert pairs == expected
+        assert summary["near_candidate_edges"] == len(expected)
+
+
+def test_cross_label_pair_joined_only_on_non_first_variants_is_held(tmp_path):
+    first, second = image(1), image(2, raw="corn gray leaf spot")
+    first[1]["phash"], second[1]["phash"] = single_near_pair(2, 3, SIX_BITS)
+    result, _summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, [first, second])))
+    rows = result["candidates"]["maize"]
+    assert not clear_rows(result)
+    assert all("physical_or_near_component_label_conflict" in json.loads(r["exclusion_reasons"]) for r in rows)
+
+
+@pytest.mark.parametrize("crop_matches", [True, False])
+def test_fieldplant_crop_non_first_variant_finds_old_training_non_first_variant(tmp_path, crop_matches):
+    new = field_image(1, spaced_variants(ODD), spaced_variants(ZERO))
+    old_variants = spaced_variants(ONES)
+    if crop_matches:
+        new[1]["box_views"][0]["phash"][3] = f"{int(old_variants[2], 16) ^ SIX_BITS:016x}"
+    old = {"sha256": digest(b"old image"), "status": "ok", "phash": old_variants}
+    result, _summary, _ = build_proposal(tmp_path, radius(make_plan(tmp_path, [new], old_cache=[old])))
+    reasons = json.loads(result["candidates"]["maize"][0]["exclusion_reasons"])
+    assert ("old_base_exact_uuid_or_near_ancestor" in reasons) is crop_matches
+
+
+def test_transitive_neighbours_share_one_component_and_count_two_edges(tmp_path):
+    first, bridge, last = image(1), image(2), image(3)
+    first[1]["phash"], last[1]["phash"] = spaced_variants(ZERO), spaced_variants(ONES)
+    # The bridge is close to `first` on one variant and to `last` on another.
+    bridge[1]["phash"] = [f"{int(first[1]['phash'][0], 16) ^ SIX_BITS:016x}", f"{int(last[1]['phash'][0], 16) ^ SIX_BITS:016x}",
+                          *spaced_variants(ODD)[2:]]
+    assert exhaustive_pairs([first, bridge, last]) == {frozenset((0, 1)): 6, frozenset((1, 2)): 6}
+    result, summary, entries = build_proposal(tmp_path, radius(make_plan(tmp_path, [first, bridge, last])))
+    assert near_pairs_of(entries) == {frozenset((0, 1)): 6, frozenset((1, 2)): 6}
+    assert summary["near_candidate_edges"] == 2
+    assert len({r["physical_component"] for r in result["candidates"]["maize"]}) == 1
