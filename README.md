@@ -1,9 +1,10 @@
 # 宛田观叶 · AgriVision
 
-日常维护只看两个入口：
+日常维护只看三个入口：
 
 - 本 README：使用、启动、构建、训练操作与部署指南。
 - [模型与数据现状](docs/model-status.md)：当前病害诊断和作物分类使用的数据、处理、划分、训练、结果与已知限制。
+- [系统架构](docs/architecture.md)：各部分的关系、识别流程的现状与待实现事项。
 
 历史实验、非现用权重、冻结证据和旧文档集中保存在 `artifacts/history.zip`，内部按项目根相对路径保存。需要追溯时直接在 ZIP 中查阅；要恢复文件，先解到临时位置，核对后再使用，避免覆盖当前 README、模型或数据。旧结果不作为当前已上线能力。
 
@@ -18,7 +19,7 @@ ml/                          模型、训练与预处理；专项规则见本目
 scripts/                     安装、构建与数据脚本；专项规则见本目录 AGENTS.md
 configs/                     数据来源、采集目标、标签与模型开发配方
 knowledge/                   产品使用的知识、作物与资料 JSON
-tests/                       frontend / api / ml 检查
+tests/                       frontend / api / ml 检查与仓库卫生检查（hygiene）
 docs/architecture.md         系统架构：各部分关系、识别流程的现状与待实现事项
 ```
 
@@ -69,7 +70,9 @@ npm run dev
 | `AGRIVISION_MODEL_DIR` | 模型根目录，默认 `artifacts/models`，其下按任务放完整模型包 |
 | `AGRIVISION_RUNTIME_DIR` | SQLite、病例照片等持久化数据，默认 `runtime` |
 | `AGRIVISION_DEVICE` | `auto`、`cpu` 或训练/推理使用的设备 |
-| `AGRIVISION_ALLOW_EXPERIMENTAL_MODELS` | 是否允许已验收的内部预览包；不能绕过包本身的开发隔离标记 |
+| `AGRIVISION_ALLOW_EXPERIMENTAL_MODELS` | 默认 `0`；为 `1` 时允许加载标为开发就绪（`development_ready`）的内部预览包，已验收（`validated`）的包不受此开关影响；`development_only` 的包始终不加载 |
+| `AGRIVISION_ALLOW_EXPERIMENTAL_LEAF_GATE` | 默认 `0`；为 `1` 时启用实验性的选择性叶片路由，须同时开启 `AGRIVISION_ALLOW_EXPERIMENTAL_MODELS`，并且 API 只接受本机回环连接；不是正式识别路径 |
+| `AGRIVISION_ALLOW_OWNER_LOCAL_TRIAL` | 默认 `0`；为 `1` 时启用管理员本机试用入口，加载 `owner_local_trial` 试用包，只说明模型能否加载，不代表质量验收通过；要求微信登录关闭、模型目录和运行目录是 `docs/local` 内不含链接的绝对路径，并且只接受本机回环连接和管理员会话 |
 | `AGRIVISION_ADMIN_PASSWORD_HASH` | 服务端管理员密码哈希；保留现有配置，不把明文写入文档 |
 | `DEEPSEEK_API_KEY` | 放在服务端环境或 `secrets/deepseek.env`，只由后端使用 |
 | `AGRIVISION_CORS_ORIGINS` | 允许访问 API 的网页来源；本地新增端口需要对应本地配置 |
@@ -121,6 +124,12 @@ npm run build:app
 | `data/<作物>/review` | 筛图、近重复与采集组审核决定 |
 | `data/<作物>/prepared` | 本轮固定清单与实际标签；不是每轮复制图片的目录 |
 | `data/crop-identification` | 作物种类识别的清单、扩类及叶片输入资料 |
+| `data/_downloads` | 3.0 清理后的只读归档 |
+| `data/catalog` | 3.0 清理后的来源（`sources`）、分类（`taxonomy`）与素材（`assets`）目录 |
+| `data/reviews/<作物>` | 3.0 清理后的逐票与裁决（JSONL） |
+| `data/datasets/<任务>/<作物>/<版本>` | 3.0 清理后的 `manifest.jsonl`、`splits.json`、`stats.json`、`provenance.json`；跨作物用 `all` |
+| `data/quarantine` | 3.0 清理后存疑样本的原因和引用 |
+| `data/cache` | 3.0 清理后可重建的缓存 |
 | `artifacts/models/<任务>` | 供 API 查找的模型包；本地与云端包的版本可能不同 |
 | `artifacts/experiments` | 开发模型的配方、权重、校准和结果；是否现用由模型汇总与 API 状态确认 |
 | `artifacts/pretrained` | 原始预训练权重；与训练导出的任务包分开 |
@@ -200,7 +209,7 @@ npm run build:app
 
 `configs/models/acceptance-v2.json` 集中记录拟议开发门槛、逐类/来源/器官/未知拒识和真实田间证据要求。它是待审项目标准，不会自动放宽旧冻结标准或将模型标为可发布；分类Macro-F1与检测AP分开验收。增强、伪标签或合成照片不能进入真实验证/最终验收集。
 
-模型的数据准入、分组、增强和训练预算先由无聊天上下文的GPT-6.1 Sol独立评审；保存方案与输入/源码身份，再执行获准范围。当前入口及输出位置以 `configs/models/workspaces.json` 为准，主要命令如下：
+模型的数据准入、分组、增强和训练预算先由 owner 指定的独立审核者（审核者标识须与代码当前接受的值一致）在无聊天上下文的情况下独立评审；保存方案与输入/源码身份，再执行获准范围。当前入口及输出位置以 `configs/models/workspaces.json` 为准，主要命令如下：
 
 | 用途 | 入口与配方 |
 | --- | --- |
