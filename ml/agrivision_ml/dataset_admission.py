@@ -21,14 +21,16 @@ import json
 from pathlib import Path
 
 from .frozen_dataset import ADMISSION_RECORD, ManifestRejected
+from .source_rights import LINES, LINE_NAMES
 from .teacher_features import require_approval
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPORT_SCHEMA = "agrivision-training-admission-export/1"
 RECORD_SCHEMA = "agrivision-training-admission-record/1"
 AWAITING = "awaiting_signature"
-# 执行身份的字段：与 controlled_experiment.approval_identity 的键一致。
-EXECUTION_KEYS = ("experiment", "config_sha256", "dataset", "inputs", "code_sha256")
+# 执行身份的字段：与 controlled_experiment.approval_identity 的键一致。准入线、来源使用权和
+# 初始化权重的来源都在其中，任何一项变化后旧记录都不再覆盖。
+EXECUTION_KEYS = ("experiment", "config_sha256", "dataset", "inputs", "code_sha256", "line", "source_rights", "development")
 # 清单绑定的字段：导出、准入记录和入口核对三者都比较这三项。
 BINDING_KEYS = ("version", "dataset_identity", "content_sha256")
 
@@ -52,7 +54,27 @@ def _load(path):
 
 
 def execution_identity(value):
+    """取出执行身份；缺少任何一项（例如旧格式的导出或记录）都拒绝，不补默认值。"""
+    if not isinstance(value, dict) or any(key not in value for key in EXECUTION_KEYS):
+        raise AdmissionRefused("执行身份不完整，缺少 " + "、".join(key for key in EXECUTION_KEYS
+                                                                if not isinstance(value, dict) or key not in value))
     return {key: value[key] for key in EXECUTION_KEYS}
+
+
+def require_verified_sources(checked):
+    """所涉及来源的使用权没有全部核实之前，不能导出待签发的身份，也不能签发。"""
+    rights = checked["plan"]["source_rights"]
+    if not rights["ok"]:
+        from .source_rights import describe
+
+        raise AdmissionRefused(f"来源的使用权未核实，{LINE_NAMES[checked['line']]}不能导出或签发训练准入："
+                               + describe(rights["problems"]))
+    refusal = checked["plan"]["upstream"]["pretrained"]["refusal"]
+    if refusal:
+        raise AdmissionRefused(refusal)
+    from .development_eligibility import require_development
+
+    require_development(checked)
 
 
 def binding(document):
@@ -79,12 +101,17 @@ def export_identity(document):
     return identity
 
 
-def export(config_paths, *, root=ROOT):
-    """只读导出：返回待签发的身份文件。不创建目录，不使用显卡，不写入清单目录。"""
+def export(config_paths, *, root=ROOT, line=None):
+    """只读导出：返回待签发的身份文件。不创建目录，不使用显卡，不写入清单目录。
+
+    准入线取 line，没有给出时取各配置里的 line；导出的身份绑定这条准入线。
+    """
     from .controlled_experiment import inspect
 
     root = Path(root).resolve()
-    checked = [inspect(Path(path), root=root) for path in config_paths]
+    checked = [inspect(Path(path), root=root, line=line) for path in config_paths]
+    for item in checked:
+        require_verified_sources(item)
     first = checked[0]
     dataset = {**first["config"]["dataset"], **first["verified"]["binding"]}
     for other in checked[1:]:
@@ -96,7 +123,7 @@ def export(config_paths, *, root=ROOT):
             **execution_identity(item["execution"]), "config_path": item["config_path"].relative_to(root).as_posix(),
             "plan": {key: item["plan"][key] for key in (
                 "class_draws", "train_images", "development_images", "attempts", "effective_batch",
-                "optimizer_updates_per_epoch")},
+                "optimizer_updates_per_epoch", "training_support")},
         } for item in checked],
         "note": "待独立审核者签发。签发凭据须包含 decision（approved 或 conditionally_approved）、审核者标识 reviewer、"
                 "conditions_satisfied 为 true，以及与本文件 identity 完全相同的 identity。",
@@ -139,12 +166,19 @@ def sign(export_path, receipt_path, *, root=ROOT):
                                "或 identity 与导出文件不一致") from None
     from .controlled_experiment import inspect
 
+    dataset = None
     for entry in document["experiments"]:
-        current = inspect(root / entry["config_path"], root=root)
+        current = inspect(root / entry["config_path"], root=root, line=entry.get("line"))
+        require_verified_sources(current)
         if execution_identity(current["execution"]) != execution_identity(entry) \
                 or current["verified"]["binding"] != binding(document):
             raise AdmissionRefused("导出之后清单、配置、初始化权重或源码发生了变化，请重新导出后再签发")
-    dataset = root / document["dataset"]["path"]
+        # 记录写进这次实际核对过的清单目录。清单路径不在签发身份里，所以另外要求它与导出文件里写的一致，
+        # 改写导出文件里的路径不能把记录写到别的版本目录。
+        inspected = current["verified"]["path"].resolve()
+        if inspected != (root / document["dataset"]["path"]).resolve():
+            raise AdmissionRefused("导出文件里的清单路径与实际核对过的清单目录不一致，拒绝签发")
+        dataset = inspected
     record = {"schema": RECORD_SCHEMA, "recorded_at_utc": _now(), "export": document, "approval": receipt}
     with (dataset / ADMISSION_RECORD).open("a", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
@@ -189,13 +223,15 @@ def main(argv=None, *, root=None):
     outgoing.add_argument("--config", type=Path, action="append", required=True,
                           help="experiment configuration; repeat to sign several experiments against one manifest")
     outgoing.add_argument("--out", type=Path, help="write the export here; must be outside the dataset directory")
+    outgoing.add_argument("--line", choices=LINES,
+                          help="admission line to sign for: research or production_candidate; defaults to each config's line")
     incoming = commands.add_parser("sign", help="append an admission record after checking the signature")
     incoming.add_argument("--export", type=Path, required=True)
     incoming.add_argument("--receipt", type=Path, required=True)
     arguments = parser.parse_args(argv)
     try:
         if arguments.command == "export":
-            document = export([root / name for name in arguments.config], root=root)
+            document = export([root / name for name in arguments.config], root=root, line=arguments.line)
             if arguments.out is not None:
                 target = (root / arguments.out).resolve()
                 if target.is_relative_to((root / document["dataset"]["path"]).resolve()):

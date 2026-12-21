@@ -26,8 +26,10 @@ import torch
 
 from . import train as training
 from .dataset_admission import admission_status
+from .development_eligibility import qualify_development, require_development
 from .frozen_dataset import TRAINABLE_STATUS, file_sha256, verify_frozen_manifest
 from .sampling import EXPOSURE_KEYS, sampling_plan
+from .source_rights import LINES, LINE_NAMES, PRODUCTION_CANDIDATE, RESEARCH, describe, source_rights, training_support
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,10 +43,12 @@ CODE = (
     "ml/agrivision_ml/review.py",
     "ml/agrivision_ml/preprocessing/__init__.py", "ml/agrivision_ml/preprocessing/images.py",
     "ml/agrivision_ml/preprocessing/image_sources.py", "ml/agrivision_ml/dataset_admission.py",
+    "ml/agrivision_ml/source_rights.py",
+    "ml/agrivision_ml/development_eligibility.py",
 )
 CONFIG_FIELDS = frozenset({
     "schema_version", "experiment", "purpose", "task", "crop", "organ", "label_file", "labels", "data_root",
-    "dataset", "pretrained", "train", "sampling", "selection", "report", "output_root", "pending_decisions",
+    "dataset", "pretrained", "train", "sampling", "selection", "report", "output_root", "decisions", "line",
 })
 # 对照中允许随分辨率变化的训练参数。
 RESOLUTION_KEYS = ("input_size", "batch_size", "accumulation_steps")
@@ -60,6 +64,9 @@ UNSUPPORTED_TRAINING = frozenset({"max_batches", "distillation", "source_plan", 
 MANIFEST_COLUMNS = ("path", "label", "group", "sha256", "split", "source", "archive", "member", "crop_box",
                     "sample_id", "status", "blind_reviewed")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+# 初始化权重的来源：公开发布的预训练权重，或本项目研究线的产物。发布候选线不接受后者。
+PRETRAINED_ORIGINS = ("public_pretrained", "research_artifact")
+RESEARCH_ONLY_NOTICE = "仅限研究用途，不得发布"
 # 时延越低越好；其余指标越高越好。
 LOWER_IS_BETTER = frozenset({"cpu_p95_ms"})
 PREDICTIONS_FILE = "validation-predictions.json"
@@ -150,9 +157,15 @@ def load_config(path, *, root=ROOT):
             or dataset["path"] != f"data/datasets/{dataset['task']}/{dataset['crop']}/{dataset['version']}"):
         raise ValueError("dataset 须写明 task、crop、version，path 须为 data/datasets/<task>/<crop>/<version>")
     pretrained = config["pretrained"]
-    if (not isinstance(pretrained, dict) or set(pretrained) != {"path", "sha256"}
-            or not isinstance(pretrained["sha256"], str) or not HEX64.fullmatch(pretrained["sha256"])):
-        raise ValueError("pretrained 须写明初始化权重的路径和 SHA256")
+    if (not isinstance(pretrained, dict) or set(pretrained) != {"path", "sha256", "origin", "license_evidence"}
+            or not isinstance(pretrained["sha256"], str) or not HEX64.fullmatch(pretrained["sha256"])
+            or pretrained["origin"] not in PRETRAINED_ORIGINS
+            or not (pretrained["license_evidence"] is None
+                    or isinstance(pretrained["license_evidence"], str) and pretrained["license_evidence"].strip())):
+        raise ValueError("pretrained 须写明初始化权重的路径、SHA256、来源（public_pretrained 或 research_artifact）"
+                         "和许可证据文件（没有就写 null）")
+    if config["line"] not in LINES:
+        raise ValueError("line 须声明本次运行属于哪条准入线：research 或 production_candidate")
     train = config["train"]
     if not isinstance(train, dict):
         raise ValueError("train 必须是对象")
@@ -185,9 +198,9 @@ def load_config(path, *, root=ROOT):
         raise ValueError("output_root 须位于 artifacts/experiments/ 之下")
     if _inside(root, config["output_root"], "output_root") == (root / "artifacts/experiments").resolve():
         raise ValueError("output_root 须是 artifacts/experiments/ 之下的子目录")
-    decisions = config["pending_decisions"]
+    decisions = config["decisions"]
     if not isinstance(decisions, list) or any(not isinstance(item, str) or not item.strip() for item in decisions):
-        raise ValueError("pending_decisions 须是待决策者确认事项的列表，每项是非空字符串")
+        raise ValueError("decisions 须是已确认事项的列表，每项是非空字符串")
     return config, file_sha256(path)
 
 
@@ -259,10 +272,68 @@ def verify_source_snapshot(path, code):
         raise ExperimentRejected("源码快照与执行身份记录的哈希不一致：" + "、".join(changed))
 
 
-def approval_identity(config, config_sha256, code):
-    """方法审批必须覆盖的本次运行身份：实验、配置内容、清单版本、初始化权重和实际执行的源码。"""
+def weights_provenance(config, root, line):
+    """初始化权重的来源和许可证据，纳入准入身份。
+
+    发布候选线不接受研究线的产物，也不接受没有许可证据文件的权重。研究线允许证据暂缺，
+    但这一点如实记为 unverified，不当作已核实。这里只记录不拒绝，refusal 写明在该准入线下
+    不能使用的原因；是否允许执行由导出、签发和前置检查决定。
+    """
+    spec = config["pretrained"]
+    record = {"origin": spec["origin"], "license_evidence": spec["license_evidence"],
+              "license_evidence_sha256": None, "license_status": "unverified", "refusal": None}
+    if spec["license_evidence"] is not None:
+        path = _inside(root, spec["license_evidence"], "pretrained.license_evidence")
+        if path.is_file():
+            record.update(license_evidence_sha256=file_sha256(path), license_status="evidence_recorded")
+    if line == PRODUCTION_CANDIDATE:
+        if spec["origin"] == "research_artifact":
+            record["refusal"] = "初始化权重来自研究线的产物，不能用于发布候选线"
+        elif record["license_status"] != "evidence_recorded":
+            record["refusal"] = "发布候选线要求初始化权重带有许可证据文件：配置没有给出，或文件不存在"
+    return record
+
+
+def approval_identity(config, config_sha256, code, provenance, line, rights, development):
+    """训练准入记录必须覆盖的本次运行身份。
+
+    包括：实验、配置内容、清单版本、初始化权重及其来源和许可证据、实际执行的源码、声明的准入线，
+    以及所涉及来源的使用权记录和证据内容。
+    """
     return {"experiment": config["experiment"], "config_sha256": config_sha256, "dataset": dict(config["dataset"]),
-            "inputs": {"pretrained": dict(config["pretrained"])}, "code_sha256": code}
+            "inputs": {"pretrained": {"path": config["pretrained"]["path"], "sha256": config["pretrained"]["sha256"],
+                                      **{key: value for key, value in provenance.items() if key != "refusal"}}},
+            "code_sha256": code, "line": line, "source_rights": rights, "development": development}
+
+
+def require_verified_sources(checked):
+    """所涉及来源的使用权没有全部核实之前，不能导出、签发或执行。"""
+    rights = checked["plan"]["source_rights"]
+    if not rights["ok"]:
+        raise ExperimentRejected(f"来源的使用权未核实，{LINE_NAMES[checked['line']]}不能用于训练："
+                                 + describe(rights["problems"]))
+
+
+def require_compatible_weights(checked):
+    """初始化权重与声明的准入线不相容时，不能导出、签发或执行。"""
+    refusal = checked["plan"]["upstream"]["pretrained"]["refusal"]
+    if refusal:
+        raise ExperimentRejected(refusal)
+
+
+def upstream_record(checked, attempt):
+    """本次运行用到的上游产物。
+
+    只有配置指定的初始化权重。受控对照不加载教师模型、蒸馏特征或旧的任务权重：这里按实际交给
+    共享训练器的参数核对一次，任何一项出现都拒绝，不默认通过。
+    """
+    placeholder = {name: "not-written" for name in ("manifest", "labels", "bundle", "exposure")}
+    arguments = training_arguments(checked, attempt, placeholder)
+    for name in ("distillation", "source_plan", "initial_weights"):
+        if getattr(arguments, name, None) is not None:
+            raise ExperimentRejected(f"受控对照不能读取 {name}：教师模型、蒸馏特征和旧的任务权重不在本次准入范围内")
+    return {"pretrained": checked["plan"]["weights_provenance"], "teacher_models": "none",
+            "distillation_features": "none", "previous_task_weights": "none"}
 
 
 def class_draws(labels, train_rows, sampling):
@@ -288,11 +359,14 @@ def class_draws(labels, train_rows, sampling):
     return result
 
 
-def inspect(config_path, *, root=ROOT):
+def inspect(config_path, *, root=ROOT, line=None):
     """只读核对配置、清单内容与用途、来源定位、初始化权重和采样计划，并报告训练准入状态。
 
-    不判断是否允许执行，不创建目录，不使用显卡；清单内容有问题时抛出异常。
+    准入线取命令行给出的 line，没有给出时取配置里的 line。不判断是否允许执行，不创建目录，
+    不使用显卡；清单内容有问题，或声明的准入线与初始化权重不相容时抛出异常。
     """
+    if line is not None and line not in LINES:
+        raise ValueError(f"未知的准入线：{line!r}")
     root = Path(root).resolve()
     config_path = Path(config_path).resolve()
     if not config_path.is_relative_to(root):
@@ -308,10 +382,20 @@ def inspect(config_path, *, root=ROOT):
         raise ExperimentRejected(f"配置指定的初始化权重不存在：{config['pretrained']['path']}")
     if file_sha256(weights) != config["pretrained"]["sha256"]:
         raise ExperimentRejected("初始化权重的内容与配置记录的哈希不一致")
-    # 本次运行的身份：实验、配置内容、清单版本、初始化权重和实际执行的源码；准入记录必须覆盖它。
-    execution = approval_identity(config, config_sha256, code)
+    line = line or config["line"]
+    original_rows = verified["rows"]
+    development_rows, development = qualify_development(original_rows, config["labels"], root=root,
+                                                        line=line, crop=config["crop"])
+    rows = [row for row in original_rows if row["split"] == "train"] + development_rows
+    verified = {**verified, "rows": rows}
+    # 来源的使用权按声明的准入线核对；这里只报告结果，是否允许执行由导出、签发和前置检查决定。
+    provenance = weights_provenance(config, root, line)
+    # 两条准入线各自核对一次来源使用权，预检查可以同时给出两条线的结果，不必为了比较分别运行。
+    by_line = {name: source_rights(root, rows, name) for name in LINES}
+    rights = by_line[line]
+    # 本次运行的身份；准入记录必须覆盖它。
+    execution = approval_identity(config, config_sha256, code, provenance, line, rights["identity"], development)
     admission = admission_status(verified["path"], verified["binding"], execution)
-    rows = verified["rows"]
     train_rows = [row for row in rows if row["split"] == "train"]
     _, sampling = sampling_plan(train_rows, config["labels"], config["sampling"]["mode"],
                                 config["sampling"]["class_weight_power"], exposure=config["sampling"]["exposure"])
@@ -331,19 +415,36 @@ def inspect(config_path, *, root=ROOT):
         "optimizer_updates_per_epoch": math.ceil(sampling["draws_per_epoch"] / effective),
         "classes": len(config["labels"]), "train_images": len(train_rows),
         "development_images": len(rows) - len(train_rows),
+        "development_eligibility": development,
         "max_draws_per_epoch": sampling["exposure"]["cells"], "reduced_draws": sampling["exposure"]["reduced_draws"],
         "class_draws": class_draws(config["labels"], train_rows, sampling),
+        "line": line, "line_name": LINE_NAMES[line],
+        "source_rights": {"ok": rights["ok"], "problems": rights["problems"]},
+        "source_rights_by_line": {name: {"ok": item["ok"], "problems": item["problems"]} for name, item in by_line.items()},
+        # 两条线各自真正可以用于训练的数量，以及不考虑权利时的候选数量。
+        "training_support": {
+            **{name: training_support(config["labels"], train_rows, by_line[name]["items"])[name] for name in LINES},
+            "candidates_ignoring_rights": training_support(config["labels"], train_rows, rights["items"])["candidates_ignoring_rights"],
+        },
+        "weights_provenance": provenance,
+        "usage_restriction": RESEARCH_ONLY_NOTICE if line == RESEARCH else "发布候选，未经质量验收不得发布",
         # 准入状态只报告，不在这里拒绝；是否允许执行由 preflight 决定。
         "admission": admission,
     }
-    return {"config": config, "config_sha256": config_sha256, "config_path": config_path,
-            "output": None, "root": root, "data_root": data_root, "weights": weights,
-            "verified": verified, "rows": rows, "sampling": sampling, "plan": plan, "execution": execution}
+    checked = {"config": config, "config_sha256": config_sha256, "config_path": config_path,
+               "output": None, "root": root, "data_root": data_root, "weights": weights,
+               "verified": verified, "rows": rows, "sampling": sampling, "plan": plan, "execution": execution,
+               "line": line, "rights": rights}
+    plan["upstream"] = upstream_record(checked, chain[0])
+    return checked
 
 
 def preflight(config_path, output, *, root=ROOT):
-    """在只读核对之上判断能否执行：实验目录是新的，且训练准入记录覆盖本次运行身份。"""
+    """在只读核对之上判断能否执行：来源的使用权已核实，实验目录是新的，训练准入记录覆盖本次运行身份。"""
     checked = inspect(config_path, root=root)
+    require_verified_sources(checked)
+    require_compatible_weights(checked)
+    require_development(checked)
     check_output_is_new(output, checked["root"], checked["config"]["output_root"])
     admission = checked["plan"]["admission"]
     if not admission["admitted"]:
@@ -415,8 +516,13 @@ def measure_latency(checked, bundle, manifest):
 
     settings = checked["config"]["report"]["cpu_latency"]
     measured = benchmark(bundle, checked["data_root"], manifest, **settings)
+    per_class = settings["images_per_class"]
     return {"device": "cpu", "threads": measured["threads"], "repeats": settings["repeats"],
             "warmup": settings["warmup"], "split": settings["split"], "images": measured["images"],
+            "images_per_class": per_class,
+            # 计时用的图片很少，只取每个类别在清单里最靠前的几张，不代表整个划分的图片分布。
+            "selection": (f"{settings['split']} 划分中每个类别按清单顺序最前的 {per_class} 张图片，共 {measured['images']} 张"
+                          if per_class else f"{settings['split']} 划分的全部图片，共 {measured['images']} 张"),
             "input_size": measured["input_size"], "p50_ms": measured["latency_ms"]["p50"],
             "p95_ms": measured["latency_ms"]["p95"], "scope": measured["scope"]}
 
@@ -460,6 +566,19 @@ def _class_draws_report(labels, history, sampling, plan):
         "shortfall_actual_per_epoch": sampling["exposure"]["class_budget"][label]
         - (totals[label] / len(epochs) if epochs else 0.),
     } for label in labels}
+
+
+def resolution_results(attempts, configured):
+    final = attempts[-1]
+    return {
+        "configured_input_size": configured, "trained_input_size": final["input_size"],
+        "fell_back": final["input_size"] != configured,
+        "lower_resolution_attempts": sorted({item["input_size"] for item in attempts
+                                            if item["outcome"] == "trained" and item["input_size"] < configured}),
+        "out_of_memory_attempts": [{key: item[key] for key in RESOLUTION_KEYS} for item in attempts
+                                   if item["outcome"] == "out_of_memory"],
+        "comparable_at_configured_resolution": final["input_size"] == configured,
+    }
 
 
 def build_report(metadata, history, rows, labels, config, identity, *, attempts, latency=None, predictions=None):
@@ -547,12 +666,7 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
             "optimizer_updates": sum(epoch["optimizer_updates"] for epoch in history),
         },
         # 因显存不足退到更低分辨率的结果单独列出，不作为配置分辨率的对照。
-        "resolution": {
-            "configured_input_size": configured, "trained_input_size": final["input_size"],
-            "fell_back": final["input_size"] != configured,
-            "lower_resolution_attempts": [item["input_size"] for item in attempts if item["input_size"] != configured],
-            "comparable_at_configured_resolution": final["input_size"] == configured,
-        },
+        "resolution": resolution_results(attempts, configured),
         "identity": identity,
         "scope": "开发集按组与训练隔离，用于选最佳轮次和方案，不是盲测。重复抽取不增加独立原图或独立组。"
                  "CPU 时延是本机预热后串行推理的成本，不含 HTTP 传输和模型加载，不是云端时延或质量指标。",
@@ -588,9 +702,9 @@ def compare_with_baseline(report, baseline):
                      "有一方因显存不足退到了更低的分辨率时，这组差值不是配置分辨率的对照，须单独列出。"}
 
 
-def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
+def run(config_path, output, *, root=ROOT, baseline=None, execute=False, line=None):
     """前置检查通过后训练并输出报告；execute 为假时只返回开跑前的计划（含准入状态，不拒绝未签发）。"""
-    checked = inspect(config_path, root=root)
+    checked = inspect(config_path, root=root, line=line)
     if not execute:
         # 只做前置检查时，实验目录是否可用也只报告，不拒绝。
         try:
@@ -599,11 +713,14 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
         except ExperimentRejected as error:
             checked["plan"]["output"] = {"path": str(Path(output).resolve()), "problem": str(error)}
         return checked["plan"]
+    require_verified_sources(checked)
+    require_compatible_weights(checked)
+    require_development(checked)
     check_output_is_new(output, checked["root"], checked["config"]["output_root"])
     admission = checked["plan"]["admission"]
     if not admission["admitted"]:
         raise ExperimentRejected(f"清单未获准训练：{admission['reason']}")
-    config, verified, output = checked["config"], checked["verified"], Path(output).resolve()
+    config, verified, output, line = checked["config"], checked["verified"], Path(output).resolve(), checked["line"]
     code = checked["plan"]["identity"]["code_sha256"]
     # 只读核对期间源码可能有改动：创建目录前再按已加载的模块核对一次执行身份。
     if source_hashes(checked["root"]) != code:
@@ -629,14 +746,17 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
             raise ExperimentRejected("训练期间源码发生了变化，本次结果不能记为已核验源码的结果")
         run_record["bundle"] = run_record["attempts"][-1]["bundle"]
         bundle = output / run_record["bundle"]
+        mark_bundle(bundle, line)
         if not (bundle / PREDICTIONS_FILE).is_file():
             raise ExperimentRejected("共享训练器没有写出逐张开发集预测结果，无法分开报告开发集的各个子集")
         predictions = _load(bundle / PREDICTIONS_FILE)
         latency = measure_latency(checked, bundle, output / "manifest.csv")
         report = build_report(metadata, _load(bundle / "training.json"), verified["rows"], labels, config,
                               {"experiment": config["experiment"], "config_sha256": checked["config_sha256"],
+                               "admission_line": line, "usage_restriction": checked["plan"]["usage_restriction"],
                                "dataset_identity": verified["identity"],
                                "content_sha256": verified["binding"]["content_sha256"],
+                               "development": checked["execution"]["development"],
                                "code_sha256": code},
                               attempts=run_record["attempts"], latency=latency,
                               predictions=predictions)
@@ -658,6 +778,15 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
         raise
 
 
+def mark_bundle(bundle, line):
+    """在模型包的元数据里写明准入线；研究线的产物明确标注仅限研究用途。"""
+    path = Path(bundle) / "metadata.json"
+    metadata = _load(path)
+    metadata["admission_line"] = line
+    metadata["usage_restriction"] = RESEARCH_ONLY_NOTICE if line == RESEARCH else "发布候选，未经质量验收不得发布"
+    _write(path, metadata)
+
+
 def parser():
     result = argparse.ArgumentParser(description="Run a configured controlled classification experiment")
     result.add_argument("--config", type=Path, required=True, help="Experiment configuration under configs/experiments")
@@ -667,6 +796,8 @@ def parser():
                         help="Train and report; without it only the read-only checks, the class draws per epoch "
                              "and the admission status are printed")
     result.add_argument("--baseline", type=Path, help="report.json of the baseline run to compare against")
+    result.add_argument("--line", choices=LINES,
+                        help="Admission line of this run: research or production_candidate; defaults to the config's line")
     return result
 
 
@@ -675,7 +806,7 @@ def main(argv=None, *, root=None):
     arguments = parser().parse_args(argv)
     try:
         report = run(arguments.config, arguments.output, root=root, baseline=arguments.baseline,
-                     execute=arguments.execute)
+                     execute=arguments.execute, line=arguments.line)
     except (PermissionError, ValueError, OSError) as error:
         raise SystemExit(f"拒绝运行：{error}") from None
     print(json.dumps(report, ensure_ascii=False, indent=2))

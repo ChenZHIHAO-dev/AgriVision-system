@@ -18,6 +18,8 @@ from ml.agrivision_ml import dataset_admission as admissions
 from ml.agrivision_ml import inference, train as training
 from ml.agrivision_ml.frozen_dataset import ADMISSION_RECORD, FREEZE_RECORD, REQUIRED_FILES, file_sha256
 from ml.agrivision_ml.preprocessing.image_sources import ImageSourceReader
+from ml.agrivision_ml.source_rights import LOCAL_ANALYSIS, TRAINING, DISTRIBUTION, DEPLOYMENT
+from ml.agrivision_ml.source_rights import MAPPING_SCHEMA, SOURCE_MAPPING, digest
 
 
 REVIEWER = 'controlled-experiment-test-reviewer'
@@ -58,6 +60,42 @@ def write_json(path, value):
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+# 来源表 data/catalog/sources.jsonl 的使用权记录：四项用途都允许，适用范围只覆盖研究用途，证据字段齐全。
+RIGHTS = 'docs/local/rights.md'
+SOURCES = ('fieldplant-rf-v11', 'plantwild_v1', 'plantvillage-maize', 'pretoria-field')
+
+
+def use(value='allowed', scope='research_only', **changes):
+    """来源表里的一项使用权；changes 用于改写其中任何一个字段。"""
+    return {'value': value, 'scope': scope, 'evidence_path': RIGHTS, 'clause_location': '许可第 1 条',
+            'rights_holder': '示例权利人', 'conditions': '仅用于研究', 'evidence_date': '2026-12-22', 'note': '', **changes}
+
+
+def write_source_table(root, changes=None):
+    """写出来源表。changes 按来源给出要改写的项：某一项用途换成给定的记录，或用 None 删掉它。"""
+    (root / RIGHTS).parent.mkdir(parents=True, exist_ok=True)
+    (root / RIGHTS).write_text('usage evidence', encoding='utf-8')
+    (root / 'data/catalog').mkdir(parents=True, exist_ok=True)
+    rows = []
+    for source in SOURCES:
+        uses = {name: use() for name in (LOCAL_ANALYSIS, TRAINING, DISTRIBUTION, DEPLOYMENT)}
+        for name, item in (changes or {}).get(source, {}).items():
+            if item is None:
+                del uses[name]
+            else:
+                uses[name] = item
+        rows.append({'dataset_id': source, 'license': 'CC0', 'rights_status': 'unknown', 'allowed_uses': uses})
+    (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+    write_json(root / SOURCE_MAPPING, {'schema': MAPPING_SCHEMA, 'version': 'fixture-v1', 'entries': [
+        {'source_version': row['dataset_id'], 'dataset_id': row['dataset_id'], 'source_release': 'fixture-v1',
+         'catalog_record_sha256': digest(row), 'evidence': [{'path': RIGHTS, 'sha256': file_sha256(root / RIGHTS)}]}
+        for row in rows]})
+
+
+def read_source_table(root):
+    return [json.loads(line) for line in (root / 'data/catalog/sources.jsonl').read_text(encoding='utf-8').splitlines()]
 
 
 def rows_of(dataset):
@@ -104,11 +142,12 @@ def build_root(tmp_path, *, archive=True):
     weights = root / 'weights.pth'
     weights.write_bytes(b'initialization')
     write_json(root / 'configs/labels/synthetic.json', {'crop': 'maize', 'labels': {'a': 'A', 'b': 'B'}})
+    write_source_table(root)
     images = root / 'images'
     images.mkdir()
     records = []
     archives = root / 'data'
-    archives.mkdir()
+    archives.mkdir(exist_ok=True)
 
     def add(label, group, split, source, *, status=None, reviewed=True, member=None, crop_box=None):
         if member:
@@ -124,9 +163,11 @@ def build_root(tmp_path, *, archive=True):
                              if member else file_sha256(root / path)), 'sample_id': f'sample-{len(records)}',
                   'status': status or ('accepted_proxy' if trainable else 'pending'),
                   'trainable': trainable, 'trainable_checks': dict(CHECKS), 'blind_reviewed': reviewed,
+                  'votes_oppose': 0, 'label_evidence_level': 'machine_blind_vote_proxy',
+                  'review_ref': f'inputs/dev-reviews.jsonl#sample-{len(records)}',
                   'diagnostic': False, 'archive': 'data/photos.zip' if member else 'unknown',
                   'member': member or 'unknown', 'crop_box': crop_box or 'unknown',
-                  'group_declared': 'declared-' + group, 'collection_group': 'unknown'}
+                  'group_declared': 'declared-' + group, 'collection_group': 'unknown', 'rights_status': 'unknown'}
         records.append({FIELDS.get(key, key): value for key, value in record.items()})
         return record
 
@@ -156,22 +197,27 @@ def build_root(tmp_path, *, archive=True):
     for index in range(5):
         add('b', f'pv-b-train-{index}', 'train', 'plantvillage-maize')
     for index in range(3):
-        add('a', f'pv-dev-{index}', 'dev', 'plantvillage-maize', status='pending', reviewed=False)
+        add('a', f'pv-dev-{index}', 'dev', 'plantvillage-maize', status='accepted_proxy', reviewed=False)
     for index in range(3):  # Pretoria 的开发验证图片属于同一个组
         add('a', 'pretoria-dev-session', 'dev', 'pretoria-field', status='accepted_proxy')
     for index in range(4):
-        add('b', f'pv-b-dev-{index}', 'dev', 'plantvillage-maize', status='pending', reviewed=False)
+        add('b', f'pv-b-dev-{index}', 'dev', 'plantvillage-maize', status='accepted_proxy', reviewed=False)
     add('b', 'pretoria-dev-session', 'dev', 'pretoria-field', status='accepted_proxy')
     add('a', 'held-dev', 'dev', 'plantwild_v1', status='quarantine', member=HELD)
     records.append({'usage': 'reference', 'path': 'images/never-opened.png', 'sample_id': 'reference-1'})
+    (root / 'inputs/dev-reviews.jsonl').write_text(''.join(json.dumps({
+        **{key: row[key] for key in ('sample_id', 'sha256', 'label', 'votes_oppose', 'label_evidence_level')}, 'source': row['source_version'],
+        'final_status': row['status'], 'source_files': {'review': {'path': RIGHTS, 'sha256': file_sha256(root / RIGHTS)}}
+    }) + '\n' for row in records if row['usage'] == 'dev'), encoding='utf-8')
     config = read_json(experiments.ROOT / CONFIG)
-    config.update(label_file='configs/labels/synthetic.json', labels=['a', 'b'], data_root='.')
-    config['pretrained'] = {'path': 'weights.pth', 'sha256': file_sha256(weights)}
+    # 临时配置默认按研究线运行；发布候选线由个别测试显式指定。
+    config.update(label_file='configs/labels/synthetic.json', labels=['a', 'b'], data_root='.', line='research')
+    config['pretrained'] = {**config['pretrained'], 'path': 'weights.pth', 'sha256': file_sha256(weights)}
     config['train'].update(input_size=64, batch_size=2, accumulation_steps=2, device='cpu', epochs=1)
     config['report']['recall_label'] = 'a'
     write_json(root / CONFIG, config)
     write_json(root / E1, {**read_json(experiments.ROOT / E1), 'label_file': 'configs/labels/synthetic.json',
-                           'labels': ['a', 'b'], 'data_root': '.', 'pretrained': config['pretrained'],
+                           'labels': ['a', 'b'], 'data_root': '.', 'line': 'research', 'pretrained': config['pretrained'],
                            'report': {**config['report'], 'recall_label': 'a'}})
     dataset = root / DATASET
     dataset.mkdir(parents=True)
@@ -192,10 +238,10 @@ def build_root(tmp_path, *, archive=True):
     return root, dataset
 
 
-def admit(root, configs=(CONFIG,), *, decision='approved', reviewer=REVIEWER, identity=None):
-    """正式准入：导出待签发身份，审核者签发，追加准入记录。返回导出文件和签发凭据的路径。"""
+def admit(root, configs=(CONFIG,), *, decision='approved', reviewer=REVIEWER, identity=None, line=None):
+    """正式准入：导出待签发身份，审核者签发，追加准入记录。测试使用专用的审核者身份。"""
     exported, receipt = root / 'docs/local/export.json', root / 'docs/local/receipt.json'
-    document = admissions.export([root / name for name in configs], root=root)
+    document = admissions.export([root / name for name in configs], root=root, line=line)
     write_json(exported, document)
     write_json(receipt, {'decision': decision, 'reviewer': reviewer, 'conditions_satisfied': True,
                          'identity': identity or document['identity'], 'conditions': '按导出的数值执行'})
@@ -385,6 +431,27 @@ def test_admission_record_must_cover_this_exact_run(tmp_path, monkeypatch):
         admissions.sign(root / 'docs/local/export.json', root / 'docs/local/receipt.json', root=root)
 
 
+def test_sign_refuses_an_export_whose_dataset_path_was_rewritten(tmp_path):
+    root, dataset = build_root(tmp_path)
+    exported, receipt = root / 'docs/local/export.json', root / 'docs/local/receipt.json'
+    document = admissions.export([root / CONFIG], root=root)
+    write_json(receipt, {'decision': 'approved', 'reviewer': REVIEWER, 'conditions_satisfied': True,
+                         'identity': document['identity']})
+    # 导出文件里的清单路径被改成另一个目录。路径不在签发身份里，身份核对仍会通过，签发必须被拒绝。
+    other = root / 'data/datasets/disease/maize/another-version'
+    shutil.copytree(dataset, other)
+    altered = json.loads(json.dumps(document))
+    altered['dataset']['path'] = 'data/datasets/disease/maize/another-version'
+    write_json(exported, altered)
+    with pytest.raises(admissions.AdmissionRefused, match='清单路径与实际核对过的清单目录不一致'):
+        admissions.sign(exported, receipt, root=root)
+    assert not list(root.rglob(ADMISSION_RECORD))  # 任何目录都没有被写入
+    # 没有被改写的导出文件可以签发，记录写进实际核对过的那个清单目录。
+    write_json(exported, document)
+    admissions.sign(exported, receipt, root=root)
+    assert [path.parent for path in root.rglob(ADMISSION_RECORD)] == [dataset]
+
+
 @pytest.mark.parametrize('change', ['config', 'weights', 'manifest'])
 def test_admission_is_bound_to_the_config_weights_and_manifest_content(tmp_path, monkeypatch, change):
     root, dataset = build_root(tmp_path)
@@ -394,9 +461,23 @@ def test_admission_is_bound_to_the_config_weights_and_manifest_content(tmp_path,
         config['train']['seed'] = 43
         write_json(root / CONFIG, config)
     elif change == 'weights':
+        # 权重文件和配置里记录的哈希一起更换，初始化权重的核对才能通过，拒绝只能来自准入记录。
         (root / 'weights.pth').write_bytes(b'replaced')
-        refused(root, root / 'artifacts/experiments/disease_classification/maize/run-1', monkeypatch, '初始化权重的内容与配置记录的哈希不一致',
-                precheck=True)
+        config = read_json(root / CONFIG)
+        config['pretrained']['sha256'] = file_sha256(root / 'weights.pth')
+        write_json(root / CONFIG, config)
+        refused(root, root / 'artifacts/experiments/disease_classification/maize/run-1', monkeypatch, '不覆盖本次运行的身份')
+        # 重新签发后可以运行；再把准入记录里记下的权重哈希改成别的值，记录仍然是一份自洽的批准，
+        # 但不再覆盖本次运行，说明准入记录确实绑定了初始化权重。
+        admit(root)
+        assert plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')['admission']['admitted'] is True
+        lines = (dataset / ADMISSION_RECORD).read_text(encoding='utf-8').splitlines()
+        record = json.loads(lines[-1])
+        for place in (record['export']['experiments'], record['export']['identity']['experiments']):
+            place[0]['inputs']['pretrained']['sha256'] = '0' * 64
+        record['approval']['identity'] = record['export']['identity']
+        (dataset / ADMISSION_RECORD).write_text('\n'.join([*lines[:-1], json.dumps(record)]) + '\n', encoding='utf-8')
+        refused(root, root / 'artifacts/experiments/disease_classification/maize/run-2', monkeypatch, '不覆盖本次运行的身份')
         return
     else:
         rows = rows_of(dataset)
@@ -490,7 +571,7 @@ def test_rows_are_selected_by_usage_and_grouped_by_the_merged_group(tmp_path, mo
     (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
     stamp(dataset)
     plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')
-    assert (plan['train_images'], plan['development_images']) == (17, 12)
+    assert (plan['train_images'], plan['development_images']) == (17, 11)
     assert plan['identity']['content_sha256']['manifest.jsonl'] == file_sha256(dataset / 'manifest.jsonl')
     rows[-2]['group_near'] = rows[0]['group_near']
     (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
@@ -540,7 +621,7 @@ def test_plan_prints_class_draws_and_admission_and_starts_nothing(tmp_path, monk
     plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-1')
     assert not (root / 'artifacts/experiments/disease_classification/maize/run-1').exists()
     assert before == {path.name: path.read_bytes() for path in dataset.iterdir()}  # 入口不把任何标记置为真
-    assert plan['classes'] == 2 and plan['train_images'] == 17 and plan['development_images'] == 12
+    assert plan['classes'] == 2 and plan['train_images'] == 17 and plan['development_images'] == 11
     assert plan['effective_batch'] == 4 and plan['optimizer_updates_per_epoch'] == 5
     assert plan['output'] == {'path': str(root / 'artifacts/experiments/disease_classification/maize/run-1'), 'problem': None}
     cells = {(cell['label'], cell['source']): cell for cell in plan['max_draws_per_epoch']}
@@ -620,6 +701,9 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
     assert sorted(zipfile.ZipFile(output / 'source.zip').namelist()) == sorted(experiments.CODE)
     metadata = read_json(output / 'attempt-1/metadata.json')
     assert metadata['development_only'] is True and metadata['labels'] == ['a', 'b']
+    # 研究线的产物在模型包和报告里都标注仅限研究用途。
+    assert metadata['admission_line'] == 'research' and metadata['usage_restriction'] == '仅限研究用途，不得发布'
+    assert report['identity']['admission_line'] == 'research' and report['identity']['usage_restriction'] == '仅限研究用途，不得发布'
     assert metadata['sampling']['sampler'] == 'capped-exposure' and 'per_source' in metadata['validation']
     assert 'per_image' not in metadata['validation']
     history = read_json(output / 'attempt-1/training.json')
@@ -631,7 +715,7 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
         assert draws['planned_draws_per_epoch'] == draws['budget_draws_per_epoch'] == planned
         assert draws['drawn_per_epoch'] == [planned] and draws['actual_share'] == pytest.approx(planned / 17)
         assert draws['shortfall_per_epoch'] == draws['shortfall_actual_per_epoch'] == 0
-    assert report['development_set']['images'] == 12 and report['development_set']['classes'] == 2
+    assert report['development_set']['images'] == 11 and report['development_set']['classes'] == 2
     assert report['independent_groups_per_class']['train'] == {'a': 10, 'b': 5}
     assert report['development_set']['independent_groups_by_source']['pretoria-field'] == 1  # Pretoria 属于同一个组
     assert report['development_set']['per_source']['pretoria-field'] == {
@@ -640,13 +724,13 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
         'accuracy': report['development_set']['per_source']['pretoria-field']['accuracy']}
     # 开发集里未经盲审的室内照片和被隔离的图片与通过审核的田间照片分开报告，合计等于全部开发行。
     subsets = report['development_set']['subsets']
-    assert subsets['all_development_rows']['images'] == 12
-    assert subsets['reviewed_field_photos']['images'] == 4 and subsets['unreviewed_or_held']['images'] == 8
+    assert subsets['all_development_rows']['images'] == 11
+    assert subsets['reviewed_field_photos']['images'] == 4 and subsets['unreviewed_or_held']['images'] == 7
     assert subsets['all_development_rows']['macro_f1'] == pytest.approx(report['development_set']['macro_f1'])
     assert 0 <= subsets['reviewed_field_photos']['macro_f1'] <= 1
     predictions = read_json(output / 'development-predictions.json')
-    assert len(predictions['rows']) == 12 and {row['sample_id'] for row in predictions['rows']} == {
-        row['sample_id'] for row in rows_of(dataset) if row['usage'] == 'dev'}
+    assert len(predictions['rows']) == 11 and {row['sample_id'] for row in predictions['rows']} == {
+        row['sample_id'] for row in rows_of(dataset) if row['usage'] == 'dev' and row['status'] != 'quarantine'}
     assert all(len(row['probabilities']) == 2 for row in predictions['rows'])
     assert report['focus_class_recall']['label'] == 'a' and 0 <= report['focus_class_recall']['recall'] <= 1
     assert report['worst_class_recall']['recall'] <= report['focus_class_recall']['recall']
@@ -657,7 +741,8 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
                                    'score': metadata['validation']['macro_f1'], 'best_epoch': 1}
     assert report['training']['optimizer_updates'] == metadata['validation']['optimizer_updates'] == 5
     assert report['resolution'] == {'configured_input_size': 64, 'trained_input_size': 64, 'fell_back': False,
-                                    'lower_resolution_attempts': [], 'comparable_at_configured_resolution': True}
+                                    'lower_resolution_attempts': [], 'out_of_memory_attempts': [],
+                                    'comparable_at_configured_resolution': True}
     assert report['identity']['dataset_identity'] == 'd' * 64
     saved = read_json(output / 'report.json')
     assert saved == report and 'development_predictions' not in saved
@@ -682,6 +767,7 @@ def test_out_of_memory_moves_to_a_smaller_microbatch_then_a_lower_resolution(tmp
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / 'training.json').write_text('[{"optimizer_updates": 7}]', encoding='utf-8')
         (args.output / 'validation-predictions.json').write_text('{"epoch": 1}', encoding='utf-8')
+        (args.output / 'metadata.json').write_text('{}', encoding='utf-8')
         return {'validation': {'optimizer_updates': 7}}
 
     monkeypatch.setattr(training, 'train', train)
@@ -713,8 +799,11 @@ def test_a_run_that_fell_back_to_a_lower_resolution_is_listed_separately(tmp_pat
     report = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-1', root=root, execute=True)
     assert failures == [96] and [item['outcome'] for item in report['training']['attempts']] == ['out_of_memory', 'trained']
     # 退到更低分辨率的结果在报告里单独列出，不当作配置分辨率的对照。
+    # 只有训练成功的 64 被列为降分辨率的结果；显存不足的 96 那次尝试另外列出。
     assert report['resolution'] == {'configured_input_size': 96, 'trained_input_size': 64, 'fell_back': True,
-                                    'lower_resolution_attempts': [64], 'comparable_at_configured_resolution': False}
+                                    'lower_resolution_attempts': [64],
+                                    'out_of_memory_attempts': [{'input_size': 96, 'batch_size': 2, 'accumulation_steps': 2}],
+                                    'comparable_at_configured_resolution': False}
     assert report['training']['input_size'] == 64 and report['training']['configured_input_size'] == 96
     baseline = {**report, 'experiment': 'baseline', 'training': {**report['training'], 'input_size': 96}}
     compared = experiments.compare_with_baseline(report, baseline)
@@ -741,11 +830,19 @@ def test_fallbacks_must_keep_the_effective_batch_and_reduce_memory(tmp_path, fal
         experiments.load_config(root / CONFIG, root=root)
 
 
-def test_pending_decisions_and_output_root_are_validated(tmp_path):
+def test_decisions_output_root_and_line_are_validated(tmp_path):
     root, _ = build_root(tmp_path)
     config = read_json(root / CONFIG)
-    write_json(root / CONFIG, {**config, 'pending_decisions': ''})
-    with pytest.raises(ValueError, match='pending_decisions'):
+    write_json(root / CONFIG, {**config, 'decisions': ''})
+    with pytest.raises(ValueError, match='decisions'):
+        experiments.load_config(root / CONFIG, root=root)
+    # 准入线必须声明：配置里缺少 line，或写了两种以外的值，都不能运行。
+    for line in ('missing', 'production', 'Research'):
+        write_json(root / CONFIG, {key: value for key, value in {**config, 'line': line}.items() if line != 'missing'})
+        with pytest.raises(ValueError, match='必须且只能包含这些字段' if line == 'missing' else 'line 须声明'):
+            experiments.load_config(root / CONFIG, root=root)
+    write_json(root / CONFIG, {**config, 'pretrained': {**config['pretrained'], 'origin': 'somewhere'}})
+    with pytest.raises(ValueError, match='pretrained 须写明'):
         experiments.load_config(root / CONFIG, root=root)
     write_json(root / CONFIG, {**config, 'output_root': 'artifacts/experiments/'})
     with pytest.raises(ValueError, match='output_root 须是'):
@@ -815,6 +912,177 @@ def test_source_snapshot_is_checked_against_the_execution_identity(tmp_path, mon
         experiments.verify_source_snapshot(root / 'missing.zip', code)
 
 
+def test_training_support_is_reported_for_both_lines(tmp_path):
+    root, _ = build_root(tmp_path)
+    plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')
+    assert plan['line'] == 'research' and plan['source_rights'] == {'ok': True, 'problems': []}
+    support = plan['training_support']
+    # 来源只允许研究用途：研究线下全部训练图片可用，发布候选线下没有一张可用；候选数量不考虑权利。
+    expected = {'a': {'images': 12, 'groups': 10}, 'b': {'images': 5, 'groups': 5}}
+    assert support['research'] == support['candidates_ignoring_rights'] == expected
+    assert support['production_candidate'] == {'a': {'images': 0, 'groups': 0}, 'b': {'images': 0, 'groups': 0}}
+
+
+@pytest.mark.parametrize('fault, reason', [
+    ('no_field', '权利待核'), ('unknown', '权利待核'), ('pending_review', '权利待核'),
+    ('research_only_pending', '权利待核'), ('evidence_incomplete', '权利待核'), ('scope_unknown', '权利待核'),
+    ('not_allowed', '权利不允许'), ('contradictory', '来源表自相矛盾'), ('missing_source', '权利待核'),
+    ('missing_table', '权利待核'), ('evidence_missing', '权利待核'),
+])
+def test_sources_without_usage_verified_rights_cannot_be_exported_signed_or_run(tmp_path, monkeypatch, fault, reason):
+    root, dataset = build_root(tmp_path)
+    source = 'pretoria-field'
+    if fault == 'no_field':
+        table = read_source_table(root)
+        del next(row for row in table if row['dataset_id'] == source)['allowed_uses']
+        (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in table), encoding='utf-8')
+    elif fault in ('unknown', 'pending_review', 'research_only_pending'):
+        # 清单行上的 trainable 标记和 rights_status 都不能代替来源表里的证据：这些取值一律按未核实处理。
+        write_source_table(root, {source: {TRAINING: None}})
+        rows = rows_of(dataset)
+        for row in rows:
+            if row.get('source_version') == source:
+                row['rights_status'] = fault
+        (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+        stamp(dataset)
+    elif fault == 'evidence_incomplete':
+        write_source_table(root, {source: {TRAINING: use(rights_holder='')}})
+    elif fault == 'scope_unknown':
+        write_source_table(root, {source: {TRAINING: use(scope='unknown')}})
+    elif fault == 'not_allowed':
+        write_source_table(root, {source: {TRAINING: use('not_allowed')}})
+    elif fault == 'contradictory':
+        write_source_table(root, {source: {LOCAL_ANALYSIS: use('not_allowed')}})
+    elif fault == 'missing_source':
+        table = [row for row in read_source_table(root) if row['dataset_id'] != source]
+        (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in table), encoding='utf-8')
+    elif fault == 'missing_table':
+        (root / 'data/catalog/sources.jsonl').unlink()
+    else:
+        (root / RIGHTS).unlink()
+    plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')
+    assert plan['source_rights']['ok'] is False
+    assert {item['reason'] for item in plan['source_rights']['problems']} == {reason}
+    # 没有核实的来源只保留清单里的引用：预检查仍能给出候选数量，但两条线可用数量都不把它算进去。
+    assert plan['training_support']['research']['a']['images'] < 12
+    refused(root, root / 'artifacts/experiments/disease_classification/maize/run-1', monkeypatch,
+            f'来源的使用权未核实，研究线不能用于训练：.*{reason}')
+    with pytest.raises(admissions.AdmissionRefused, match=f'不能导出或签发训练准入：.*{reason}'):
+        admissions.export([root / CONFIG], root=root)
+    assert not list(root.rglob(ADMISSION_RECORD))
+
+
+def test_research_and_production_candidate_lines_are_admitted_separately(tmp_path, monkeypatch):
+    root, _ = build_root(tmp_path)
+    output = root / 'artifacts/experiments/disease_classification/maize/run-1'
+    # 发布候选线要求初始化权重带有许可证据文件；来源使用权见下文。
+    write_json(root / CONFIG, {**read_json(root / CONFIG), 'pretrained': {
+        **read_json(root / CONFIG)['pretrained'], 'license_evidence': RIGHTS}})
+    # 来源只允许研究用途：研究线可以通过准入检查；同一来源在发布候选线下被拒绝。
+    research = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')
+    assert research['source_rights']['ok'] is True
+    candidate = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-0',
+                                root=root, line='production_candidate')
+    assert candidate['line'] == 'production_candidate' and candidate['source_rights']['ok'] is False
+    assert {item['reason'] for item in candidate['source_rights']['problems']} == {'权利不允许'}
+    admit(root)
+    assert plan_of(root, root / 'artifacts/experiments/disease_classification/maize/run-0')['admission']['admitted'] is True
+    with pytest.raises(experiments.ExperimentRejected, match='发布候选线不能用于训练：.*权利不允许'):
+        experiments.run(root / CONFIG, output, root=root, execute=True, line='production_candidate')
+    # 覆盖生产的范围，并且分发和部署两项都允许并覆盖生产：发布候选线才能通过来源使用权的核对。
+    production = {name: use(scope='production') for name in (TRAINING, DISTRIBUTION, DEPLOYMENT)}
+    write_source_table(root, {source: production for source in SOURCES})
+    # 预检查同时给出两条线的结果，不必为了比较分别运行。
+    both = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-0', root=root)
+    assert {name: value['ok'] for name, value in both['source_rights_by_line'].items()} == {
+        'research': True, 'production_candidate': True}
+    assert both['training_support']['production_candidate'] == both['training_support']['research']
+    assert experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-0',
+                           root=root, line='production_candidate')['source_rights']['ok'] is True
+    # 签发记录绑定声明的准入线：为研究线签发的记录不能用于发布候选线，即使来源使用权在两条线下都满足。
+    changed = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-0',
+                              root=root, line='production_candidate')
+    assert changed['admission']['admitted'] is False and '不覆盖本次运行的身份' in changed['admission']['reason']
+    admit(root, line='production_candidate')
+    assert experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-0',
+                           root=root, line='production_candidate')['admission']['admitted'] is True
+    # 只缺少分发一项时，发布候选线不放行。
+    write_source_table(root, {SOURCES[0]: {**production, DISTRIBUTION: None}})
+    monkeypatch.setattr(training, 'train', unexpected)
+    with pytest.raises(experiments.ExperimentRejected, match='发布候选线不能用于训练：.*权利待核'):
+        experiments.run(root / CONFIG, output, root=root, execute=True, line='production_candidate')
+    assert not output.exists()
+
+
+def test_production_candidate_line_refuses_research_line_weights(tmp_path):
+    root, _ = build_root(tmp_path)
+    production = {name: use(scope='production') for name in (TRAINING, DISTRIBUTION, DEPLOYMENT)}
+    write_source_table(root, {source: production for source in SOURCES})
+    output = root / 'artifacts/experiments/disease_classification/maize'
+    config = read_json(root / CONFIG)
+    assert config['pretrained']['origin'] == 'public_pretrained' and config['pretrained']['license_evidence'] is None
+    # 研究线接受来源已声明、许可证据暂缺的初始化权重，但把许可状态如实记为未核实。
+    research = plan_of(root, output / 'run-0')
+    assert research['weights_provenance'] == {'origin': 'public_pretrained', 'license_evidence': None,
+                                              'license_evidence_sha256': None, 'license_status': 'unverified',
+                                              'refusal': None}
+    assert research['identity']['inputs']['pretrained']['license_status'] == 'unverified'
+    assert 'refusal' not in research['identity']['inputs']['pretrained']
+    # 本次运行只用到初始化权重这一项上游产物：不读取教师模型、蒸馏特征或旧的任务权重。
+    assert research['upstream'] == {'pretrained': research['weights_provenance'], 'teacher_models': 'none',
+                                    'distillation_features': 'none', 'previous_task_weights': 'none'}
+
+    def candidate():
+        return experiments.run(root / CONFIG, output / 'run-0', root=root, line='production_candidate')
+
+    # 预检查只记录不拒绝；拒绝发生在执行、导出和签发。
+    assert '初始化权重带有许可证据文件' in candidate()['upstream']['pretrained']['refusal']
+    with pytest.raises(experiments.ExperimentRejected, match='发布候选线要求初始化权重带有许可证据文件'):
+        experiments.run(root / CONFIG, output / 'run-1', root=root, line='production_candidate', execute=True)
+    with pytest.raises(admissions.AdmissionRefused, match='发布候选线要求初始化权重带有许可证据文件'):
+        admissions.export([root / CONFIG], root=root, line='production_candidate')
+    # 初始化权重来自研究线的产物：发布候选线拒绝。
+    write_json(root / CONFIG, {**config, 'pretrained': {**config['pretrained'], 'origin': 'research_artifact',
+                                                        'license_evidence': RIGHTS}})
+    assert '初始化权重来自研究线的产物' in candidate()['upstream']['pretrained']['refusal']
+    with pytest.raises(experiments.ExperimentRejected, match='初始化权重来自研究线的产物，不能用于发布候选线'):
+        experiments.run(root / CONFIG, output / 'run-1', root=root, line='production_candidate', execute=True)
+    # 来源不是研究线产物，并且带有许可证据文件：核对通过，证据文件的内容哈希绑在准入身份里。
+    write_json(root / CONFIG, {**config, 'pretrained': {**config['pretrained'], 'license_evidence': RIGHTS}})
+    recorded = candidate()
+    weights = recorded['identity']['inputs']['pretrained']
+    assert weights['license_status'] == 'evidence_recorded'
+    assert weights['license_evidence_sha256'] == file_sha256(root / RIGHTS)
+    assert recorded['source_rights']['ok'] is True and recorded['upstream']['pretrained']['refusal'] is None
+
+
+@pytest.mark.parametrize('change', ['record', 'evidence'])
+def test_changed_source_rights_invalidate_a_signed_admission(tmp_path, monkeypatch, change):
+    root, _ = build_root(tmp_path)
+    admit(root)
+    output = root / 'artifacts/experiments/disease_classification/maize/run-0'
+    assert plan_of(root, output)['admission']['admitted'] is True
+    if change == 'record':
+        write_source_table(root, {'pretoria-field': {TRAINING: use(conditions='仅用于教学示范')}})
+    else:
+        (root / RIGHTS).write_text('renewed evidence', encoding='utf-8')
+    # 更新测试映射与开发审核的证据绑定后，新身份仍须重新签发。
+    if change == 'evidence':
+        mapping = read_json(root / SOURCE_MAPPING)
+        for entry in mapping['entries']:
+            entry['evidence'][0]['sha256'] = file_sha256(root / RIGHTS)
+        write_json(root / SOURCE_MAPPING, mapping)
+        reviews = [json.loads(line) for line in (root / 'inputs/dev-reviews.jsonl').read_text(encoding='utf-8').splitlines()]
+        for review in reviews:
+            review['source_files']['review']['sha256'] = file_sha256(root / RIGHTS)
+        (root / 'inputs/dev-reviews.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in reviews), encoding='utf-8')
+    refused(root, root / 'artifacts/experiments/disease_classification/maize/run-1', monkeypatch, '不覆盖本次运行的身份')
+    # 使用权记录和证据文件的内容哈希都在准入身份里。
+    identity = plan_of(root, output)['identity']
+    assert identity['source_rights']['records']['pretoria-field'][TRAINING]['evidence_path'] == RIGHTS
+    assert identity['source_rights']['evidence_sha256'] == {RIGHTS: file_sha256(root / RIGHTS)}
+
+
 def flatten(value, prefix=()):
     """把嵌套的配置摊平成路径到值的映射，便于逐项比较。"""
     if isinstance(value, dict):
@@ -849,8 +1117,157 @@ def test_c0_and_e1_differ_only_in_resolution_settings():
                                                   'max_image_draws_per_epoch': 2, 'max_group_draws_per_epoch': 54}
         # 训练轮数与早停耐心值注明为待决策者确认，数值未改动。
         assert (config['train']['epochs'], config['train']['patience']) == (4, 5)
-        assert any('epochs=4' in item and 'patience=5' in item and '待决策者确认' in item for item in config['pending_decisions'])
-    assert c0['sampling'] == e1['sampling'] and c0['pending_decisions'] == e1['pending_decisions']
+        # 实验参数已由决策者确认：单图每轮 2 次、类别内组上限 54、固定训练 4 轮；patience=5 在 4 轮内不会触发。
+        assert config['line'] == 'production_candidate'
+        assert any('已确认' in item and '固定训练 4 轮' in item for item in config['decisions'])
+        assert any('patience=5' in item and '不会触发' in item for item in config['decisions'])
+        assert not any('待决策者确认' in item for item in config['decisions'])
+    assert c0['sampling'] == e1['sampling'] and c0['decisions'] == e1['decisions']
+
+
+@pytest.mark.parametrize('fault', ['missing', 'ambiguous_source', 'ambiguous_catalog', 'catalog_hash',
+                                  'evidence_hash', 'release', 'unmapped'])
+def test_source_mapping_requires_versioned_one_to_one_evidence(tmp_path, fault):
+    root, _ = build_root(tmp_path)
+    path = root / SOURCE_MAPPING
+    mapping = read_json(path)
+    if fault == 'missing':
+        path.unlink()
+    else:
+        if fault == 'ambiguous_source':
+            mapping['entries'].append(mapping['entries'][0])
+        elif fault == 'ambiguous_catalog':
+            mapping['entries'][1]['dataset_id'] = mapping['entries'][0]['dataset_id']
+        elif fault == 'catalog_hash':
+            mapping['entries'][0]['catalog_record_sha256'] = '0' * 64
+        elif fault == 'evidence_hash':
+            mapping['entries'][0]['evidence'][0]['sha256'] = '0' * 64
+        elif fault == 'release':
+            del mapping['entries'][0]['source_release']
+        else:
+            mapping['entries'].pop()
+        write_json(path, mapping)
+    plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/check')
+    assert plan['source_rights']['ok'] is False
+    with pytest.raises(PermissionError, match='权利待核'):
+        admissions.export([root / CONFIG], root=root)
+
+
+def test_source_mapping_uses_explicit_ids_without_punctuation_guessing(tmp_path):
+    root, _ = build_root(tmp_path)
+    table = read_source_table(root)
+    record = next(row for row in table if row['dataset_id'] == 'pretoria-field')
+    record['dataset_id'] = 'catalog_pretoria_v1'
+    (root / 'data/catalog/sources.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in table), encoding='utf-8')
+    mapping = read_json(root / SOURCE_MAPPING)
+    entry = next(row for row in mapping['entries'] if row['source_version'] == 'pretoria-field')
+    entry.update(dataset_id='catalog_pretoria_v1', catalog_record_sha256=digest(record))
+    write_json(root / SOURCE_MAPPING, mapping)
+    assert plan_of(root, root / 'artifacts/experiments/disease_classification/maize/check')['source_rights']['ok'] is True
+    entry['source_version'] = 'pretoria_field'
+    write_json(root / SOURCE_MAPPING, mapping)
+    assert plan_of(root, root / 'artifacts/experiments/disease_classification/maize/check')['source_rights']['ok'] is False
+
+
+@pytest.mark.parametrize('fault, reason', [
+    ('pending', 'status_not_accepted'), ('quarantine', 'status_not_accepted'),
+    ('opposition', 'unresolved_opposition'), ('quality', 'quality_or_label_checks_missing'),
+    ('label', 'label_evidence_missing'), ('review', 'review_evidence_missing_or_conflicting'),
+    ('rights', 'rights_unverified'), ('excluded_source', 'source_excluded'),
+])
+def test_development_rejects_unqualified_rows_and_binds_every_exclusion(tmp_path, fault, reason):
+    root, dataset = build_root(tmp_path)
+    rows = rows_of(dataset)
+    row = next(row for row in rows if row['usage'] == 'dev' and row['label'] == 'b')
+    if fault in ('pending', 'quarantine'):
+        row['status'] = fault
+    elif fault == 'opposition':
+        row['votes_oppose'] = 1
+    elif fault == 'quality':
+        row['trainable_checks']['quality_ok'] = False
+    elif fault == 'label':
+        row['label_evidence_level'] = 'unknown'
+    elif fault == 'review':
+        row['review_ref'] = 'inputs/missing.jsonl#' + row['sample_id']
+    elif fault == 'excluded_source':
+        row['source_version'] = 'plantwild_v1'
+    else:
+        write_source_table(root, {'plantvillage-maize': {LOCAL_ANALYSIS: use('not_allowed'), TRAINING: use('not_allowed'),
+                                                       DISTRIBUTION: use('not_allowed'), DEPLOYMENT: use('not_allowed')}})
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(item) + '\n' for item in rows), encoding='utf-8')
+    stamp(dataset)
+    before = {path.name: path.read_bytes() for path in dataset.iterdir()}
+    checked = experiments.inspect(root / CONFIG, root=root)
+    audit = checked['plan']['development_eligibility']
+    decision = next(item for item in audit['rows'] if item['sample_id'] == row['sample_id'])
+    assert reason in decision['reasons'] and decision['included'] is False
+    assert row['sample_id'] not in audit['selected_sample_ids']
+    assert audit['original_rows'] == 12 and audit['denominator_sha256']
+    assert before == {path.name: path.read_bytes() for path in dataset.iterdir()}
+
+
+@pytest.mark.parametrize('all_rows', [False, True])
+def test_missing_eligible_development_classes_block_export_sign_and_execution(tmp_path, monkeypatch, all_rows):
+    root, dataset = build_root(tmp_path)
+    _, exported, receipt = admit(root)
+    rows = rows_of(dataset)
+    for row in rows:
+        if row['usage'] == 'dev' and (all_rows or row['label'] == 'b'):
+            row['status'] = 'pending'
+    (dataset / 'manifest.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+    stamp(dataset)
+    plan = plan_of(root, root / 'artifacts/experiments/disease_classification/maize/check')
+    assert plan['development_eligibility']['missing_labels'] == (['a', 'b'] if all_rows else ['b'])
+    with pytest.raises(PermissionError, match='开发集资格不足'):
+        admissions.export([root / CONFIG], root=root)
+    with pytest.raises(PermissionError, match='开发集资格不足'):
+        admissions.sign(exported, receipt, root=root)
+    refused(root, root / 'artifacts/experiments/disease_classification/maize/check', monkeypatch, '开发集资格不足')
+
+
+def test_simulation_and_formal_entry_select_identical_development_ids_without_training(tmp_path, monkeypatch):
+    from ml.agrivision_ml.development_eligibility import qualify_development
+    from ml.agrivision_ml.frozen_dataset import verify_frozen_manifest
+
+    root, dataset = build_root(tmp_path)
+    monkeypatch.setattr(training, 'train', unexpected)
+    original = verify_frozen_manifest(dataset, version=VERSION, root=root, data_root=root, labels=['a', 'b'])
+    selected, diagnostic = qualify_development(original['rows'], ['a', 'b'], root=root, line='research', crop='maize')
+    checked = experiments.inspect(root / CONFIG, root=root)
+    assert checked['plan']['development_eligibility'] == diagnostic
+    assert sorted(row['sample_id'] for row in checked['rows'] if row['split'] == 'val') == diagnostic['selected_sample_ids']
+    assert sorted(row['sample_id'] for row in selected) == diagnostic['selected_sample_ids']
+    assert diagnostic['selected_rows'] == 11 and diagnostic['excluded_rows'] == 1
+    # 正式前置检查只核对，不调用train；用测试身份签发后其分母仍与诊断完全相同。
+    admit(root)
+    formal = experiments.preflight(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/check', root=root)
+    assert formal['execution']['development']['denominator_sha256'] == diagnostic['denominator_sha256']
+
+
+def test_resolution_report_separates_failures_and_deduplicates_successes():
+    attempts = [dict(input_size=size, batch_size=2, accumulation_steps=2, outcome=outcome) for size, outcome in (
+        (384, 'out_of_memory'), (320, 'out_of_memory'), (320, 'out_of_memory'), (256, 'trained'), (256, 'trained'))]
+    report = experiments.resolution_results(attempts, 384)
+    assert report['lower_resolution_attempts'] == [256]
+    assert [item['input_size'] for item in report['out_of_memory_attempts']] == [384, 320, 320]
+    assert report['fell_back'] is True and report['comparable_at_configured_resolution'] is False
+
+
+def test_latency_report_states_first_two_training_images_per_class_without_measuring(tmp_path, monkeypatch):
+    from ml.agrivision_ml import benchmark
+
+    settings = read_json(experiments.ROOT / CONFIG)['report']['cpu_latency']
+    received = []
+
+    def measured(*_args, **keywords):
+        received.append(keywords)
+        return {'threads': 2, 'images': 8, 'input_size': 224, 'latency_ms': {'p50': 1, 'p95': 2}, 'scope': 'fixture'}
+
+    monkeypatch.setattr(benchmark, 'benchmark', measured)
+    checked = {'config': {'report': {'cpu_latency': settings}}, 'data_root': tmp_path}
+    report = experiments.measure_latency(checked, tmp_path / 'bundle', tmp_path / 'manifest.csv')
+    assert received == [settings] and report['images_per_class'] == 2 and report['images'] == 8
+    assert report['selection'] == 'train 划分中每个类别按清单顺序最前的 2 张图片，共 8 张'
 
 
 def test_command_line_entry(tmp_path, capsys):

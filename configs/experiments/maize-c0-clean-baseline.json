@@ -2,6 +2,7 @@
   "schema_version": 1,
   "experiment": "maize-c0-clean-baseline",
   "purpose": "C0 清洁基线：ConvNeXt-Tiny、224 输入、交叉熵，沿用候选包 20261219-204621 的训练策略，采样改用曝光上限规则。",
+  "line": "production_candidate",
   "task": "disease_classification",
   "crop": "maize",
   "organ": "leaf",
@@ -21,7 +22,9 @@
   },
   "pretrained": {
     "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
-    "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+    "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d",
+    "origin": "public_pretrained",
+    "license_evidence": null
   },
   "train": {
     "architecture": "convnext_tiny",
@@ -73,7 +76,9 @@
     }
   },
   "output_root": "artifacts/experiments/disease_classification/maize",
-  "pending_decisions": [
-    "epochs=4 与 patience=5：早停的耐心值大于总轮数，早停永远不会触发；864 张图片训练 4 轮，参数更新次数偏少。这组数值待决策者确认，确认之前不改动。"
+  "decisions": [
+    "已确认（决策者，2026-12-22）：清单 v20261222-04 用于预检查；单张图片每轮最多被抽 2 次；类别内的组上限为 54；C0 和 E1 固定训练 4 轮，不提前停止。",
+    "patience=5 保留为配置值：早停的耐心值大于总轮数 4，在 4 轮内不会触发；最佳轮次仍按开发集 Macro-F1 选取。",
+    "用途声明默认为 production_candidate（发布候选线）：只有来源使用权、初始化权重的来源和许可都满足发布候选线的要求时才执行；需要按研究线运行时用 --line research 显式指定。"
   ]
 }

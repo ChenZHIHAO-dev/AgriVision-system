@@ -160,6 +160,9 @@ def _admission_rows(directory, data_root, labels):
             if not isinstance(reviewed, bool):
                 raise ManifestRejected(f"manifest.jsonl 第 {number} 行的 {names['blind_reviewed']} 必须是布尔值")
             row["blind_reviewed"] = reviewed
+            row["qualification"] = {key: record.get(key) for key in (
+                "trainable_checks", "votes_oppose", "label_evidence_level", "review_ref",
+                "exposure_history", "exposure_flags")}
             if row["split"] == "train":
                 checks = record.get(TRAINABLE_CHECKS_FIELD)
                 if (status not in TRAINABLE_STATUS or record.get(TRAINABLE_FIELD) is not True

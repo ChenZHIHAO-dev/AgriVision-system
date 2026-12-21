@@ -44,6 +44,7 @@
 - 需要限制单张图片或单个组的曝光时，显式传入 `--sampling-exposure`：每轮抽取次数在类别间平均分配，类内按各来源的独立组数分配，单图和单组的每轮抽取次数有上限，分不出去的预算少抽并记录在采样说明里。不传时采样行为和此前完全相同。
 - 配置驱动的受控对照用 `ml.agrivision_ml.controlled_experiment`，配置放在 `configs/experiments/`；它先核对清单已冻结且内容一致、清单目录的 `admission.jsonl` 里有覆盖本次运行身份的有效准入记录，再调用共用的 `train`，不另写训练实现。冻结清单的构建不准入训练，`freeze.json` 里的禁止标记不改写；训练准入用 `ml.agrivision_ml.dataset_admission` 只读导出待签发身份，由独立审核者签发后追加准入记录，签发后源码、配置、权重或清单内容有变化须重新导出和签发。
 - 开发目录与训练计划通过 `scripts/model_workspace.py`、`configs/models/workspaces.json` 查找；网络定义仍在 `model.py`，不为目录形式复制每作物网络。`configs/models/acceptance-v2.json` 是待审开发门槛，不能自动更改既有冻结验收或写入 `field_verified`。
+- 受控对照在运行前声明`research`或`production_candidate`并绑定按用途核实的来源证据。研究产物禁止发布；发布候选须核实覆盖生产的训练、分发、部署权利及初始化权重来源，不能把研究权重或蒸馏产物改标使用。来源显式映射、逐行开发资格和分母哈希纳入执行身份；没有有效开发集或缺类时不能导出、签发或执行。
 
 ## 模型包与发布
 

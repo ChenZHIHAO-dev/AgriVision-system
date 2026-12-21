@@ -779,15 +779,18 @@ def test_a_kept_row_needs_review_evidence_that_carries_the_decision(world):
 def admission_world(world):
     """A formal build whose train and dev rows share one label set, ready for the training entry."""
     world.field_photo("n_dev", NBL, "val", "accepted_proxy", ["northern_blight"])
+    world.field_photo("g_dev", GLS, "val", "accepted_proxy", ["gray_leaf_spot"])
+    world.field_photo("h_dev", "healthy", "val", "accepted_proxy", ["healthy"])
     return world.freeze()
 
 
 def entry_config(world):
     config = json.loads((build.ROOT / "configs/experiments/maize-c0-clean-baseline.json").read_text(encoding="utf-8"))
-    config.update(label_file="labels.json", labels=[NBL, GLS, "healthy"], data_root=".")
+    config.update(label_file="labels.json", labels=[NBL, GLS, "healthy"], data_root=".", line="research")
     config["dataset"] = {"task": "disease", "crop": "maize", "version": VERSION, "path": FORMAL}
     (world.root / "weights.pth").write_bytes(b"initialization")
-    config["pretrained"] = {"path": "weights.pth", "sha256": build.file_digest(world.root / "weights.pth")}
+    config["pretrained"] = {**config["pretrained"], "path": "weights.pth",
+                            "sha256": build.file_digest(world.root / "weights.pth")}
     config["train"].update(input_size=64, batch_size=2, accumulation_steps=2, device="cpu", epochs=1, fallbacks=[])
     config["report"]["recall_label"] = NBL
     write_json(world.root / "configs/experiments/entry.json", config)
@@ -796,11 +799,27 @@ def entry_config(world):
 
 def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, monkeypatch):
     from ml.agrivision_ml import controlled_experiment as experiments, dataset_admission as admissions
+    from ml.agrivision_ml.source_rights import SOURCE_MAPPING, MAPPING_SCHEMA, digest
 
     monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", "maize-manifest-test-reviewer")
     arguments = admission_world(world)
     assert run(arguments) == 0
     root = world.root
+    # Training admission rests on usage-verified source rights: give every source of the built manifest a record
+    # that allows each use for research, with a complete evidence reference.
+    use = {"value": "allowed", "scope": "research_only", "evidence_path": "rights.json", "clause_location": "clause 1",
+           "rights_holder": "fixture", "conditions": "research", "evidence_date": "2026-12-22", "note": ""}
+    write_json(root / "rights.json", {"licence": "fixture"})
+    (root / "data/catalog").mkdir(parents=True, exist_ok=True)
+    sources = [
+        {"dataset_id": source, "allowed_uses": {name: use for name in (
+            "local_analysis", "training", "distribution", "deployment")}}
+        for source in sorted({row["source_version"] for row in manifest(world).values()})]
+    write_jsonl(root / "data/catalog/sources.jsonl", sources)
+    write_json(root / SOURCE_MAPPING, {"schema": MAPPING_SCHEMA, "version": "fixture-v1", "entries": [
+        {"source_version": row["dataset_id"], "dataset_id": row["dataset_id"], "source_release": "fixture-v1",
+         "catalog_record_sha256": digest(row), "evidence": [{"path": "rights.json", "sha256": build.file_digest(root / "rights.json")}]}
+        for row in sources]})
     # The entry hashes the modules it executes; point them at a copy of the package inside this repository.
     shutil.copytree(build.ROOT / "ml/agrivision_ml", root / "ml/agrivision_ml", ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.setattr(experiments, "executed_sources", lambda: {name: (root / name).resolve() for name in experiments.CODE})
@@ -849,6 +868,7 @@ def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, m
         (output / "attempt-1").mkdir()
         (output / "attempt-1/training.json").write_text("[]", encoding="utf-8")
         (output / "attempt-1/validation-predictions.json").write_text("{}", encoding="utf-8")
+        (output / "attempt-1/metadata.json").write_text("{}", encoding="utf-8")
         return {"validation": {}}
 
     monkeypatch.setattr(experiments, "train_attempts", train_attempts)
