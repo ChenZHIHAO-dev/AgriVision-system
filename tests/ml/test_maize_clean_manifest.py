@@ -15,6 +15,9 @@ FORMAL = f"data/datasets/disease/maize/{VERSION}"
 DIAGNOSTIC = f"{build.DIAGNOSTIC_FOLDER}/{VERSION}"
 VILLAGE = {"v_pending", "v_broken", "v_dev", "v_hit", "v_assoc"}
 CONFLICT = "label_conflict_between_near_duplicate_training_images"
+# The crop box a FieldPlant row selects, as the source table writes it.
+CROP_BOX = [10, 20, 30, 40]
+CROP_MISSING = "crop_box_fingerprint_view_missing"
 DISPOSITION = "training row restored; the evaluation row stays as a registered copy"
 ALIAS_COLUMNS = ("training_path",
     "training_sha256",
@@ -90,15 +93,20 @@ class World:
 
     def __init__(self, root):
         self.root, self.rows, self.fingerprints, self.names, self.paths = root, [], {}, {}, {}
-        self.field, self.plantwild, self.meta, self.fieldplant = [], [], [], []
+        self.extra, self.field, self.plantwild, self.meta, self.fieldplant = {}, [], [], [], []
 
     def add(self, name, source, label, split, *, group=None, value=None, member="", archive="",
-            license="CC BY 4.0", source_label="", organ="", path=None):
+            license="CC BY 4.0", source_label="", organ="", path=None, crop_box=None):
         path = path or f"data/images/{name}.jpg"
         row = {"path": path, "label": label, "group": group or f"group:{name}", "sha256": sha(name),
                "split": split, "archive": archive, "member": member, "crop_box": "", "source": source,
                "source_label": source_label, "source_split": "", "organ": organ, "license": license,
                "rights_status": "pending_review" if source in {PLANTWILD, FIELDPLANT} else ""}
+        if crop_box is not None:
+            # A cropped sample selects one author box of the archive member; the store keeps a view of it.
+            row["crop_box"] = json.dumps(crop_box)
+            self.extra[name] = {"archive": archive, "member": member, "box_views": [
+                {"status": "ok", "pixel_xyxy_after_exif": crop_box, "phash": phash(name=f"crop-{name}"), "view_id": name}]}
         self.rows.append(row)
         self.fingerprints[name] = phash(value, name)
         self.names[row["sha256"]], self.paths[name] = name, path
@@ -120,10 +128,11 @@ class World:
         self.plantwild.append({"id": self.meta[-1]["id"], "split": split, "label": label.removeprefix("maize_"),
                                "A": votes[0], "B": votes[1], "C": votes[2], "decision": decision, "why": "测试"})
 
-    def fieldplant_photo(self, name, label, split, conclusion):
+    def fieldplant_photo(self, name, label, split, conclusion, crop_box=CROP_BOX):
         member = f"train/images/{name}.jpg.rf.abc123.jpg"
         source_label = "Corn Healthy" if label == "healthy" else "Corn Gray leaf spot"
-        self.add(name, FIELDPLANT, label, split, member=member, archive="data/f.zip", source_label=source_label, organ="leaf")
+        self.add(name, FIELDPLANT, label, split, member=member, archive="data/f.zip", source_label=source_label,
+                 organ="leaf", crop_box=crop_box)
         self.fieldplant.append({"编号": str(len(self.fieldplant) + 1), "原图在压缩包内的路径": member,
                                 "当前划分": split, "当前标签": source_label, "看到的症状备注": "备注",
                                 "结论(健康/有病/不确定)": "", "结论(健康/有病害/不确定)": conclusion})
@@ -144,7 +153,7 @@ class World:
         self.names[row["sha256"]] = name
         return row
 
-    def freeze(self, *, split_group=False, aliases=True, false_positives=True, alias_check="True"):
+    def freeze(self, *, split_group=False, aliases=True, false_positives=True, alias_check="True", alias_sha256=None):
         """Write every input, including a frozen proposal bound to the parent manifest."""
         root, proposal = self.root, self.root / "proposal"
         write_csv(root / "sources.csv", self.rows)
@@ -155,8 +164,8 @@ class World:
         write_json(root / "meta.json", self.meta)
         write_csv(root / "fieldplant.csv", self.fieldplant)
         write_json(root / "labels.json", {"crop": "maize", "labels": LABELS})
-        records = [{"status": "ok", "phash": self.fingerprints[name], "sha256": sha(name)} for name in self.fingerprints
-                   if name not in VILLAGE]
+        records = [{"status": "ok", "phash": self.fingerprints[name], "sha256": sha(name), **self.extra.get(name, {})}
+                   for name in self.fingerprints if name not in VILLAGE]
         # Village working images are stored under a path key only, as the protected store does.
         records += [{"status": "ok", "phash": self.fingerprints[name], "key": "path:" + self.paths[name]}
                     for name in self.fingerprints if name in VILLAGE]
@@ -189,15 +198,20 @@ class World:
         groups = {row["sha256"]: row["group"] for row in self.rows}
         groups[sha("a1")], groups[sha("b1")] = "near:ab", "near:ab"
         groups[sha("a2")] = "group:a2" if split_group else "near:ab"
+        # The frozen proposal tables carry the origin of every row, as the real ones do.
+        origin = ("archive", "member", "crop_box", "source")
         quarantined = [{"path": self.paths[name], "sha256": sha(name), "split": "train", "label": label,
-                        "reason": CONFLICT, "evidence": "group-merges.csv"} for name, label in (("c1", GLS), ("c2", "healthy"))]
+                        "reason": CONFLICT, "evidence": "group-merges.csv",
+                        **{key: row[key] for row in self.rows if row["sha256"] == sha(name) for key in origin}}
+                       for name, label in (("c1", GLS), ("c2", "healthy"))]
         write_csv(proposal / "sources.csv", [{"path": row["path"], "sha256": row["sha256"], "split": row["split"],
-                                              "label": row["label"], "group": groups[row["sha256"]]}
+                                              "label": row["label"], "group": groups[row["sha256"]],
+                                              **{key: row[key] for key in origin}}
                                              for row in self.rows if row["sha256"] not in {sha("c1"), sha("c2")}])
         write_csv(proposal / "group-merges.csv", [{"a_path": self.paths["a1"], "b_path": self.paths["b1"],
                                                    "a_label": "healthy", "b_label": "healthy", "group_after": "near:ab"}])
         write_csv(proposal / "quarantine.csv", quarantined,
-                  ["path", "sha256", "split", "label", "reason", "evidence"])
+                  ["path", "sha256", "split", "label", "reason", "evidence", *origin])
         if false_positives:
             write_csv(proposal / "cross-label-review.csv", [
                 {"pair": "1", "a_sample_id": self.paths["fp1"], "b_sample_id": self.paths["fp2"], "decision": "false_positive"}])
@@ -206,8 +220,8 @@ class World:
                 (proposal / name).unlink()
         if aliases:
             write_csv(proposal / "alias-detail.csv", [dict(zip(ALIAS_COLUMNS, [
-                self.paths["p_ok"], sha("p_ok"), GLS, "data/images/copy_of_train.jpg", sha("p_ok"), "single_supported", GLS,
-                self.paths["p_ok"], "0", alias_check, "True", "True", "True", "verified_alias", DISPOSITION]))], ALIAS_COLUMNS)
+                self.paths["p_ok"], sha("p_ok"), GLS, "data/images/copy_of_train.jpg", alias_sha256 or sha("p_ok"),
+                "single_supported", GLS, self.paths["p_ok"], "0", alias_check, "True", "True", "True", "verified_alias", DISPOSITION]))], ALIAS_COLUMNS)
         self.refreeze()
         return self.arguments()
 
@@ -619,13 +633,17 @@ def alias_world(world, name, rows=ALIAS_ROWS, changes=None):
 
 
 def test_real_alias_registry_of_proposal_v2_restores_only_rows_that_pass_every_check(world):
-    samples = [{"sha256": row[1], "path": row[0], "label": row[2]} for row in ALIAS_ROWS]
+    samples = [{"sha256": row[1], "path": row[0], "label": row[2], "sample_id": f"row-{n}"}
+               for n, row in enumerate(ALIAS_ROWS)]
     proposal = alias_world(world, "as-recorded")
     registry = build.registered_aliases(proposal, samples)
     # All fifteen registered originals are byte copies under another name in the evaluation list.
     assert len(ALIAS_ROWS) == 15 and set(registry) == {sample["sha256"] for sample in samples}
     assert all(entry["evaluation_path"] != samples[index]["path"] and entry["evaluation_sha256"] == samples[index]["sha256"]
                for index, entry in enumerate(registry.values()))
+    # Each entry is bound to the training row it restores.
+    assert all(entry["training_sample_id"] == sample["sample_id"] and entry["training_path"] == sample["path"]
+               for sample, entry in zip(samples, registry.values()))
     assert sorted(sample["label"] for sample in samples) == ["healthy"] * 5 + [GLS] * 10
     # A failed check or another category leaves the training file out, one row at a time.
     registry = build.registered_aliases(alias_world(world, "changed", changes={
@@ -654,3 +672,102 @@ def test_formal_output_carries_a_freeze_record_that_never_allows_training(world)
     # A diagnostic copy is not a frozen dataset.
     assert run(arguments, "--allow-invalid") == 0
     assert not (world.root / DIAGNOSTIC / "freeze.json").exists()
+
+
+def add_fingerprint(path, record):
+    write_jsonl(path, [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] + [record])
+
+
+def test_registered_alias_does_not_exempt_another_hit_of_the_same_training_row(world):
+    arguments = world.freeze()
+    # The registered copy of the training original p_ok, and a second evaluation image one bit away
+    # from p_ok that the registry does not name.
+    write_csv(world.root / "evaluation.csv", read_csv(world.root / "evaluation.csv") + [
+        {"path": "data/images/near_copy_of_train.jpg", "evaluation_role": "multi_label", "pixel_sha256": "f",
+         "duplicate_of": "", "capture_datetime": ""}])
+    add_fingerprint(world.root / "protected.jsonl", {
+        "status": "ok", "phash": phash(int(world.fingerprints["p_ok"][0], 16) ^ 1), "sha256": sha("near_copy"),
+        "key": "path:data/images/near_copy_of_train.jpg"})
+    assert run(arguments) == 0
+    rows, rescan = manifest(world), load(world, "rescan.json")
+    exposed = "registered_alias_in_external_evaluation"
+    # The registered copy is an exposure of the training row ...
+    assert [flag["protected_path"] for flag in rows["p_ok"]["exposure_flags"] if flag["flag"] == exposed] == [
+        "data/images/copy_of_train.jpg"]
+    # ... and the other image holds the row like any other protected hit.
+    assert rows["p_ok"]["usage"] == "reference" and rows["p_ok"]["trainable"] is False
+    assert "near_duplicate_or_same_group_as_protected_image" in codes(rows["p_ok"])
+    assert rows["p_ok"]["trainable_checks"]["not_near_protected_image"] is False
+    assert [(entry["kind"], [hit["protected_path"] for hit in entry["hits"]])
+            for entry in rescan["protection_holds"] if entry["train"] == rows["p_ok"]["sample_id"]] == [
+        ("direct", ["data/images/near_copy_of_train.jpg"])]
+    assert rescan["checks"]["registered_alias_hits_in_external_evaluation_lists"] == 0
+    # A registry row is the alias pair only as long as the evaluation image has the registered SHA256.
+    assert run(world.freeze(alias_sha256=sha("another_file")), "--force") == 0
+    rows = manifest(world)
+    assert rows["p_ok"]["usage"] == "reference" and rows["p_ok"]["trainable"] is False
+    assert "near_duplicate_or_same_group_as_protected_image" in codes(rows["p_ok"])
+
+
+def test_registered_alias_hit_needs_the_row_the_registered_path_and_the_actual_hash():
+    registered = {"training_sample_id": "row-1", "training_path": "data/train.jpg", "training_sha256": "a" * 64,
+                  "evaluation_path": "data/eval.jpg", "evaluation_sha256": "b" * 64}
+    sample = {"sample_id": "row-1", "path": "data/train.jpg", "sha256": "a" * 64, "registered_alias": registered}
+    hit = {"path": "data/eval.jpg", "sha256": "b" * 64}
+    assert build.registered_alias_hit(sample, hit)
+    assert not build.registered_alias_hit(sample, {"path": "data/eval-near.jpg", "sha256": "b" * 64})
+    assert not build.registered_alias_hit(sample, {"path": "data/eval.jpg", "sha256": "c" * 64})
+    assert not build.registered_alias_hit(sample, {"path": "data/eval.jpg", "sha256": ""})
+    assert not build.registered_alias_hit({**sample, "sample_id": "row-2"}, hit)
+    assert not build.registered_alias_hit({**sample, "sha256": "d" * 64}, hit)
+    assert not build.registered_alias_hit({**sample, "registered_alias": None}, hit)
+
+
+def test_crop_box_is_bound_to_the_frozen_source_and_needs_its_own_fingerprint_view(world):
+    arguments = world.freeze()
+    assert run(arguments) == 0
+    built = (world.root / FORMAL / "manifest.jsonl").read_bytes()
+    assert manifest(world)["fp_ok"]["usage"] == "train"  # the frozen box, with a stored view of it
+    # The source table now selects another box of the same member. The owner confirmed, and the
+    # proposal froze, the original box; no fingerprint of the new one exists.
+    sources = read_csv(world.root / "sources.csv")
+    next(row for row in sources if row["path"] == world.paths["fp_ok"])["crop_box"] = "[0,0,1,1]"
+    write_csv(world.root / "sources.csv", sources)
+    with pytest.raises(build.BuildError, match="another crop_box"):
+        run(arguments, "--force")
+    assert (world.root / FORMAL / "manifest.jsonl").read_bytes() == built
+    # The same holds for the archive member the frozen record names.
+    frozen = read_csv(world.root / "proposal/sources.csv")
+    next(row for row in frozen if row["path"] == world.paths["fp_ok"])["member"] = "train/images/another.jpg"
+    write_csv(world.root / "proposal/sources.csv", frozen)
+    world.refreeze()
+    with pytest.raises(build.BuildError, match="another member"):
+        run(arguments, "--force")
+    assert (world.root / FORMAL / "manifest.jsonl").read_bytes() == built
+    # A box that was frozen with its row but has no fingerprint view of its own cannot pass on the
+    # fingerprint of the whole image.
+    del world.extra["fp_ok"]
+    assert run(world.freeze(), "--force") == 0
+    row = manifest(world)["fp_ok"]
+    assert row["crop_box"] == json.dumps(CROP_BOX)
+    assert row["usage"] == "reference" and row["trainable"] is False and row["status"] == "quarantine"
+    assert CROP_MISSING in codes(row) and row["trainable_checks"]["not_near_protected_image"] is False
+
+
+def test_a_kept_row_needs_review_evidence_that_carries_the_decision(world):
+    # The recorded decision stays as it was; only the votes behind it are missing.
+    world.plantwild_photo("pw_one_vote", NBL, "train", "保留", ("northern_blight", None, None))
+    world.plantwild_photo("pw_no_vote", NBL, "train", "保留", ("", "", ""))
+    world.plantwild_photo("pw_unsure_only", NBL, "train", "保留", ("unsure", "unsure", None))
+    world.field_photo("p_no_vote", GLS, "train", "accepted_proxy", [])
+    world.field_photo("p_unsure_only", GLS, "train", "accepted_proxy", ["unsure", "unsure"])
+    run(world.freeze())
+    rows = manifest(world)
+    for name in ("pw_one_vote", "pw_no_vote", "pw_unsure_only", "p_no_vote", "p_unsure_only"):
+        assert rows[name]["usage"] == "reference" and rows[name]["trainable"] is False, name
+        assert rows[name]["status"] == "review" and "review_evidence_insufficient" in codes(rows[name]), name
+        assert rows[name]["trainable_checks"]["review_evidence_sufficient"] is False, name
+    # A round without a verdict is no judgement, not an abstention.
+    assert rows["pw_no_vote"]["votes"] == [] and rows["pw_no_vote"]["votes_abstain"] == 0
+    assert rows["pw_keep"]["usage"] == "train"  # one support and one explicit abstention
+    assert rows["m_one"]["usage"] == "train"  # the staged field review: one supporting round carries a photo

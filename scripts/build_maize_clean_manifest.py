@@ -66,7 +66,11 @@ SOURCE_RULES = {
 }
 BLOCKING_RIGHTS = frozenset({"research_only_dataset_and_upstream_pending", "unresolved", UNKNOWN})
 PROTECT_CODES = frozenset({"near_duplicate_or_same_group_as_protected_image",
-                           "associated_with_protected_near_duplicate", "fingerprint_missing"})
+                           "associated_with_protected_near_duplicate", "fingerprint_missing",
+                           "crop_box_fingerprint_view_missing"})
+# Columns of the frozen source record that must equal the source table row for row: where the image
+# comes from and which crop box was selected. A changed crop box is a different sample.
+FROZEN_SOURCE_COLUMNS = ("source", "archive", "member", "crop_box")
 CONFLICT_CODES = frozenset({"label_conflict_in_near_duplicate_pair",
                             "label_conflict_between_near_duplicate_training_images"})
 # The alias registry of a proposal: a training original is restored only when every check
@@ -307,6 +311,10 @@ def fieldplant_review(sample, record, ref) -> tuple[str, dict, list[dict]]:
         return "accepted_proxy", review, []
     if "不确定" in conclusion:
         return "review", review, [reason("fieldplant_conclusion_uncertain", "review", conclusion, record["id"])]
+    if not conclusion.startswith(("健康", "有病害")):
+        # The confirmation is valid for the split and label it names and for the crop that was frozen;
+        # a blank or other text confirms nothing.
+        return "quarantine", review, [reason("fieldplant_conclusion_missing", "quarantine", conclusion or "no conclusion", record["id"])]
     return "quarantine", review, [reason("fieldplant_conclusion_conflicts", "quarantine", conclusion, record["id"])]
 
 
@@ -360,6 +368,12 @@ def build_samples(sources, reviews, labels, fingerprints, image_checker=decode_c
         base, review, problems = apply_review(sample, reviews, labels, used)
         sample.update(base_status=base, review=review, reasons=reasons + problems,
                       fingerprint=fingerprints.lookup(sample))
+        if sample["crop_box"] and not sample["fingerprint"]["crop_views"]:
+            # The selected crop was never fingerprinted, so its near duplicates are unknown.
+            sample["reasons"].append(reason(
+                "crop_box_fingerprint_view_missing", "quarantine",
+                f"no stored fingerprint of the selected crop box {sample['crop_box']}; the near-duplicate "
+                "check cannot pass on the fingerprint of the whole image", "fingerprint stores"))
         sample.update(sample["fingerprint"]["meta"])
         if sample["organ"] != "leaf" and sample.pop("source_organ", "") == "leaf":
             sample["organ"], sample["organ_basis"] = "leaf", "fingerprint_record_source_organ"
@@ -389,13 +403,17 @@ def apply_review(sample, reviews, labels, used) -> tuple[str, dict, list[dict]]:
         if record is None:
             return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["field_review"])]
         used["field"].add(sample["sha256"])
-        return opposition(sample, *field_review(sample, record, refs["field_review"]), refs["field_review"])
+        # opposition() hands back an empty problem list when nothing opposes; the sufficiency check follows it.
+        return sufficiency(sample, *opposition(
+            sample, *field_review(sample, record, refs["field_review"]), refs["field_review"]), refs["field_review"])
     if source == "plantwild_v1":
         record = reviews["plantwild"].get(sample["member"])
         if record is None:
             return "pending", unreviewed, [reason("blind_review_missing", "pending", "no blind conclusion", refs["plantwild_review"])]
         used["plantwild"].add(sample["member"])
-        return opposition(sample, *plantwild_review(sample, record, refs["plantwild_review"]), refs["plantwild_review"])
+        return sufficiency(sample, *opposition(
+            sample, *plantwild_review(sample, record, refs["plantwild_review"]), refs["plantwild_review"]),
+            refs["plantwild_review"])
     if source == "fieldplant-rf-v11":
         record = reviews["fieldplant"].get(sample["member"])
         if record is None:
@@ -405,6 +423,30 @@ def apply_review(sample, reviews, labels, used) -> tuple[str, dict, list[dict]]:
     if source in AUTOMATIC_SOURCES:
         return automatic_check(sample, labels, reviews["image_checker"], reviews["root"])
     return "pending", unreviewed, [reason("no_review_rule_for_source", "pending", "this source has no review rule yet", "ruling of 2026-12-22")]
+
+
+def sufficiency(sample, base, review, problems, ref) -> tuple[str, dict, list[dict]]:
+    """Check that the recorded evidence carries an accepting conclusion, by the rule of its source.
+
+    A round without a verdict is no judgement and never an abstention. PlantWild v1 needs at
+    least two real judgements: two supports, or one support and an explicit abstention. The field
+    photo review was staged, round one covering every photo and the later rounds only those that
+    disagreed or were special, so one supporting round carries a row. A kept row with less waits
+    as review until it is reviewed again. An opposing vote is settled by a ruling only, which
+    opposition() checks.
+    """
+    counted = Counter(vote["stance"] for vote in review["votes"])
+    support, abstain = counted["support"], counted["abstain"]
+    # PlantWild v1: two judgements at least, two supports or one support and one explicit abstention.
+    enough = (support >= 2 or (support >= 1 and abstain >= 1)) if sample["source"] == "plantwild_v1" else (support >= 1)
+    if base in TRAINABLE_STATUS and not enough:
+        review["label_evidence_level"] = "machine_blind_vote_insufficient"
+        problems.append(reason(
+            "review_evidence_insufficient", "review",
+            f"the recorded decision {review['decision']} rests on {support} supporting and {abstain} abstaining round(s); "
+            f"this source needs {'two judgements, at least one of them supporting' if sample['source'] == 'plantwild_v1' else 'one supporting round'}",
+            f"{ref}#{review['review_id']}"))
+    return base, review, problems
 
 
 def opposition(sample, base, review, ref) -> tuple[str, dict, list[dict]]:
@@ -474,6 +516,15 @@ def bind_inputs(samples, parent_rows, parent_path, proposal) -> None:
             sample = by_sha.get(sha)
             if sample is None or (row.get("path"), row.get("label"), row.get("split")) != (sample["path"], sample["label"], sample["split"]):
                 raise BuildError(f"A {name} row does not match the source table: {row.get('path')}")
+            # The frozen record must name the same origin and the same selected crop box. A row
+            # whose crop box changed was not the image that was reviewed and frozen. A column a
+            # frozen table does not carry (the held rows record no source id) cannot be compared,
+            # except that a cropped row needs the frozen crop box.
+            for column in FROZEN_SOURCE_COLUMNS:
+                recorded = row.get(column)
+                if (recorded is not None and recorded != sample[column]) or (
+                        recorded is None and column == "crop_box" and sample[column]):
+                    raise BuildError(f"A {name} row names another {column} than the source table: {row.get('path')}")
     for sample in samples:
         if sample["sha256"] not in proposal["groups"] and sample["sha256"] not in proposal["quarantine"]:
             raise BuildError(f"The proposal covers neither as kept nor as held: {sample['path']}")
@@ -530,8 +581,26 @@ def registered_aliases(proposal, samples) -> dict[str, dict]:
                 raise BuildError(f"{name}: a verified alias names a row outside the source table: {row.get('training_path')}")
             registry[sample["sha256"]] = {"registry": name, "evaluation_path": row.get("evaluation_path"),
                                           "evaluation_sha256": row.get("evaluation_sha256"),
-                                          "evaluation_label": row.get("evaluation_label")}
+                                          "evaluation_label": row.get("evaluation_label"),
+                                          "training_sample_id": sample["sample_id"], "training_path": sample["path"],
+                                          "training_sha256": sample["sha256"]}
     return registry
+
+
+def registered_alias_hit(sample, protected_item) -> bool:
+    """Whether a hit of a training row on a protected image is the registered alias pair itself.
+
+    Isolation and the rescan share this one decision. The training row must be the one the
+    registry names, the protected image must lie at the registered evaluation path, and its
+    actual SHA256 must be the registered one. Any other hit of the same training row is a
+    protected hit like any other.
+    """
+    registered = sample.get("registered_alias")
+    return bool(registered) and (
+        (sample["sample_id"], sample["path"], sample["sha256"]) == (
+            registered["training_sample_id"], registered["training_path"], registered["training_sha256"])
+        and bool(protected_item.get("sha256"))
+        and (protected_item["path"], protected_item["sha256"]) == (registered["evaluation_path"], registered["evaluation_sha256"]))
 
 
 class Fingerprints:
@@ -649,6 +718,7 @@ def assess(sample, labels) -> None:
         sample["rights_status"] == "pending_review" and bool(rule and rule.get("pending_rights_admitted")))
     sample["trainable_checks"] = {
         "review_rule_passed": sample["base_status"] in TRAINABLE_STATUS,
+        "review_evidence_sufficient": "review_evidence_insufficient" not in codes,
         "no_unresolved_opposition": "unresolved_opposing_vote" not in codes,
         "license_allows": sample["source"] not in EXCLUDED_SOURCES and bool(rule) and rights
                          and license_key(sample["license"]) == license_key(rule["license"]),
@@ -686,8 +756,9 @@ def protect_training(samples, protected, proposal, report) -> None:
     source: same parent image, identical bytes, pairs the proposal merged and near pairs found
     here (pairs adjudicated as false positives are not near relations). A row that is itself a
     near duplicate of a protected image, or that the frozen proposal holds, is a seed, and every
-    row connected to a seed is held with it. A registered alias of a training original is not
-    held for its copy in an external evaluation list; it is recorded as exposed.
+    row connected to a seed is held with it. A training row is not held for the registered alias
+    pair it belongs to, a copy of it in an external evaluation list; it is recorded as exposed.
+    Every other image it hits there is a protected hit that holds it.
     """
     side = [s for s in samples if s["split"] == "train" and s["source"] not in EXCLUDED_SOURCES]
     index = {sample["sample_id"]: n for n, sample in enumerate(side)}
@@ -711,7 +782,7 @@ def protect_training(samples, protected, proposal, report) -> None:
     for name, right in protected:
         for (i, j), distance in match_pairs(left, right).items():
             hit = {"protected_list": name, "protected": right[j]["id"], "protected_path": right[j]["path"], "distance": distance}
-            if side[i]["registered_alias"] and name.startswith("external_evaluation"):
+            if name.startswith("external_evaluation") and registered_alias_hit(side[i], right[j]):
                 side[i]["exposure"].append({"flag": "registered_alias_in_external_evaluation",
                                             **side[i]["registered_alias"], **hit})
             else:
@@ -999,14 +1070,19 @@ def rescan(samples, protected, report, proposal) -> dict:
     train = [sample for sample in samples if sample["usage"] == "train"]
     dev = [sample for sample in samples if sample["usage"] == "dev"]
     left, right = items(train), items(dev)
-    aliases = {sample["sample_id"] for sample in train if sample["registered_alias"]}
+    by_id = {sample["sample_id"]: sample for sample in train}
+    protected_by_scan = {f"train x {name}": {item["id"]: item for item in right_list} for name, right_list in protected}
     scans = [scan(left, right_list, f"train x {name}") for name, right_list in protected]
     scans.append(scan(left, left, "train x train", same_list=True))
     scans += [scan(right, right_list, f"dev x {name}") for name, right_list in protected
               if name == "sealed_test" or name.startswith("external_evaluation")]
     for entry in scans:
-        entry["registered_alias_hits"] = [hit for hit in entry["hits"] if hit["left"] in aliases
-                                          and entry["scan"].startswith("train x external_evaluation")]
+        # The same pair-wise decision as in protect_training(): only the registered pair is an alias hit.
+        protected_by_id = protected_by_scan.get(entry["scan"], {})
+        entry["registered_alias_hits"] = [
+            hit for hit in entry["hits"] if hit["left"] in by_id and hit["right"] in protected_by_id
+            and entry["scan"].startswith("train x external_evaluation")
+            and registered_alias_hit(by_id[hit["left"]], protected_by_id[hit["right"]])]
         entry["other_hits"] = len(entry["hits"]) - len(entry["registered_alias_hits"])
     crossings = group_crossings(samples)
     unmerged, exempted = unmerged_near_pairs(samples, proposal)
@@ -1039,13 +1115,18 @@ def to_json(value) -> str:
 
 
 def external_items(pairs, fingerprints) -> list[dict]:
-    """Protected images that are not manifest rows; fingerprints come from the stores by path or SHA256."""
+    """Protected images that are not manifest rows; fingerprints come from the stores by path or SHA256.
+
+    ``sha256`` is the SHA256 the stores hold for the image, when every record of it names the
+    same one; an image the stores do not agree on has none and is never a registered alias.
+    """
     items_ = []
     for path, sha in pairs:
         found = list(fingerprints.by_sha.get(sha, ())) + list(fingerprints.by_path.get(path, ()))
         variants = sorted({value for _, record in found for value in phashes(record)})
+        actual = {value for value in [sha, *(record.get("sha256") for _, record in found)] if HEX64.fullmatch(value or "")}
         items_.append({"id": f"{Path(path).name}@{sha[:16]}" if sha else f"{path}@path", "path": path, "sha": sha,
-                       "variants": variants})
+                       "sha256": next(iter(actual)) if len(actual) == 1 else "", "variants": variants})
     return items_
 
 
@@ -1187,9 +1268,16 @@ def main(argv=None) -> int:
         "rules": [
             "usage train needs every trainable condition and an accepted review status; usage dev keeps every validation row that is not excluded, with its review status",
             "review conclusions are copied as recorded; an accepted row with an opposing vote waits as review",
+            "the review evidence must carry an accepting conclusion: PlantWild v1 keeps a row on two judgements "
+            "(two supports, or one support and one explicit abstention), the staged field photo review on one "
+            "supporting round; a round without a verdict is no judgement and a kept row with less waits as review",
             "rows without a blind review passed automatic checks only and stay pending",
+            "a cropped row must name the same source, archive, member and crop box as the frozen source record, "
+            "and its selected crop box must have a stored fingerprint view; a row without it is quarantined",
             "protective holds spread over all training-side rows through the same parent image, identical bytes and near pairs; development rows only record exposure",
-            "a registered alias of a training original is recorded as exposed, row by row, and is not held for its copy in an external evaluation list",
+            "a training row is not held for the registered alias pair it belongs to, a copy of it at the registered "
+            "evaluation path with the registered SHA256 in an external evaluation list; it is recorded as exposed. "
+            "Any other hit there holds it like any other protected hit",
         ],
         "validation_errors": errors,
         "rescan_checks": {name: value for name, value in checks.items() if not name.endswith("_detail")},
