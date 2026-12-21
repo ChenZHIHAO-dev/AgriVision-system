@@ -356,8 +356,8 @@
 | Product & Research PM | 功能需求的拆解与验收标准 |
 | Engineering Track | 按任务实现工程代码，走 PR 流程 |
 | file-check | 文件层级与旧文档的只读检查 |
-| GPT-6.3Astra | 顶层决策；与 gemini-Neon 共同审核 PR 的内容 |
-| gemini-Neon | 独立审计，提出新方案；与 GPT-6.3Astra 共同审核 PR 的内容 |
+| GPT-6.3Astra-主agent | 顶层决策；与 gemini-Neon-辅助决策agent 共同审核 PR 的内容 |
+| gemini-Neon-辅助决策agent | 独立审计，提出新方案；与 GPT-6.3Astra-主agent 共同审核 PR 的内容 |
 | Repo Steward | PR 的结构与文档同步检查，只读 |
 | GLM-5.4 | 结构检查和两位内容审核者都同意后执行合并并删除主题分支 |
 
