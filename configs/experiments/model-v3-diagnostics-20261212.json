@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "scope": "saved_seen_development_predictions_only",
+  "classification": [
+    {
+      "name": "maize",
+      "labels": [
+        "maize_northern_blight",
+        "maize_common_rust",
+        "healthy",
+        "maize_gray_leaf_spot"
+      ],
+      "cohorts": [
+        {
+          "name": "field",
+          "predictions": "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8/epoch-5-field-predictions.json",
+          "expected_images": 370,
+          "reference_manifest": "docs/local/r07-2026-12-06/maize-inputs/manifest.csv",
+          "manifest_split": "val",
+          "sources": "docs/local/r07-2026-12-06/maize-inputs/sources.csv",
+          "source": "pretoria-field-20237613-v1",
+          "policy": {
+            "temperature": 1.0,
+            "threshold": 0.7,
+            "margin": 0.12
+          }
+        },
+        {
+          "name": "baseline",
+          "predictions": "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8/epoch-5-baseline-predictions.json",
+          "expected_images": 553,
+          "reference_manifest": "docs/local/r07-2026-12-06/maize-inputs/manifest.csv",
+          "manifest_split": "val",
+          "sources": "docs/local/r07-2026-12-06/maize-inputs/sources.csv",
+          "source": "plantvillage-maize-color",
+          "policy": {
+            "temperature": 1.0,
+            "threshold": 0.7,
+            "margin": 0.12
+          }
+        }
+      ]
+    },
+    {
+      "name": "radish_convnext_tiny",
+      "labels": [
+        "healthy",
+        "radish_black_leaf_spot",
+        "radish_downy_mildew",
+        "radish_flea_beetle"
+      ],
+      "cohorts": [
+        {
+          "name": "val",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/val-predictions.csv",
+          "expected_images": 601,
+          "reference_manifest": "data/radish/prepared/manifest.csv",
+          "manifest_split": "val",
+          "sources": "data/radish/prepared/sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.75,
+            "margin": 0.25
+          },
+          "unknown": false
+        },
+        {
+          "name": "test",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/test-predictions.csv",
+          "expected_images": 678,
+          "reference_manifest": "data/radish/prepared/manifest.csv",
+          "manifest_split": "test",
+          "sources": "data/radish/prepared/sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.75,
+            "margin": 0.25
+          },
+          "unknown": false
+        },
+        {
+          "name": "unsupported_mosaic",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/unsupported_mosaic-predictions.csv",
+          "expected_images": 548,
+          "reference_manifest": "data/radish/prepared/unsupported-mosaic.csv",
+          "manifest_split": "test",
+          "sources": "data/radish/prepared/unsupported-mosaic-sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.75,
+            "margin": 0.25
+          },
+          "unknown": true
+        }
+      ]
+    },
+    {
+      "name": "radish_convnext_small",
+      "labels": [
+        "healthy",
+        "radish_black_leaf_spot",
+        "radish_downy_mildew",
+        "radish_flea_beetle"
+      ],
+      "cohorts": [
+        {
+          "name": "val",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/val-predictions.csv",
+          "expected_images": 601,
+          "reference_manifest": "data/radish/prepared/manifest.csv",
+          "manifest_split": "val",
+          "sources": "data/radish/prepared/sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.6,
+            "margin": 0.2
+          },
+          "unknown": false
+        },
+        {
+          "name": "test",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/test-predictions.csv",
+          "expected_images": 678,
+          "reference_manifest": "data/radish/prepared/manifest.csv",
+          "manifest_split": "test",
+          "sources": "data/radish/prepared/sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.6,
+            "margin": 0.2
+          },
+          "unknown": false
+        },
+        {
+          "name": "unsupported_mosaic",
+          "predictions": "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/unsupported_mosaic-predictions.csv",
+          "expected_images": 548,
+          "reference_manifest": "data/radish/prepared/unsupported-mosaic.csv",
+          "manifest_split": "test",
+          "sources": "data/radish/prepared/unsupported-mosaic-sources.csv",
+          "policy": {
+            "temperature": 0.55,
+            "threshold": 0.6,
+            "margin": 0.2
+          },
+          "unknown": true
+        }
+      ]
+    }
+  ],
+  "crop": {
+    "logits": "artifacts/experiments/crop-identification/crop20-retained-head-20261206-r3/logits.pt",
+    "manifest": "docs/local/r07-2026-12-06/crop20-prepared-v2/manifest.json",
+    "labels": [
+      "wheat",
+      "maize",
+      "peanut",
+      "rice",
+      "soybean",
+      "sweet_potato",
+      "rapeseed",
+      "sesame",
+      "tomato",
+      "cucumber",
+      "watermelon",
+      "pepper",
+      "grape",
+      "peach",
+      "carrot",
+      "radish",
+      "eggplant",
+      "onion",
+      "potato",
+      "okra"
+    ],
+    "policy": {
+      "temperature": 1.0,
+      "threshold": 0.95,
+      "margin": 0.25
+    }
+  },
+  "detection": {
+    "manifest": "data/carrot/optima-detection/prepared/manifest.json",
+    "coco_val": "data/carrot/optima-detection/prepared/coco-val.json",
+    "identity_lock": "artifacts/experiments/carrot-disease/v2-20261206-slicing/recipe-lock.json",
+    "predictions": {
+      "faster_rcnn": "artifacts/experiments/carrot-disease/v2-20261206-slicing/predictions-full.json",
+      "yolo11m": "artifacts/experiments/carrot-disease/carrot-yolo-20261206-bf16-resume1/val-002-predictions.json"
+    }
+  },
+  "inputs_sha256": {
+    "artifacts/experiments/carrot-disease/carrot-yolo-20261206-bf16-resume1/val-002-predictions.json": "005b11ae815dce639d7557826c2f32fafd863a4022a23056969bef8b6169507e",
+    "artifacts/experiments/carrot-disease/v2-20261206-slicing/predictions-full.json": "b32e30fa0c3ca30852404964d20d2c8e9ab905ab99a3c881a53cbc92ac307ce8",
+    "artifacts/experiments/carrot-disease/v2-20261206-slicing/recipe-lock.json": "710e40be177af4fb019220f173ed409ea0e1f235a07cc69e657a095e824d1e36",
+    "artifacts/experiments/crop-identification/crop20-retained-head-20261206-r3/logits.pt": "a69efc12d25fc6a2ef023e67314230114d3b26c4894b76a1fb73a8f3c8458bab",
+    "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8/epoch-5-baseline-predictions.json": "7d9eb98721aa49dfd4b201bb010da35ac9d5ea5a491a6eb711f1040ad5cc9c82",
+    "artifacts/experiments/disease_classification/maize/v2-20261206-bf16-b8/epoch-5-field-predictions.json": "dec8f49e9bc0ca81a11af66b1d282f6634e0ab718e6799d9c6bf97761c1cf046",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/test-predictions.csv": "7740ac7514bb35af27d462eb65271fae9b96ab85b79fe11119b3d19a70c27e22",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/unsupported_mosaic-predictions.csv": "6ef3f66ad4887e160ae3fd81e0b3f8b496f1095226bc556276254ec77210fc92",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_small/val-predictions.csv": "4f495bad711fcfc13cb1a4be957208378dcbc7f18be875653d43ddc78bfa51b9",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/test-predictions.csv": "6909716ea10734da660939d76b5702050643585f310e890db1073461c9d89e96",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/unsupported_mosaic-predictions.csv": "95115d4de36bab95035b0e88f50bc5665fdfca9c97d42821fae9a8070e8200fa",
+    "artifacts/experiments/disease_classification/radish/v2-20261206-seen-case-comparison/convnext_tiny/val-predictions.csv": "1ac09bceeb990648874e14ae3c6293e51a453eb3d716c283091d7ca54a327fbc",
+    "data/carrot/optima-detection/prepared/coco-val.json": "616c4b77ce6def4ba4fc5b159eed59ea6ebfca42c5de61e79731db23d552844d",
+    "data/carrot/optima-detection/prepared/manifest.json": "8f74cc578e15d76e0cd56d46c288b4a0c7d7f0454ed4cf4579575b0931c009f6",
+    "data/radish/prepared/manifest.csv": "4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced",
+    "data/radish/prepared/sources.csv": "420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2",
+    "data/radish/prepared/unsupported-mosaic-sources.csv": "eb130174af7472d9a6a8c06907f07b6e5cc19c0eef4c62e664bad414626dddcc",
+    "data/radish/prepared/unsupported-mosaic.csv": "f01eb635bb318196f6ee373708accff97d269bdf4fc83c9f6f9a886ba4a9c303",
+    "docs/local/r07-2026-12-06/crop20-prepared-v2/manifest.json": "b0444d50442af9dd9c95f98cd51f5309f637af09380df808e0518eda8561c0b8",
+    "docs/local/r07-2026-12-06/maize-inputs/manifest.csv": "18776bab8980b1eefcb9fa2cac711eaec162d5ba096aaedd28a72ae74ad88090",
+    "docs/local/r07-2026-12-06/maize-inputs/sources.csv": "11324539fae7dc37f90afbaab70678524628c2d5d39a04629fa4c6ef3c03c304",
+    "docs/local/v3-2026-12-12/independent-method-review.md": "89d7d4be69ebfda34b03819ffa602d8954baf870df1f92e44eae427f39998c09",
+    "scripts/carrot_disease/detection_metrics.py": "f046543ce48dd17221ecf50971bc01644dd65c2276707734841173c98aa75b43",
+    "scripts/model_iteration_diagnostics.py": "a9f5e635245538b75fb6c9a61d84e94f5a5b964f19bc16a3b17c81f583fb17b5"
+  }
+}

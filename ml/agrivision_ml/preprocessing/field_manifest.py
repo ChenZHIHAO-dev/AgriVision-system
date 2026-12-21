@@ -5,7 +5,9 @@
 """
 import argparse
 from collections import Counter, defaultdict
+import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -17,6 +19,88 @@ from .tables import read_rows, write_rows
 
 
 FIELDS = ("path", "label", "group", "sha256", "split")
+
+
+def metadata_csv_bytes(rows, fields=None):
+    """Deterministic small metadata only; caller separately approves any writes."""
+    if not rows:
+        raise ValueError('A metadata CSV must contain rows')
+    fields = list(fields) if fields else list(FIELDS) + sorted(set().union(*(r.keys() for r in rows)) - set(FIELDS))
+    stream = io.StringIO(newline='')
+    writer = csv.DictWriter(stream, fieldnames=fields, lineterminator='\n')
+    writer.writeheader(); writer.writerows(rows)
+    return stream.getvalue().encode('utf-8')
+
+
+def compose_research_cohort(base_rows, base_sources, additions, external, labels, *, crop, base_prefix=''):
+    """Append approved research-proxy membership without regrouping old rows.
+
+    This performs no image I/O, fingerprinting, admission or fitting. Original
+    test rows are metadata-only exclusions. Pending-human/rights/training flags
+    stay intact in source metadata; execution requires its own exact approval.
+    Publisher groups are conservative proxies, not verified leaf/plant IDs.
+    """
+    key = lambda r: tuple(r[k] for k in ('path', 'label', 'group', 'split'))
+    source_map = {key(r): r for r in base_sources}
+    if (not labels or len(set(labels)) != len(labels) or not base_rows
+            or set(r['label'] for r in base_rows) != set(labels)
+            or len(source_map) != len(base_sources) or len({key(r) for r in base_rows}) != len(base_rows)
+            or set(source_map) != {key(r) for r in base_rows}):
+        raise ValueError('Frozen baseline/source metadata do not join exactly')
+
+    def relative(prefix, value):
+        path = Path(prefix) / value
+        if path.is_absolute() or '..' in path.parts:
+            raise ValueError('Metadata image path must stay repository-relative')
+        return path.as_posix()
+
+    seen = {}
+    for row in base_rows:
+        if row['split'] not in ('train', 'val', 'test') or not row['group']:
+            raise ValueError('Frozen baseline roles and groups must be explicit')
+        for identity in (('sha', row['sha256']), ('group', row['group'])):
+            if identity in seen and seen[identity] != row['split']:
+                raise ValueError('Frozen baseline identity/group crosses a split')
+            seen[identity] = row['split']
+    result, sources = [], []
+    for row in base_rows:
+        if row['split'] == 'test':
+            continue
+        merged = {**source_map[key(row)], **row}
+        merged.update(path=relative(base_prefix, row['path']), role=merged.get('role') or 'baseline')
+        if not merged.get('source') or merged['role'] not in ('baseline', 'field'):
+            raise ValueError('Frozen source/role identity missing')
+        result.append({field: merged[field] for field in FIELDS}); sources.append(merged)
+    selected = [r for r in additions if r['label'] in labels]
+    for row in selected:
+        if row['split'] != 'train' or not row['group'] or not row.get('source_id'):
+            raise ValueError('New research-proxy members must retain train/source/group identity')
+        if row['label'] == 'healthy' and row.get('crop') != crop:
+            raise ValueError('Shared healthy label requires explicit crop provenance')
+        merged = dict(row, path=relative('', row['path']), source=row['source_id'], role='field')
+        result.append({field: merged[field] for field in FIELDS}); sources.append(merged)
+    hashes, groups = set(), {}
+    for row in result:
+        if row['sha256'] in hashes:
+            raise ValueError('Appended image duplicates an existing development identity')
+        hashes.add(row['sha256'])
+        if row['group'] in groups and groups[row['group']] != row['split']:
+            raise ValueError('Appended group crosses train and val')
+        groups[row['group']] = row['split']
+    held = [dict(r, path=relative('', r['path'])) for r in external if r['label'] in labels]
+    if (not held or any(r['split'] != 'external' or not r['group'] or r['sha256'] in hashes for r in held)
+            or len({r['sha256'] for r in held}) != len(held)):
+        raise ValueError('External references must remain distinct external rows')
+    return {'manifest': result, 'sources': sources, 'external': held, 'report': {
+        'base_development_images': len(result) - len(selected),
+        'excluded_original_test_images': sum(r['split'] == 'test' for r in base_rows),
+        'new_train_images': len(selected), 'external_images': len(held),
+        'split_counts': dict(Counter(r['split'] for r in result)),
+        'external_missing_labels': [label for label in labels if not any(r['label'] == label for r in held)],
+        'new_class_counts': dict(Counter(r['label'] for r in selected)),
+        'old_development_roles_changed': False, 'images_copied': 0,
+        'auto_screened_pending_human_preserved': True,
+        'scope': 'Research proxy metadata only, not independent physical groups or training/release authorization.'}}
 
 
 def file_digest(path):

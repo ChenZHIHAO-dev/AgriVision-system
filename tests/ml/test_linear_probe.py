@@ -23,6 +23,20 @@ def test_metrics_include_missed_classes():
     assert report['recall'][2] == 0
 
 
+def test_group_fit_weights_preserve_equal_class_and_group_mass_across_views():
+    from types import SimpleNamespace
+    from ml.agrivision_ml.linear_probe import fitting_weights
+    rows = [dict(label='a', group='one', split='train') for _ in range(3)]
+    rows += [dict(label='a', group='two', split='train'), dict(label='b', group='three', split='train')]
+    weights, class_weight, plan = fitting_weights(SimpleNamespace(sample_weighting='class-group', views=1), rows, ['a', 'b'])
+    per_original = weights.reshape(2, 5).sum(0)
+    assert class_weight is None
+    assert per_original[:3].sum() == pytest.approx(per_original[3])
+    assert per_original[:4].sum() == pytest.approx(per_original[4])
+    assert weights.sum() == pytest.approx(len(rows))
+    assert plan['views_per_original'] == 2
+
+
 @pytest.fixture
 def probe_inputs(tmp_path):
     """只构造几张本地小图；编码器在测试内替换，不下载骨干权重。"""
@@ -99,6 +113,32 @@ def test_cached_features_do_not_hide_changed_original_image(probe_inputs, monkey
     path.write_bytes(path.read_bytes() + b"changed")
     with pytest.raises(ValueError, match="清单不一致"):
         linear_probe.feature_cache(*probe_inputs)
+
+
+def test_development_features_never_read_final_image_bytes(probe_inputs, monkeypatch):
+    args, _, rows, _ = probe_inputs
+    args.development_only = True
+    for row in rows:
+        if row['split'] == 'test':
+            (args.data_root / row['path']).unlink()
+    cached, calls = cache_with_fake_encoder(probe_inputs, monkeypatch)
+    assert set(cached) == {'train_x', 'train_y', 'val_x', 'val_y'}
+    assert not any('test' in split for training, split in calls)
+
+
+def test_dinov2_probe_replaces_head_and_preserves_backbone():
+    from ml.agrivision_ml.linear_probe import replace_head, install_head
+    from ml.agrivision_ml import DINOV2_VITB14_REG4
+    model = torch.nn.Module()
+    model.encoder = torch.nn.Linear(3, 3)
+    model.head = torch.nn.Linear(3, 4)
+    before = model.encoder.weight.detach().clone()
+    replace_head(model, DINOV2_VITB14_REG4, torch.nn.Identity())
+    rng = np.random.default_rng(2)
+    classifier = LogisticRegression().fit(rng.normal(size=(20, 3)), np.arange(20) % 4)
+    install_head(model, DINOV2_VITB14_REG4, classifier, 4)
+    assert isinstance(model.head, torch.nn.Linear)
+    assert torch.equal(before, model.encoder.weight)
 
 
 def test_cached_features_require_same_actual_backbone(probe_inputs, monkeypatch):

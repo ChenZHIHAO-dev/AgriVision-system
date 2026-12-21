@@ -1,0 +1,57 @@
+{
+  "data_root": ".",
+  "manifest": "data/cucumber/prepared-multisource/manifest.csv",
+  "manifest_sha256": "8f4d3605a7e7791d32ddab45671915e005221a9963038d9e107a199875a68b81",
+  "counts": {
+    "train": 3129,
+    "val": 661
+  },
+  "labels": [
+    "cucumber_downy_mildew",
+    "cucumber_powdery_mildew",
+    "cucumber_anthracnose",
+    "cucumber_gummy_stem_blight",
+    "cucumber_bacterial_wilt",
+    "healthy"
+  ],
+  "source_metadata": {
+    "path": "data/cucumber/prepared-multisource/sources.csv",
+    "sha256": "8f4d3605a7e7791d32ddab45671915e005221a9963038d9e107a199875a68b81"
+  },
+  "sampling": "class-role-source-group",
+  "allow_missing_role_cells": true,
+  "field_mass_max": 0.5,
+  "group_damping": {
+    "power": 0.5,
+    "max_ratio": 4
+  },
+  "selection_metric": "field_supported_macro_f1",
+  "selection_field_labels": [
+    "cucumber_bacterial_wilt",
+    "cucumber_powdery_mildew"
+  ],
+  "limitations": [
+    "Old2908/633 roles and original tuple/source identity preserved; 619oldtest and50newtest sealed.",
+    "New221train/28fieldval from one author-web source; field coverage only wilt13 and powdery15, full6wayargmax, no full6 field acceptance claim.",
+    "Baseline here means frozen historical cohort, not necessarily a laboratory domain. Raw author labels and rights pending-human status are unchanged.",
+    "Fieldmass.5 on two available classes; group damping .5/cap4 within-cell only; actual expected repeats reported, not new plants.",
+    "Current prepare/extract only; LP retention floors and fixed warmstart recipe require independent baseline-bound exact fit approval; no activation."
+  ],
+  "development_only": true,
+  "source_f1_floors": {},
+  "role_f1_floors": {
+    "baseline": 0.9057873155538375
+  },
+  "role_accuracy_floors": {
+    "baseline": 0.956303317535545
+  },
+  "field_recall_floors": {
+    "cucumber_bacterial_wilt": 0.5,
+    "cucumber_powdery_mildew": 0.5
+  },
+  "baseline_binding": {
+    "path": "docs\\local\\overnight-20261220\\field-teachers\\cucumber-existing-baseline\\result.json",
+    "sha256": "535883e1c9869a45d8dfc4017add7ddc1fce43fd2cb198ba0ad0bfc6a9023577",
+    "formula": "Historical633 macroF1 and accuracy minus.02 fixed before baseline; new supported field recall >=.5; full6way argmax. No extra classes/threshold retuning."
+  }
+}

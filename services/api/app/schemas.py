@@ -1,14 +1,30 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_serializer
 
 from .crops import Crop
+
+PhotoOrgan = Literal["leaf", "edible_organ", "whole_plant", "unknown"]
 
 
 class CropCandidate(BaseModel):
     id: str
     name: str
     score: float = Field(ge=0, le=1)
+
+
+class OrganCandidate(BaseModel):
+    id: Literal["leaf", "edible_organ", "whole_plant"]
+    score: float = Field(ge=0, le=1)
+
+
+class CropOODEvidence(BaseModel):
+    status: Literal["calibrated", "uncalibrated", "unavailable"]
+    method: Literal["msp", "energy", "knn", "vim"] | None = None
+    score: float | None = Field(default=None, allow_inf_nan=False, strict=True)
+    score_direction: Literal["higher_is_unknown"] | None = None
+    threshold: float | None = Field(default=None, allow_inf_nan=False, strict=True)
+    rejected: bool | None = Field(default=None, strict=True)
 
 
 class CropRecognitionResponse(BaseModel):
@@ -18,6 +34,29 @@ class CropRecognitionResponse(BaseModel):
     model_version: str | None = None
     quality_issues: list[str] = Field(default_factory=list)
     experimental: bool = False
+    organ: PhotoOrgan = "unknown"
+    organ_source: Literal["model", "unavailable"] = "unavailable"
+    organ_status: Literal["recognized", "uncertain", "unvalidated", "unavailable"] = "unavailable"
+    organ_score: float | None = Field(default=None, ge=0, le=1)
+    organ_candidates: list[OrganCandidate] = Field(default_factory=list)
+    ood: CropOODEvidence | None = None
+    rejection_reason: Literal["ood", "ood_uncalibrated"] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_optional_ood(self, handler):
+        result = handler(self)
+        # A legacy bundle keeps its existing public response shape. Configured
+        # OOD is explicit rather than a fabricated default score or rejection.
+        for name in ("ood", "rejection_reason"):
+            if result.get(name) is None:
+                result.pop(name, None)
+        return result
+
+
+class CropConfirmation(BaseModel):
+    crop: str = Field(min_length=2, max_length=40, pattern=r"^[a-z][a-z0-9_]*$")
+    manual_trial: StrictBool = False
+    leaf_confirmed: StrictBool = False
 
 
 class DemoRequest(BaseModel):

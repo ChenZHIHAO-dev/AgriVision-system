@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "radish",
+  "organ": "leaf",
+  "data_root": ".",
+  "manifest": "data/radish/prepared-5class/manifest-admitted.csv",
+  "manifest_sha256": "9205fb157c266f984b424bdf483065e231165d70ece195af5134d020f19392eb",
+  "counts": {
+    "train": 848,
+    "val": 835
+  },
+  "labels": [
+    "healthy",
+    "radish_black_leaf_spot",
+    "radish_downy_mildew",
+    "radish_mosaic_virus",
+    "radish_flea_beetle"
+  ],
+  "input_size": 224,
+  "batch_size": 4,
+  "threads": 2,
+  "seed": 42,
+  "feature_normalization": "l2_per_image",
+  "c_values": [
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0
+  ],
+  "development_only": true,
+  "low_group_warning": true,
+  "resources": {
+    "profile_seconds": 240,
+    "extract_seconds": 1200,
+    "fit_seconds": 300,
+    "min_disk_bytes": 30000000000,
+    "min_start_free_bytes": 2147483648,
+    "max_allocated_bytes": 4831838208,
+    "max_reserved_bytes": 5368709120,
+    "min_free_bytes": 536870912
+  },
+  "limitations": [
+    "Same-source development val835 only; mosaic has one train and one val conservative group.",
+    "378 approximate pHash candidates excluded; legacy wheat protection coverage gap remains, no global clean/release claim.",
+    "Different input resolution/preprocessing from DINO-B336 is an engineering teacher comparison, not a pure backbone causal ablation.",
+    "No final test or unknown symptoms used for head selection. L2 normalized features and a fixed C grid apply to both large teachers.",
+    "Large frozen teachers are offline research models; no registered API architecture or online package is changed."
+  ],
+  "teacher": "dinov2_vitl14_reg4",
+  "weights": "artifacts/pretrained/dinov2-large/dinov2_vitl14_reg4_pretrain.pth",
+  "weights_sha256": "36e4deffbaef061a2576705b0c36f93621e2ae20bf6274694821b0b492551b51",
+  "output": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-dinov2-large",
+  "preprocessing": "imagenet_letterbox"
+}

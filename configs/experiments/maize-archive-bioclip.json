@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task": "disease_classification",
+  "crop": "maize",
+  "organ": "leaf",
+  "data_root": ".",
+  "manifest": "data/maize/prepared-multisource/manifest.csv",
+  "manifest_sha256": "145f394649028d391fc175d1a19d79efac6dcacecc512f2ce914e637fbd1801f",
+  "counts": {
+    "train": 9886,
+    "val": 1748
+  },
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "input_size": 224,
+  "batch_size": 4,
+  "threads": 2,
+  "seed": 42,
+  "feature_normalization": "l2_per_image",
+  "c_values": [
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0
+  ],
+  "development_only": true,
+  "low_group_warning": true,
+  "resources": {
+    "profile_seconds": 240,
+    "extract_seconds": 900,
+    "fit_seconds": 300,
+    "min_disk_bytes": 30000000000,
+    "min_start_free_bytes": 2147483648,
+    "max_allocated_bytes": 4831838208,
+    "max_reserved_bytes": 5368709120,
+    "min_free_bytes": 536870912,
+    "prepare_seconds": 120,
+    "external_seconds": 300,
+    "score-external_seconds": 60
+  },
+  "limitations": [
+    "Development author-label proxies, auto_screened_pending_human preserved; no field_verified claim.",
+    "Original baseline train/val roles retained; source-level/parent lineage exclusions fixed in the reviewed global ledger.",
+    "LeafNet context_unknown is baseline, never a confirmed field domain. PDR2018 taxonomy and generic FieldPlant syndromes held.",
+    "Field selection uses full configured logits; tomato missing two field classes remains explicit. Independent final roles never choose model or threshold.",
+    "One sequential GPU owner. Teacher candidate set is3 LP feature configurations x5C; Tiny CE/LogitNorm are matched4epoch seed42/public-init B8accum4.",
+    "No deployment permission; final index/model/package/latency and independent review required."
+  ],
+  "teacher": "bioclip2_vitl14",
+  "weights": "artifacts/pretrained/bioclip2/open_clip_model.safetensors",
+  "weights_sha256": "b7b2bf6fbc95799e42630e394cf95803892ab447c1a8ab629dbc82fbeaf7dfef",
+  "output": "artifacts/experiments/disease_classification/maize/multisource-archive/bioclip",
+  "preprocessing": "clip_shortest_center",
+  "source_metadata": {
+    "path": "data/maize/prepared-multisource/sources.csv",
+    "sha256": "6f7359542d28b88672b54443ab329c34a62d82cc7fb4cc08411c5746b0fbf905"
+  },
+  "sampling": "class-role-source-group",
+  "selection_metric": "field_macro_f1",
+  "view": "original",
+  "profile_reference": "artifacts/experiments/disease_classification/radish/leaf-ladder-20261220/L2-bioclip/profile/result.json",
+  "prepare_inputs": {
+    "manifest": {
+      "path": "docs/local/overnight-20261220/data/archive-training-metadata/multisource/maize/manifest.csv",
+      "sha256": "145f394649028d391fc175d1a19d79efac6dcacecc512f2ce914e637fbd1801f"
+    },
+    "sources": {
+      "path": "docs/local/overnight-20261220/data/archive-training-metadata/multisource/maize/sources.csv",
+      "sha256": "6f7359542d28b88672b54443ab329c34a62d82cc7fb4cc08411c5746b0fbf905"
+    }
+  },
+  "allow_missing_role_cells": true,
+  "field_mass_max": 0.5,
+  "group_damping": {
+    "power": 0.5,
+    "max_ratio": 4
+  },
+  "selection_field_labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "source_f1_floors": {
+    "plantvillage-maize-color": 0.93
+  },
+  "audit_inputs": {
+    "docs/local/overnight-20261220/data/archive-cohort-docprotected/summary.json": "91dcbf7cfee50122693681d0ccbd9f0f3292d474313bb7730805fe945bdb6e60",
+    "docs/local/overnight-20261220/data/archive-cohort-docprotected/maize-role-proposal.csv": "13fe323b5a5c5cd83e69692ba46bced65f06a49c8f0dee6e2f7df2bdc6667048",
+    "docs/local/overnight-20261220/data/archive-training-proposal.json": "eec8bc99fe86d47b4e5c0b7704115e8dcfc78a6dee61da93f9555340f149f67a",
+    "docs/local/overnight-20261220/review/archive-fingerprints-final-result.json": "c10929f0f8b23307db3fae87396104d282e9141579e59ce8d09791712712ff0c"
+  },
+  "model_config": "artifacts/pretrained/bioclip2/open_clip_config.json"
+}

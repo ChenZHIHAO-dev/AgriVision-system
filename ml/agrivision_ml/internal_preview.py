@@ -4,7 +4,6 @@
 不声称重训了最终模型，不声称已验证国内田间，也不自动操作云端或鉴权。
 """
 import argparse
-import csv
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -260,6 +259,34 @@ def require_complete_label_report(metadata, result):
             raise ValueError("Preview report " + key + " does not match the full confusion matrix")
 
 
+def preview_ood_files(source, metadata, weights_sha256):
+    """Validate immutable OOD assets before a new preview directory is created."""
+    config = metadata.get("ood")
+    if config is None:
+        return {}
+    if not isinstance(config, dict) or config.get("method") not in {"msp", "energy", "knn", "vim"}:
+        raise ValueError("Preview has invalid OOD configuration")
+    if config["method"] in {"msp", "energy"}:
+        return {}
+    relative = config.get("index_file")
+    if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
+        raise ValueError("Preview OOD index must be relative to the source bundle")
+    source = Path(source).resolve()
+    path = (source / relative).resolve()
+    reserved = {"weights.pt", "metadata.json", "evaluation-holdout.json", "release-record.json"}
+    if (not path.is_relative_to(source) or ".." in Path(relative).parts
+            or path.relative_to(source).as_posix().lower() in reserved):
+        raise ValueError("Preview OOD index escapes the bundle or conflicts with release files")
+    expected = config.get("index_sha256")
+    if (not isinstance(expected, str) or len(expected) != 64
+            or any(c not in "0123456789abcdef" for c in expected)
+            or config.get("model_weights_sha256") != weights_sha256):
+        raise ValueError("Preview OOD index is not bound to the source weights")
+    if not path.is_file() or digest(path) != expected:
+        raise ValueError("Preview OOD index is missing or its SHA256 changed")
+    return {relative: {"path": path, "sha256": expected}}
+
+
 def export_preview(source, output, result, report_path):
     """新建可追溯的预览发布物，不修改原开发包或伪装成正式田间发布。
 
@@ -276,13 +303,27 @@ def export_preview(source, output, result, report_path):
     saved_report = json.loads(Path(report_path).read_text(encoding="utf-8"))
     if saved_report != result:
         raise ValueError("Preview report file does not match the supplied evaluation result")
+    ood_files = preview_ood_files(source, metadata, identity["source_weights_sha256"])
     record = {"stage": "admin_internal_preview", "source_identity": identity,
               "source_version": metadata["version"], "evaluation_report_sha256": digest(report_path),
               "internal_acceptance_passed": True, "field_verified": False,
               "limitations": "使用固定候选权重的管理员内测发布；本步骤仅验收与导出，不重训，不代表国内田间验收。"}
+    if ood_files:
+        record["ood_files_sha256"] = {name: spec["sha256"] for name, spec in ood_files.items()}
     output.mkdir(parents=True, exist_ok=False)
     shutil.copy2(source / "weights.pt", output / "weights.pt")
     shutil.copy2(report_path, output / "evaluation-holdout.json")
+    for name, spec in ood_files.items():
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(spec["path"], target)
+        if digest(target) != spec["sha256"] or digest(spec["path"]) != spec["sha256"]:
+            raise ValueError("Preview OOD index changed during export")
+    if (digest(output / "weights.pt") != identity["source_weights_sha256"]
+            or digest(source / "weights.pt") != identity["source_weights_sha256"]
+            or digest(source / "metadata.json") != identity["source_metadata_sha256"]
+            or json.loads((output / "evaluation-holdout.json").read_text(encoding="utf-8")) != result):
+        raise ValueError("Preview source or copied release evidence changed during export")
     metadata.update(version=metadata["version"] + "-internal-preview-" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
                     validated=False, field_verified=False, development_only=False, development_ready=True,
                     release_stage="admin_internal_preview", internal_acceptance_passed=True,

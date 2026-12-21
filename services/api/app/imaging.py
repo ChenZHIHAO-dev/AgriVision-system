@@ -32,4 +32,4 @@ def prepare_image(content: bytes):
     image.thumbnail((2400, 2400))
     output = BytesIO()
     image.save(output, "JPEG", quality=90)
-    return output.getvalue(), {"width": width, "height": height, "sharpness": round(sharpness, 2), "issues": reasons}
+    return output.getvalue(), {"width": width, "height": height, "sharpness": round(sharpness, 2), "quality_ok": not reasons, "issues": reasons}

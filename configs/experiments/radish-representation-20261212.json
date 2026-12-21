@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "radish-representation-20261212-b",
+  "output": "artifacts/experiments/disease_classification/radish/radish-representation-20261212-b",
+  "inputs": {
+    "data/radish/prepared/manifest.csv": "4ab60c64d38f39f51b8cf57baab6130ea93e35715cb1b8938aeee4fa9b99bced",
+    "data/radish/prepared/sources.csv": "420577afeaafe16e160284ecde099c0c6f84ed9ebde857c5da3a6759ff27fef2",
+    "data/radish/prepared/labels.json": "d8fdefaa5d7c2db19d507799676dbf94565d5e2daff5fa9b787d6a5603803704",
+    "data/radish/prepared/unsupported-mosaic.csv": "f01eb635bb318196f6ee373708accff97d269bdf4fc83c9f6f9a886ba4a9c303",
+    "data/radish/prepared/unsupported-mosaic-sources.csv": "eb130174af7472d9a6a8c06907f07b6e5cc19c0eef4c62e664bad414626dddcc",
+    "data/radish/review/visual-groups.json": "16d2771ef86c05017f0b24b78db65a282a0bc7622bd1ee09b5fc471da5103ca5",
+    "data/radish/review/downy-near-hash-pairs.json": "8f50d2d7b45a0d6db823a59e724f82df9a2a4012393bc2befc27eb8820f7da4c",
+    "data/radish/review/duplicate-group-draft.json": "d48b566db7baeff787aad1486edc5a70de8ab23230c81314204b5f976f3ac5be",
+    "artifacts/experiments/disease_classification/radish/radish-representation-20261212-a/process-receipt.json": "f02341c85cee569cac8a83ce86f818d71df11db237e60f71a139d2e3daea81a4",
+    "artifacts/experiments/disease_classification/radish/radish-representation-20261212-a/snapshot-manifest.json": "6be8c584f652a3d15faab406f11ca53a16339b78f326f808b77c237964af8283"
+  },
+  "pretrained": {
+    "dinov2_vitb14_reg4": {
+      "path": ".cache/torch/hub/checkpoints/dinov2_vitb14_reg4_pretrain.pth",
+      "sha256": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71"
+    },
+    "convnext_tiny": {
+      "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",
+      "sha256": "983f1562536e84ff750a1576fb08e54de751dbf2e17c0d8a4a13704341fdcd3d"
+    }
+  },
+  "architecture_order": [
+    "convnext_tiny",
+    "dinov2_vitb14_reg4"
+  ],
+  "recipe": {
+    "input_size": 336,
+    "views": 0,
+    "augmentation": "light",
+    "sample_weighting": "class-group",
+    "feature_policy": "Unnormalized frozen official backbone output; no scaler or learned projection. No L2 change to either arm.",
+    "c_values": [
+      0.1,
+      1.0,
+      10.0
+    ],
+    "seed": 42,
+    "batch_size": 2,
+    "threads": 2,
+    "development_only": true,
+    "require_all_converged": true,
+    "threshold": 0.8,
+    "margin": 0.2,
+    "temperature": 1.0,
+    "selection": "Per arm earliest C on maximum val MacroF1; primary pair winner highest val MacroF1, tie architecture_order. Seen diagnostics cannot change choice.",
+    "scope": "Four author-labelled detached-leaf reference classes. Unknown/mosaic not trained. Display threshold not calibrated or validated. No production promotion.",
+    "precision_policy": "float32; CUDA matmul TF32=false, cuDNN TF32=false, float32_matmul_precision=highest"
+  },
+  "resources": {
+    "hard_parent_seconds": 1708,
+    "cpu_threads": 2,
+    "disk_min_bytes": 10000000000,
+    "gpu_free_start_bytes": 2147483648,
+    "cuda_limits": [
+      4831838208,
+      5368709120,
+      536870912
+    ],
+    "projection_factor": 1.5,
+    "cpu_fit_and_export_reserve_seconds": 150,
+    "io_reserve_seconds": 180,
+    "profile_train_images_per_class": 2,
+    "warmup_synthetic_batches": 2,
+    "steady_real_batches": 4,
+    "nonpreemptible_overshoot_policy": "Parent timeout kills its sole worker; num_workers0, no child training or retry.",
+    "prior_charged_seconds": 91.70300000000861,
+    "lifetime_seconds": 1800
+  },
+  "expected_counts": {
+    "train": 912,
+    "val": 601
+  },
+  "diagnostics": "Only saved train/val outputs now; exact old seen678/548 later requires independent separate execution receipt after candidates and rule locked."
+}

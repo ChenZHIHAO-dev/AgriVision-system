@@ -7,6 +7,7 @@ from ml.agrivision_ml import architecture_available
 from ml.agrivision_ml.detection import DETECTION_TASK, DetectorPredictor, valid_detection_metadata
 
 from .crops import CROP_NAMES
+from .owner_trial import deployment_eligible, is_owner_trial
 
 
 class ModelRegistry:
@@ -22,7 +23,7 @@ class ModelRegistry:
             labels = raw["labels"]
             detection = raw.get("task") == DETECTION_TASK
             valid = (
-                (raw.get("validated") is True or (self.settings.allow_experimental_models and raw.get('development_ready') is True)) and not raw.get("development_only") and raw.get("crop") == crop
+                deployment_eligible(self.settings, path.parent, raw, crop) and raw.get("crop") == crop
                 and (valid_detection_metadata(raw) if detection else architecture_available(raw.get("architecture")))
                 and len(labels) >= (1 if detection else 2) and len(set(labels)) == len(labels)
                 and isinstance(raw.get("version"), str) and bool(raw["version"])
@@ -48,7 +49,7 @@ class ModelRegistry:
         for crop, name in CROP_NAMES.items():
             metadata = self.metadata(crop) or {}
             ready = bool(metadata) and torch_available
-            statuses.append({
+            status = {
                 "crop": crop,
                 "name": name,
                 "ready": ready,
@@ -58,7 +59,11 @@ class ModelRegistry:
                 "label_names": metadata.get("label_names", {}) if ready else {},
                 "version": metadata.get("version"),
                 "experimental": bool(metadata.get("development_ready")) and not metadata.get("validated"),
-            })
+            }
+            if is_owner_trial(metadata):
+                status.update(release_stage="owner_local_trial", quality_gate_passed=False,
+                              validation_scope="owner-local-functional-trial")
+            statuses.append(status)
         return statuses
 
     def predict(self, crop, image_path: Path):
@@ -68,7 +73,7 @@ class ModelRegistry:
         try:
             if str(self.settings.root) not in sys.path:
                 sys.path.insert(0, str(self.settings.root))
-            from ml.agrivision_ml.inference import Predictor
+            from ml.agrivision_ml.inference import Predictor, rejection_indices
             weights = self.settings.models / crop / "weights.pt"
             stamp = (weights.stat().st_mtime_ns, (weights.parent / "metadata.json").stat().st_mtime_ns)
             cached = self.cache.get(crop)
@@ -76,6 +81,8 @@ class ModelRegistry:
                 predictor = DetectorPredictor if metadata.get("task") == DETECTION_TASK else Predictor
                 cached = (stamp, predictor(weights.parent, self.settings.device))
                 self.cache[crop] = cached
+            if is_owner_trial(metadata) and getattr(cached[1], "metadata", None) != metadata:
+                raise ValueError("Owner trial metadata changed during predictor loading")
             if metadata.get("task") == DETECTION_TASK:
                 result = cached[1].predict(image_path)
                 candidates = result["candidates"]
@@ -85,16 +92,43 @@ class ModelRegistry:
                     "disease_id": top["id"] if top else None, "model_version": metadata["version"],
                     "experimental": metadata.get("validated") is not True,
                     "validation_scope": "field-verified" if metadata.get("field_verified") is True else "public-dataset-detection-internal-test"}
-            candidates = cached[1].predict(image_path)
+            ood = None
+            if metadata.get("ood") is not None:
+                result = cached[1].predict_with_ood(image_path)
+                candidates, ood = result["candidates"], result["ood"]
+            else:
+                candidates = cached[1].predict(image_path)
             top = candidates[0]
-            accepted = top["score"] >= metadata["threshold"] and top["score"] - candidates[1]["score"] >= metadata["margin"]
-            disease_id = top["id"] if accepted and top["id"] not in {"healthy", crop + "_other"} else None
+            confidence_passed = top["score"] >= metadata["threshold"] and top["score"] - candidates[1]["score"] >= metadata["margin"]
+            policy = metadata.get("decision_policy", "ood_and_confidence") if ood is not None else "legacy_confidence"
+            if policy not in {"legacy_confidence", "ood_and_confidence", "ood_only"}:
+                raise ValueError("Unsupported model decision policy")
+            accepted = True if policy == "ood_only" else confidence_passed
+            rejection = None
+            rejected_labels = {metadata["labels"][index] for index in rejection_indices(metadata)}
+            if top["id"] in rejected_labels:
+                accepted, rejection = False, "rejection_label"
+            if ood is not None:
+                if ood.get("status") != "calibrated" or ood.get("rejected") is None:
+                    accepted, rejection = False, "ood_uncalibrated"
+                elif ood["rejected"]:
+                    accepted, rejection = False, "ood"
+            disease_id = top["id"] if accepted and top["id"] != "healthy" else None
             title = "未发现已支持病害的明显特征" if accepted and top["id"] == "healthy" else ("疑似" + top["name"] if accepted else "需要补充信息后再判断")
-            if top['id'] == crop + '_other':
-                accepted=False
-                title='可能属于本版未覆盖的症状，请补充资料复核'
+            if rejection in {"ood", "rejection_label"}:
+                title = "可能属于本版未覆盖的症状，请补充资料复核"
+            elif rejection == "ood_uncalibrated":
+                title = "本版未知症状校验尚未就绪，暂不判断具体病害"
             experimental = bool(metadata.get('development_ready')) and not metadata.get('validated',False)
-            return {"status": "identified" if accepted else "uncertain", "title": title, "candidates": candidates, "disease_id": disease_id, "model_version": metadata["version"],'experimental':experimental,'validation_scope':'field-verified' if metadata.get('field_verified') is True else 'public-dataset-internal-test'}
-        except (ImportError, RuntimeError, OSError, ValueError, KeyError) as exc:
+            result = {"status": "identified" if accepted else "uncertain", "title": title, "candidates": candidates, "disease_id": disease_id, "model_version": metadata["version"],'experimental':experimental,'validation_scope':'field-verified' if metadata.get('field_verified') is True else 'public-dataset-internal-test'}
+            if is_owner_trial(metadata):
+                result.update(validation_scope="owner-local-functional-trial", quality_gate_passed=False)
+            if rejection:
+                result["rejection_reason"] = rejection
+            if ood is not None:
+                result["ood"] = ood
+                result.update(decision_policy=policy, confidence_passed=confidence_passed)
+            return result
+        except (ImportError, RuntimeError, OSError, ValueError, KeyError):
             # The UI receives a stable state rather than a traceback or invented label.
             return {"status": "model_error", "title": "识别服务暂时不可用，图片已保存", "candidates": [], "disease_id": None, "model_version": metadata.get("version")}

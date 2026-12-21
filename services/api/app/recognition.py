@@ -1,5 +1,7 @@
 """User-facing receipt of vision processing, independent of conversation models."""
 
+from .evidence import outside_scope
+
 
 def recognition_state(case):
     images = case.get("images") or []
@@ -42,7 +44,9 @@ def recognition_state(case):
                     "healthy_reference_images",
                     "unresolved_images",
                     "score_policy",
+                    "review_needed",
                 )
+                if name in case["evidence"]
             }
         )
         return result
@@ -58,7 +62,7 @@ def recognition_state(case):
             + "。",
         )
     elif status == "uncertain":
-        other = bool(candidates and candidates[0]["id"] == "wheat_other")
+        other = outside_scope(case)
         result.update(
             outcome="outside_supported_scope" if other else "low_confidence",
             summary="照片已收到，当前症状可能不在本版支持范围内，暂不判断具体病害。"

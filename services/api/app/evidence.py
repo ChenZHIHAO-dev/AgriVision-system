@@ -1,6 +1,14 @@
 """Summarize per-image evidence without averaging classification probabilities."""
 
 
+def outside_scope(result):
+    candidates = result.get("candidates") or []
+    crop = result.get("crop") or "wheat"
+    return result.get("rejection_reason") in {"ood", "rejection_label", "organ_mismatch"} or bool(
+        candidates and candidates[0]["id"] in {crop + "_other", crop + "_unknown"}
+    )
+
+
 def aggregate_images(case):
     images = case.get("images") or []
     if not images:
@@ -41,8 +49,17 @@ def aggregate_images(case):
                 "model_version": prediction.get("model_version"),
                 "experimental": bool(prediction.get("experimental")),
                 "quality_issues": image.get("quality", {}).get("issues", []),
+                "organ": image.get("organ", "unknown"),
+                "organ_source": image.get("organ_source", "unspecified"),
+                "rejection_reason": prediction.get("rejection_reason"),
+                "ood": prediction.get("ood"),
+                "routing": prediction.get("routing"),
+                "decision_policy": prediction.get("decision_policy"),
+                "confidence_passed": prediction.get("confidence_passed"),
             }
         )
+        if prediction.get("manual_trial") is not None:
+            results[-1]["manual_trial"] = prediction["manual_trial"]
         if prediction.get("prediction_type") == "lesion_detection":
             results[-1].update({key: prediction[key] for key in (
                 "prediction_type", "detections", "box_format", "image_width", "image_height"
@@ -159,6 +176,20 @@ def aggregate_images(case):
                     + steps
                 )
             )
+        elif statuses == {"needs_crop_confirmation"}:
+            status, outcome, title = "needs_crop_confirmation", "crop_confirmation_needed", "请核对照片中的作物"
+            summary = "照片已收到，作物尚未可靠确认，未调用病害模型。"
+            steps = ["核对结果中的候选作物；识别不符时可以更正作物"]
+        elif statuses == {"needs_leaf_photo"}:
+            status, outcome = "needs_leaf_photo", "leaf_photo_needed"
+            title = results[0]["title"] if len(results) == 1 else "请补充清晰的症状叶片近照"
+            summary = "照片已收到，本次未进入叶片病症模型。" + title + "。"
+            steps = ["对准有症状的叶片拍摄近照，保持自然光和清晰对焦"]
+        elif statuses == {"unsupported_crop_disease"}:
+            status, outcome = "unsupported_crop_disease", "disease_model_unavailable"
+            title = results[0]["title"] if len(results) == 1 else "当前作物的病害模型尚未就绪"
+            summary = "照片已保存，已取得作物线索，本版尚无可用的对应病害模型。"
+            steps = ["可继续描述症状，查阅资料或询问下一步观察建议"]
         elif statuses == {"needs_model"}:
             status, outcome, title = (
                 "needs_model",
@@ -176,10 +207,7 @@ def aggregate_images(case):
             summary = "照片已保存，识别服务暂时出错；这不表示没有病害。"
             steps = ["稍后重试识别，期间可先补充症状描述"]
         else:
-            other = any(
-                item["candidates"] and item["candidates"][0]["id"] == "wheat_other"
-                for item in unresolved
-            )
+            other = any(outside_scope(item) for item in unresolved)
             status, outcome, title = (
                 "uncertain",
                 "outside_supported_scope" if other else "low_confidence",
@@ -192,6 +220,10 @@ def aggregate_images(case):
             )
             if healthy:
                 summary += f"其中 {len(healthy)} 张未见已支持病害特征，其余照片仍待判断，不能把整组判为健康。"
+            if all(item.get("rejection_reason") == "organ_mismatch" for item in unresolved):
+                title = "本版病症模型用于清晰叶片近照"
+                summary = "照片已保存。你选择的是果实、根或整株，本版未调用叶片病症模型。"
+                steps = ["可补充清晰叶片近照，或描述其他部位的症状继续询问"]
     evidence = {
         "outcome": outcome,
         "summary": summary,
@@ -203,6 +235,7 @@ def aggregate_images(case):
         "image_results": results,
         "next_steps": steps,
         "score_policy": "per-image-only; no probability averaging or majority vote",
+        "review_needed": bool(unresolved),
     }
     return {
         "status": status,

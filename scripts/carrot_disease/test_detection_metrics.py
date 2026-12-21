@@ -20,6 +20,6 @@ class MetricsTest(unittest.TestCase):
   gt={'info':{},'images':[{'id':r['id'],'width':100,'height':100}for r in rows],'annotations':[{'id':r['id'],'image_id':r['id'],'category_id':1,'bbox':[10,10,20,20],'area':400,'iscrowd':0}for r in rows],'categories':[{'id':1,'name':'carrot_alternaria_leaf_blight'}]}
   with tempfile.TemporaryDirectory()as d:
    path=Path(d)/'gt.json';path.write_text(json.dumps(gt));metrics=coco_metrics(path,pred);self.assertAlmostEqual(metrics['AP50_95'],1.)
-   for p in pred:p['boxes']=[];p['scores']=[]
+   for p in pred:p['boxes']=[];p['scores']=[];p['labels']=[]
    self.assertEqual(coco_metrics(path,pred)['AP50'],0.)
 if __name__=='__main__':unittest.main()

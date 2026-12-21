@@ -6,14 +6,14 @@ from collections import defaultdict
 # 用并查集维护照片之间的连通关系。照片 A 与 B 同组、B 与 C 同组时，三张照片都会进入一个分组。
 class _DisjointSets:
     def __init__(self, size):
-        self.parents = list(range(size))
+        self.parents = list(range(size)) # 数组当树用
 
     def find(self, index):
         # 沿父指针找代表节点，同时缩短查询路径。之后再查询同组照片时可以更快找到代表。
-        while self.parents[index] != index:
+        while self.parents[index] != index:  # 不是根就继续往上走
             self.parents[index] = self.parents[self.parents[index]]
             index = self.parents[index]
-        return index
+        return index  # 返回根的下标
 
     def union(self, first, second):
         self.parents[self.find(first)] = self.find(second)

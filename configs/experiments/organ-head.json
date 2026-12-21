@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "run_id": "crop-organ-coverage",
+  "task": "auxiliary_organ_routing_head",
+  "parent_bundle": "artifacts/experiments/crop-expansion/round2/internal-preview",
+  "parent_crop_labels": [
+    "wheat",
+    "maize",
+    "peanut",
+    "rice",
+    "soybean",
+    "sweet_potato",
+    "rapeseed",
+    "sesame",
+    "tomato",
+    "cucumber",
+    "watermelon",
+    "pepper",
+    "grape",
+    "peach",
+    "carrot",
+    "radish"
+  ],
+  "labels": [
+    "leaf",
+    "edible_organ",
+    "whole_plant"
+  ],
+  "manifest": "data/crop-identification/organ/prepared/coverage-manifest.csv",
+  "manifest_sha256": "6ee6103d4dc7d7c430cea4c7e055319abae36b415c40443ad36d12be7bea282c",
+  "expected_counts": {
+    "train": 4105,
+    "val": 447
+  },
+  "inputs": {
+    "scripts/train_organ_head.py": "76a3b7c44aec9f424481b7ec4d07bc3c43a0353e56dece21920cb035e9901ed1",
+    "scripts/crop20_development.py": "dceac900ee86a9762b89e15afb92bad4e2d592ee5a5babbd1918b21f2b61e97f",
+    "scripts/audit_training_overlap.py": "2fd7f3e94109fbcc1c9e1ac74e82d43e34bbfcc80d5d872fa907a4b5932669b7",
+    "scripts/Invoke-BoundedWorker.ps1": "b0d802b254035aafc3269d6abe699c7d7a5cfe3f632eed0e0a57bad10c910e64",
+    "ml/agrivision_ml/model.py": "92ea1ad4dd48b47f043554b1e3db8ec4e21a595443880e61d96b138c7c81e97e",
+    "ml/agrivision_ml/augmentation.py": "e53fb8851107e71c393f75209f85db18f317f3089a178de7b526fa436a4ebb33",
+    "ml/agrivision_ml/preprocessing/images.py": "c03b1076a19a77a521c6389518d1953e1643df708f9fea12fc19c86545730fe2",
+    "ml/agrivision_ml/organ.py": "f249b5e9844deea2107b6400cac1f229626bb371a5c5bda41a119cba3bbdc604",
+    "ml/agrivision_ml/gpu_queue.py": "6425ff9bc2f3f113690b889376ef4bcc4892484c06f7acd2bfccb4be3fe640e0",
+    "data/crop-identification/organ/prepared/manifest.csv": "97bc07b905fb22b8a9a6a3077bf316bca772e69a64e3c2125da8b58316a5021e",
+    "data/crop-identification/organ/prepared/lineage.json": "d877f14807e0f35358867969938bf566de6d4449e1b120cb118c524b45330a35",
+    "artifacts/experiments/crop-expansion/round2/internal-preview/metadata.json": "dd0cfba5898d2bf57e39946ee2aa51beaa6efeda38b000fdc8139b9e8985bb18",
+    "artifacts/experiments/crop-expansion/round2/internal-preview/weights.pt": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+    "docs/local/overnight-20261220/data/organ-admission-proposal.json": "e916f105e947189c59cd41c43469751622add5bcc36f99bbdf4dd132fd27a9cb",
+    "docs/local/overnight-20261220/data/organ-fingerprint-report.json": "2b8e0376327ec7b4d6283f4abd8b4437973b23ce97e808c6bd8d4c42d794f120",
+    "docs/local/overnight-20261220/data/organ-teacher-exposure.json": "6f5b02b5084e2c882b4d064e08f985d05769203c5c07cffbcbf3a538be0b170a",
+    "docs/local/overnight-20261220/data/organ-train-quarantine.csv": "c922fbe541156805344b195b1079b2b5e8fe443349234a8a49cb60a86ca38af8",
+    "docs/local/overnight-20261220/review/organ-candidate-manifest.json": "ad2ab18be9f12926e2d61dd5c89600db8b2dca00ad41661fd8458f852e0ce9fe",
+    "docs/local/overnight-20261220/data/organ-feature-recipe.zip": "29fdf161218f1226738159c54408b25c77d47de273b1aae0cb260c97258d24c6",
+    ".cache/organ-routing/features.pt": "b1e76808b52696b6c0af683b74edda4be6ffebd70898e2cde2f01eaf6a258ef4",
+    ".cache/organ-routing/features.json": "c549e37675d7a4e3b9ca39c8131e22f06a482e3cf4c33562344b88d5240c8611",
+    "docs/local/overnight-20261220/data/organ-features.process.json": "5d98ccf630118be8d07d5f5b514e7e9df12742d8eb6b1911eeb66c589f96d6ee",
+    "docs/local/overnight-20261220/data/organ-features-supervisor.json": "c81ba04a2fa841c32b4942f9fa9932bf5d646343820a6830c6316eb0370cfbd6",
+    "data/crop-identification/organ/prepared/coverage-manifest.csv": "6ee6103d4dc7d7c430cea4c7e055319abae36b415c40443ad36d12be7bea282c",
+    "data/crop-identification/organ/prepared/coverage-lineage.json": "bb2cd1b46e55a5b01192adf071b9e434af1a8da75b2f4adaa756311ae55efbd6",
+    "docs/local/overnight-20261220/data/organ-history-replay-proposal.json": "43127fc2d9b52d8d7b6421342ebc2a325116d6c33af4fdb3a2b73b7e78fc694d",
+    "docs/local/overnight-20261220/data/organ-history-replay-candidates.csv": "9dca64d66951fcc1e8da7db373273fe0d90784af7d25eae60dc3aa794bce8b67",
+    "docs/local/overnight-20261220/data/organ-baseline-recipe.zip": "3280afc35862c94b186b8c035e5ba772e52b6bc618d453f455a74a69d33010f0",
+    "docs/local/overnight-20261220/review/organ-history-replay-approval.json": "5631e08813bef4230ad8d20ab1435281e06d105e1fc33cd50c24e5045ccd9d9c",
+    "data/maize/prepared/manifest.csv": "f53ea090bf1bb4cdc23d9d16d7909886270761c10a3b5e2afebdc4f5b10199d3",
+    "data/peanut/prepared/manifest.csv": "bcfd0b7163029ef8e7e2eed5493e2afb2c1e51d1cfcfb37cbe581915b4a1e5c7",
+    "data/wheat/prepared/manifest.csv": "a60c37cc8378d0916983e360689332006ef2a2e99cd0ad16b94fc7774c701383",
+    "docs/local/overnight-20261220/data/organ-coverage-recipe.zip": "bc2e71dd5693f172e938b39518c0a09bf7bd3d71cd635a533c8e3e2f05a824ed",
+    "artifacts/experiments/crop-organ-coverage/result.json": "1944532546e40e31109e18e7173f70813490414f9ecc33b9c000ddfaf7592948",
+    "docs/local/overnight-20261220/review/organ-coverage-fit-result.json": "98a8c7eaa4e12a06362c5dbeca59511609242ef6316d99b9fcf0279234109b09",
+    ".cache/organ-coverage/features.pt": "2bcf473f3617383cadfceb894f96df0038b873743628d38b64c9241341f2bcd2",
+    ".cache/organ-coverage/features.json": "2153160d3b39a9db8a12783e7928ce047d9d90ef347274579014817b19fa1836"
+  },
+  "features": ".cache/organ-coverage/features.pt",
+  "output": "artifacts/experiments/crop-organ-coverage",
+  "process_receipts": {
+    "features": "docs/local/overnight-20261220/data/organ-coverage-features.process.json",
+    "fit": "docs/local/overnight-20261220/data/organ-coverage-fit.process.json",
+    "shadow": "docs/local/overnight-20261220/data/organ-shadow.process.json"
+  },
+  "gpu_receipt": "docs/local/overnight-20261220/data/organ-coverage-gpu-lease.json",
+  "cpu_threads": 2,
+  "batch_size": 8,
+  "max_image_pixels": 16000000,
+  "max_image_bytes": 8388608,
+  "c_grid": [
+    0.1,
+    1.0,
+    10.0
+  ],
+  "thresholds": [
+    0.5,
+    0.7,
+    0.8,
+    0.9,
+    0.95
+  ],
+  "margins": [
+    0.0,
+    0.1,
+    0.2
+  ],
+  "limits": {
+    "features": {
+      "wall_seconds": 600,
+      "max_rss_bytes": 4294967296,
+      "gpu_max_allocated_bytes": 3221225472,
+      "gpu_max_reserved_bytes": 4294967296
+    },
+    "fit": {
+      "wall_seconds": 300,
+      "max_rss_bytes": 4294967296
+    },
+    "shadow": {
+      "wall_seconds": 180,
+      "max_rss_bytes": 4294967296
+    }
+  },
+  "method": {
+    "features": "Frozen actualcrop16 DINOv2B head pre-input768,224letterbox EXIF/RGB ImageNet eval,FP32 noAMP/noTF32,batch8,no augmentation. Old all tensors SHA before/after,sharedGPUqueue only.",
+    "cache": "Reuse exactold3515rows andvalues fromb1e768 featurecache,includingall447valunchanged;only1037 exactoriginalDiseaseTrain withhistoricalinternalCV-onlymetadataexception gainnewGPUfeatures,appendbyfixedidorder. No fullre-extraction.",
+    "fit": "Train-only StandardScaler + balanced multinomial L2 LogisticRegression(C=.1,1,10;lbfgs,maxiter5000,seed42),2CPU. Fold scaler into saved3x768+3 affine layer. ValmacroF1 selectsC,tie smallerC. No backbone or old16 head gradients.",
+    "operating_point": "Val-only thresholds5 x margins3; require0observed nonleaf-to-leaf and leafrecall>=.8; choosemaxaccepted_correct,tie smallerthreshold thenmargin. Infeasible means result-only,no weights package.",
+    "export": "Copy exactold state,addonlyorgan_head.weight/bias;strict reconstruction and bitwise eacholdtensor verification;parentweightsfile unchanged. Savecandidate weights.pt+metadata.json,alwaysunvalidated/development_only. The newmetadata.weights_sha256 is set from actualsavedweights SHA;originalparentmetadata unchanged.",
+    "execution_boundary": "Needs explicit independent stage/data approval; features usesqueue .cache/gpu-queue.lock,CPUfit consumes its exact pinnedbyreceipt cache,no images/test. Not candidate activation.",
+    "shadow": "FixedalreadyselectedC10 only onexactoriginal4105trainfeatures,train-onlyscaler,seed42/cpu2;noCVorhypersearch. Mustreproduceoriginal447valprobs<=1e-7andallmatrix/gateoutcomesidentical. Saveheadstateimmediately. Exportunvalidated/devonly/qualitygatefalse shadowweights+metadata withold16tensorsunchanged. .95/.2 areinactiveJSONschema placeholders fromoriginalgrid,notqualified/selectedoperatingpoint."
+  },
+  "limitations": [
+    "All source anatomy labels are development proxies, PN assistant screen remains pendinghuman;no independent human/pathogen certification.",
+    "Legacywheat7926missing=2909declaredSHA+5017pathonly;globalpHashcoveragefalse,all1669observedhits conservatively excluded.",
+    "Nonleafval only36(21food/15whole),even0errors one-sided95%upperbound~7.99%;not sufficient to prove production lowwrongleafrouting.",
+    "Carrotleafval0 and foodroots/tuber/bulbval0;wholeplant train75/val15 mostly wildDaucus/garden scenes,not24-30cropcoverage.",
+    "Val leaf411 covers crops/sources absentnewleaftrain afterhistorical protection,per-source/cropconfusion andacceptance required.",
+    "Realhealthycarrotleaf truth0;no healthy or disease label inferred by organhead.",
+    "FoundationDINOwebpretrain exposureunknown;projectsupervisedcrop16/ancestor14train audit0SHA/phash6 onthisval.",
+    "No releaseflag promotion,old16IDs/logits tensorsunchanged,no newAPIorwebpage."
+  ],
+  "stage_policy": "CPU_shadow_reproduction_export_and_readonly_joint_evaluation_only_no_API_activation_or_gate_promotion",
+  "replay_audit": "docs/local/overnight-20261220/data/organ-history-replay-candidates.csv",
+  "feature_source": {
+    "config_sha256": "acedd99d613df93a0a3fc93b40181380bf777402c4a7eb08424a9a1d423cc2cc",
+    "script_sha256": "8dfb6630aab2bb182aa8f20c8ee0ad690a9e8744f6de56806da43ae1133f2b77",
+    "recipe_snapshot": "docs/local/overnight-20261220/data/organ-coverage-recipe.zip",
+    "recipe_snapshot_sha256": "bc2e71dd5693f172e938b39518c0a09bf7bd3d71cd635a533c8e3e2f05a824ed",
+    "feature_sha256": "2bcf473f3617383cadfceb894f96df0038b873743628d38b64c9241341f2bcd2",
+    "sidecar_sha256": "2153160d3b39a9db8a12783e7928ce047d9d90ef347274579014817b19fa1836",
+    "manifest_sha256": "6ee6103d4dc7d7c430cea4c7e055319abae36b415c40443ad36d12be7bea282c",
+    "parent_weights_sha256": "25b452881d818ca63caf9576d165b004865bd4ae9bbead0327f2eef43cc5c572",
+    "parent_metadata_sha256": "dd0cfba5898d2bf57e39946ee2aa51beaa6efeda38b000fdc8139b9e8985bb18",
+    "shape": [
+      4552,
+      768
+    ],
+    "dtype": "float32"
+  },
+  "shadow": {
+    "source_result": "artifacts/experiments/crop-organ-coverage/result.json",
+    "source_result_sha256": "1944532546e40e31109e18e7173f70813490414f9ecc33b9c000ddfaf7592948",
+    "output": "artifacts/experiments/crop-organ-coverage/shadow",
+    "probability_atol": 1e-07,
+    "inactive_schema_defaults": {
+      "threshold": 0.95,
+      "margin": 0.2
+    },
+    "fixed_selected_C": 10.0,
+    "head_persistence_fact": "Rejected head coefficients were not saved by originalfit;explicitfixedC reproduction required,not describedasloadingexistinghead",
+    "joint_evaluation": "Read-only sharedcached447valfeatures,actualparent16headandoriginalT=.9/threshold=.95/margin=.25 + originalall15organpoints. No thresholdselection. Sourceunsupportedcropandwrongexpertpotentialseparatefromnonleafmisroute. Standalone1/36gatefailure retained."
+  }
+}

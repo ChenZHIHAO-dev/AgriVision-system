@@ -6,6 +6,40 @@ import math
 MODES = ("shuffle", "class", "class-group")
 
 
+def damp_group_weights(rows, weights, *, power, max_ratio, cell_fields):
+    """Preserve each train cell's mass while bounding its row-weight ratio."""
+    if (isinstance(power, bool) or not isinstance(power, (int, float))
+            or not math.isfinite(power) or not 0 <= power <= 1
+            or isinstance(max_ratio, bool) or not isinstance(max_ratio, (int, float))
+            or not math.isfinite(max_ratio) or max_ratio < 1):
+        raise ValueError("Group damping needs power in [0,1] and max_ratio >= 1")
+    if (not rows or len(rows) != len(weights) or not cell_fields
+            or any(r.get('split') != 'train' or not r.get('group')
+                   or any(not r.get(k) for k in cell_fields) for r in rows)
+            or any(isinstance(w, bool) or not math.isfinite(w) or w < 0 for w in weights)):
+        raise ValueError("Group damping needs finite train weights and explicit cells/groups")
+    cells = {}
+    for index, row in enumerate(rows):
+        cells.setdefault(tuple(row[k] for k in cell_fields), []).append(index)
+    result = [0.] * len(rows)
+    diagnostics = []
+    for cell, indices in cells.items():
+        mass = sum(weights[i] for i in indices)
+        groups = Counter(rows[i]['group'] for i in indices)
+        raw = [groups[rows[i]['group']] ** -power for i in indices]
+        limit = min(raw) * max_ratio
+        raw = [min(w, limit) for w in raw]
+        total = sum(raw)
+        for index, value in zip(indices, raw):
+            result[index] = mass * value / total
+        diagnostics.append({'cell': dict(zip(cell_fields, cell)), 'images': len(indices),
+                            'groups': len(groups), 'mass': mass,
+                            'within_cell_max_min_ratio': max(raw) / min(raw)})
+    return result, {'power': power, 'max_row_weight_ratio': max_ratio,
+                    'cell_fields': list(cell_fields), 'cells': diagnostics,
+                    'scope': 'Train only; preserve cell mass, clip n_group**(-power) at max_ratio times its cell minimum.'}
+
+
 def sampling_plan(rows, labels, mode="shuffle", class_weight_power=None):
     """返回逐行权重与可序列化说明；只接受 train 行，不读图或修改清单。
 

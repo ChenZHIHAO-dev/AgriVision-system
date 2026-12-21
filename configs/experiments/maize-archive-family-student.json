@@ -1,0 +1,72 @@
+{
+  "data_root": ".",
+  "manifest": "data/maize/prepared-multisource/manifest.csv",
+  "manifest_sha256": "145f394649028d391fc175d1a19d79efac6dcacecc512f2ce914e637fbd1801f",
+  "counts": {
+    "train": 9886,
+    "val": 1748
+  },
+  "labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "source_metadata": {
+    "path": "data/maize/prepared-multisource/sources.csv",
+    "sha256": "6f7359542d28b88672b54443ab329c34a62d82cc7fb4cc08411c5746b0fbf905"
+  },
+  "sampling": "class-role-source-group",
+  "allow_missing_role_cells": true,
+  "field_mass_max": 0.5,
+  "group_damping": {
+    "power": 0.5,
+    "max_ratio": 4
+  },
+  "selection_metric": "field_macro_f1",
+  "selection_field_labels": [
+    "maize_northern_blight",
+    "maize_common_rust",
+    "healthy",
+    "maize_gray_leaf_spot"
+  ],
+  "source_f1_floors": {
+    "plantvillage-maize-color": 0.9749093
+  },
+  "limitations": [
+    "Development author-label proxies, auto_screened_pending_human preserved; no field_verified claim.",
+    "Original baseline train/val roles retained; source-level/parent lineage exclusions fixed in the reviewed global ledger.",
+    "LeafNet context_unknown is baseline, never a confirmed field domain. PDR2018 taxonomy and generic FieldPlant syndromes held.",
+    "Field selection uses full configured logits; tomato missing two field classes remains explicit. Independent final roles never choose model or threshold.",
+    "One sequential GPU owner. Teacher candidate set is3 LP feature configurations x5C; Tiny CE/LogitNorm are matched4epoch seed42/public-init B8accum4.",
+    "No deployment permission; final index/model/package/latency and independent review required.",
+    "Post-hoc controlled sampler correction: one PlantWild upstream family gets one field-source quota; old/new intakes split it in proportion to unique train images, preserving provenance IDs. Raw labels/rows and other recipe values unchanged."
+  ],
+  "development_only": true,
+  "field_source_mass": {
+    "maize_northern_blight": {
+      "pretoria-field-20237613-v1": 0.5,
+      "plantwild": 0.038834951456310676,
+      "plantwild_v1": 0.46116504854368934
+    },
+    "maize_common_rust": {
+      "pretoria-field-20237613-v1": 1.0
+    },
+    "healthy": {
+      "pretoria-field-20237613-v1": 0.3333333333333333,
+      "mendeley-w56xxnykcc-v1": 0.3333333333333333,
+      "fieldplant-rf-v11": 0.3333333333333333
+    },
+    "maize_gray_leaf_spot": {
+      "pretoria-field-20237613-v1": 0.3333333333333333,
+      "plantwild": 0.028301886792452827,
+      "fieldplant-rf-v11": 0.3333333333333333,
+      "plantwild_v1": 0.3050314465408805
+    }
+  },
+  "source_family_equivalence": {
+    "plantwild": "plantwild",
+    "plantwild_v1": "plantwild",
+    "plantwild_v2": "plantwild"
+  }
+}
