@@ -1,8 +1,7 @@
 """冻结清单的训练准入核对。
 
-清单目录里哪些文件表示“已冻结”和“允许训练”、方法审批如何引用，目前都还没有定稿。
-相关的文件名、字段名和行字段只出现在本文件的常量和一个校验函数里：缺少任何一项都拒绝，
-不回退到别的清单，也不改动清单目录。格式确定后只改这里。
+清单目录里哪个文件表示“已冻结”和“允许训练”、方法审批如何引用，只出现在本文件的常量和一个校验函数里：
+缺少任何一项都拒绝，不回退到别的清单，也不改动清单目录。
 """
 import hashlib
 import json
@@ -11,21 +10,21 @@ import re
 
 # 清单版本目录里必须存在的文件；冻结记录要逐一列出它们的 SHA256。
 MANIFEST_FILES = ("manifest.jsonl", "splits.json", "stats.json", "provenance.json", "rescan.json")
-# 下面几项尚未确认，先按假定的最小格式实现。
+# 冻结记录：清单目录下的 freeze.json，列出上面五个文件的哈希，并记录允许训练和方法审批。
 FREEZE_RECORD = "freeze.json"
 FREEZE_FILES_FIELD = "files_sha256"
 FROZEN_FIELD = "frozen"
 TRAINING_ALLOWED_FIELD = "training_allowed"
 METHOD_APPROVAL_FIELD = "method_approval"
-# provenance.json 里已经存在的两个字段。
+# provenance.json 里的两个字段：是否允许训练，以及清单身份。
 ADMISSION_FIELD = "training_admission"
 IDENTITY_FIELD = "identity"
-# 清单每一行里训练需要的字段：键是训练器使用的名称，值是清单里的字段名。
-ROW_FIELDS = {"path": "path", "label": "label", "group": "group", "sha256": "sha256",
-              "source": "source", "split": "split"}
-# 清单用途到训练器划分的对应；其余用途的行只核对用途本身，不读取内容。
+# 清单每一行里训练需要的字段：键是训练器使用的名称，值是清单里的字段名。path 相对于仓库根目录。
+ROW_FIELDS = {"path": "path", "label": "label", "group": "collection_group", "sha256": "sha256",
+              "source": "source_version", "split": "usage"}
+# 清单用途到训练器划分的对应；reference 用途的行只核对用途本身，不读取内容。
 PURPOSES = {"train": "train", "dev": "val"}
-OTHER_PURPOSES = ("calibration", "test", "reference")
+OTHER_PURPOSES = ("reference",)
 
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -71,7 +70,7 @@ def _admission_rows(directory, data_root, labels):
                 raise ManifestRejected(f"manifest.jsonl 第 {number} 行缺少 {names['split']} 字段")
             purpose = record[names["split"]]
             if purpose in OTHER_PURPOSES:
-                continue  # 校准、测试和参考用途的行不参与训练与选型，不读取其他字段。
+                continue  # reference 用途的行不参与训练与选型，不读取其他字段。
             if purpose not in PURPOSES:
                 raise ManifestRejected(f"manifest.jsonl 第 {number} 行的用途无法识别：{purpose!r}")
             row = {"split": PURPOSES[purpose]}

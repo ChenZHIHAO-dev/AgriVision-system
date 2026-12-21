@@ -16,8 +16,8 @@
   "dataset": {
     "task": "disease",
     "crop": "maize",
-    "version": "v20261222-01",
-    "path": "data/datasets/disease/maize/v20261222-01"
+    "version": "v20261222-02",
+    "path": "data/datasets/disease/maize/v20261222-02"
   },
   "pretrained": {
     "path": ".cache/torch/hub/checkpoints/convnext_tiny-983f1562.pth",

@@ -13,7 +13,7 @@ import zipfile
 
 import pytest
 
-from ml.agrivision_ml import foreground_cache, teacher_features
+from ml.agrivision_ml import controlled_experiment, foreground_cache, teacher_features
 from scripts import (adapt_cached_heads, cache_public_backbone, classification_ladder, compare_classifier_ood,
                      crop_expansion_heads, export_owner_local_trial, fit_raw_backbone_head, maize_calibration,
                      package_classifier_ood)
@@ -27,11 +27,14 @@ CODE_ENTRIES = {
     'classification_ladder': classification_ladder, 'compare_classifier_ood': compare_classifier_ood,
     'crop_expansion_heads': crop_expansion_heads, 'export_owner_local_trial': export_owner_local_trial,
     'fit_raw_backbone_head': fit_raw_backbone_head, 'package_classifier_ood': package_classifier_ood,
+    'controlled_experiment': controlled_experiment,
 }
 # Entries whose identity function can be computed from a small synthetic configuration.
 IDENTITY_ENTRIES = ('foreground_cache', 'teacher_features', 'adapt_cached_heads', 'cache_public_backbone',
                     'classification_ladder', 'compare_classifier_ood', 'export_owner_local_trial',
-                    'maize_calibration')
+                    'maize_calibration', 'controlled_experiment')
+# controlled_experiment reads its approval from the frozen dataset instead of an --approval file,
+# so its refusal and snapshot are covered in test_controlled_experiment.py rather than below.
 # Entries whose approval check and snapshot are reachable through main() without a model.
 SNAPSHOT_ENTRIES = ('compare_classifier_ood', 'adapt_cached_heads', 'cache_public_backbone',
                     'export_owner_local_trial', 'maize_calibration')
@@ -167,6 +170,14 @@ def prepare(entry, root, monkeypatch):
         monkeypatch.setattr(maize_calibration, 'ROOT', root)
         monkeypatch.setattr(maize_calibration, 'execute_bias', lambda *_: {})
         return (lambda: maize_calibration.identity(config_path, json.loads(config_path.read_text()), 'bias')), ['--phase', 'bias'], 'artifacts/experiments/calibration/bias'
+    if entry == 'controlled_experiment':
+        # The configured experiment loads a full configuration; only its label names need to exist.
+        stamp(root, ('configs/labels/maize.json',))
+        save(config_path, json.loads((REPO / 'configs/experiments/maize-c0-clean-baseline.json').read_text(encoding='utf-8')))
+        def identity():
+            config, checksum = controlled_experiment.load_config(config_path, root=root)
+            return controlled_experiment.approval_identity(config, checksum, controlled_experiment.source_hashes(root))
+        return identity, None, None
     raise AssertionError(entry)
 
 

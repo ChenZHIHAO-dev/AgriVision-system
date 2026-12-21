@@ -25,7 +25,7 @@ from .sampling import EXPOSURE_KEYS, sampling_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 # 本次运行实际执行的源码：入口、清单核对、采样、训练、推理、时延测量和审核 helper，都进入执行身份和源码快照。
-EXECUTED_SOURCES = (
+CODE = (
     "ml/agrivision_ml/controlled_experiment.py", "ml/agrivision_ml/frozen_dataset.py",
     "ml/agrivision_ml/__init__.py", "ml/agrivision_ml/train.py", "ml/agrivision_ml/sampling.py",
     "ml/agrivision_ml/model.py", "ml/agrivision_ml/augmentation.py", "ml/agrivision_ml/adaptation.py",
@@ -194,6 +194,11 @@ def _git(root, *arguments):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def source_hashes(root):
+    """实际执行源码的 SHA256，键是仓库内的相对路径。"""
+    return {name: file_sha256(Path(root) / name) for name in CODE}
+
+
 def approval_identity(config, config_sha256, code):
     """方法审批必须覆盖的本次运行身份：实验、配置内容、清单版本、初始化权重和实际执行的源码。"""
     return {"experiment": config["experiment"], "config_sha256": config_sha256, "dataset": dict(config["dataset"]),
@@ -212,12 +217,12 @@ def preflight(config_path, output, *, root=ROOT):
         raise ExperimentRejected(f"配置指定的初始化权重不存在：{config['pretrained']['path']}")
     if file_sha256(weights) != config["pretrained"]["sha256"]:
         raise ExperimentRejected("初始化权重的内容与配置记录的哈希不一致")
-    code = {name: file_sha256(root / name) for name in EXECUTED_SOURCES}
+    code = source_hashes(root)
     verified = verify_frozen_manifest(
         _inside(root, config["dataset"]["path"], "dataset.path"), version=config["dataset"]["version"],
         approval_identity=approval_identity(config, config_sha256, code), root=root, data_root=data_root,
         labels=config["labels"])
-    status = _git(root, "status", "--porcelain", "--", *EXECUTED_SOURCES)
+    status = _git(root, "status", "--porcelain", "--", *CODE)
     rows = verified["rows"]
     train_rows = [row for row in rows if row["split"] == "train"]
     _, sampling = sampling_plan(train_rows, config["labels"], config["sampling"]["mode"],
@@ -414,7 +419,7 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False):
         writer.writerows(verified["rows"])
     _write(output / "exposure.json", config["sampling"]["exposure"])
     with zipfile.ZipFile(output / "source.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in EXECUTED_SOURCES:
+        for name in CODE:
             archive.write(checked["root"] / name, name)
     try:
         metadata = train_attempts(checked, output, run_record["attempts"])
@@ -453,7 +458,8 @@ def parser():
     return result
 
 
-def main(argv=None, *, root=ROOT):
+def main(argv=None, *, root=None):
+    root = ROOT if root is None else root
     arguments = parser().parse_args(argv)
     try:
         report = run(arguments.config, arguments.output, root=root, baseline=arguments.baseline,

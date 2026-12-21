@@ -1,4 +1,5 @@
 """配置驱动的受控实验入口：清单准入、新实验目录、执行身份、显存回退和报告。全部用临时目录，不需要显卡。"""
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -14,8 +15,10 @@ from ml.agrivision_ml.frozen_dataset import FREEZE_RECORD, MANIFEST_FILES, file_
 
 
 REVIEWER = 'controlled-experiment-test-reviewer'
-VERSION = 'v20261222-01'
+VERSION = 'v20261222-02'
 DATASET = f'data/datasets/disease/maize/{VERSION}'
+# manifest.jsonl 每行的字段名；path 相对于仓库根目录。
+FIELDS = {'group': 'collection_group', 'source': 'source_version', 'split': 'usage'}
 CONFIG = 'configs/experiments/maize-c0-clean-baseline.json'
 
 
@@ -27,7 +30,7 @@ def accepted_reviewers(monkeypatch):
 
 def approval(config, root):
     """按入口的算法写出一份覆盖本次运行身份的方法审批。"""
-    code = {name: file_sha256(root / name) for name in experiments.EXECUTED_SOURCES}
+    code = {name: file_sha256(root / name) for name in experiments.CODE}
     return {**experiments.approval_identity(config, file_sha256(root / CONFIG), code),
             'dataset_identity': 'd' * 64,
             'content_sha256': {name: file_sha256(root / DATASET / name) for name in MANIFEST_FILES}}
@@ -38,7 +41,7 @@ def write_json(path, value):
 
 
 def build_root(tmp_path):
-    """一个最小的仓库：历史归档、图片、带假定冻结记录的清单目录和一份实验配置。"""
+    """一个最小的仓库：历史归档、图片、带冻结记录的清单目录和一份实验配置。"""
     root = tmp_path / 'repo'
     (root / 'artifacts/experiments').mkdir(parents=True)
     # 执行身份要给实际执行的源码计算哈希，所以把模型源码复制进临时仓库。
@@ -60,8 +63,10 @@ def build_root(tmp_path):
     def add(label, group, split, source):
         path = images / f'{len(records)}.png'
         Image.new('RGB', (64, 64), (60 + len(records), 90, 100)).save(path)
-        records.append({'path': path.name, 'label': label, 'group': group, 'split': split,
-                        'source': source, 'sha256': file_sha256(path)})
+        row = {'path': f'images/{path.name}', 'label': label, 'group': group, 'split': split,
+               'source': source, 'sha256': file_sha256(path)}
+        records.append({FIELDS.get(key, key): value for key, value in row.items()}
+                       | {'group_declared': group, 'group_near': group})
 
     for index in range(6):
         add('a', f'pv-train-{index}', 'train', 'plantvillage-maize')
@@ -75,9 +80,9 @@ def build_root(tmp_path):
         add('a', f'field-dev-{index}', 'dev', 'pretoria-field')
     for index in range(4):
         add('b', f'pv-b-dev-{index}', 'dev', 'plantvillage-maize')
-    records.append({'split': 'test', 'path': 'never-opened.png'})  # 测试用途的行只核对用途
+    records.append({'usage': 'reference', 'path': 'images/never-opened.png'})  # reference 用途的行只核对用途
     config = json.loads((experiments.ROOT / CONFIG).read_text(encoding='utf-8'))
-    config.update(label_file='configs/labels/synthetic.json', labels=['a', 'b'], data_root='images')
+    config.update(label_file='configs/labels/synthetic.json', labels=['a', 'b'], data_root='.')
     config['pretrained'] = {'path': 'weights.pth', 'sha256': file_sha256(weights)}
     config['train'].update(input_size=64, batch_size=2, accumulation_steps=2, device='cpu', epochs=1)
     config['report']['recall_label'] = 'a'
@@ -133,6 +138,8 @@ def test_missing_manifest_is_refused_without_falling_back_to_another_one(tmp_pat
     ('identity', 'identity 必须是非空字符串'),
     ('version', '记录的版本与配置'),
     ('wrong_type', '不是 true，清单未允许训练'),
+    # 现在的清单就是这种状态：冻结记录还没有允许训练，也没有方法审批。
+    ('current_state', '没有把 training_allowed 标为 true，清单未允许训练'),
 ])
 def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault, match):
     root, dataset, freeze = build_root(tmp_path)
@@ -147,8 +154,9 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
         freeze['training_allowed'] = False
     elif fault == 'content':
         with (dataset / 'manifest.jsonl').open('a', encoding='utf-8') as stream:
-            stream.write(json.dumps({'path': '0.png', 'label': 'a', 'group': 'late', 'sha256': '0' * 64,
-                                      'source': 'plantvillage-maize', 'split': 'train'}) + '\n')
+            stream.write(json.dumps({'path': 'images/0.png', 'label': 'a', 'collection_group': 'late',
+                                      'sha256': '0' * 64, 'source_version': 'plantvillage-maize',
+                                      'usage': 'train'}) + '\n')
     elif fault == 'input':
         (root / 'inputs/source.csv').write_text('changed\n', encoding='utf-8')
     elif fault == 'approval':
@@ -159,6 +167,8 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
         del provenance['identity']
     elif fault == 'version':
         freeze['version'] = 'v20261221-01'
+    elif fault == 'current_state':
+        freeze.update(training_allowed=False, method_approval=None)
     else:
         provenance['training_admission'] = 'true'
     write_json(dataset / 'provenance.json', provenance)
@@ -167,14 +177,17 @@ def test_unfrozen_or_unadmitted_manifest_is_refused(tmp_path, monkeypatch, fault
     refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
 
 
-@pytest.mark.parametrize('fault, match', [('reviewer', '方法审批与本次运行的身份不一致'), ('source', '方法审批与本次运行的身份不一致')])
+@pytest.mark.parametrize('fault, match', [
+    ('reviewer', '方法审批与本次运行的身份不一致'), ('source', '方法审批与本次运行的身份不一致'),
+    ('review_module', '方法审批与本次运行的身份不一致')])
 def test_approval_must_come_from_an_accepted_reviewer_for_this_exact_source(tmp_path, monkeypatch, fault, match):
     root, dataset, freeze = build_root(tmp_path)
     if fault == 'reviewer':
         monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', 'some-other-reviewer')
     else:
-        # 审核之后采样模块有了一行改动，旧的批准不再覆盖当前的源码。
-        (root / 'ml/agrivision_ml/sampling.py').write_text('# changed after review\n', encoding='utf-8')
+        # 审核之后采样模块或共用的审核者名单模块有了一行改动，旧的批准不再覆盖当前的源码。
+        changed = 'sampling.py' if fault == 'source' else 'review.py'
+        (root / 'ml/agrivision_ml' / changed).write_text('# changed after review\n', encoding='utf-8')
     refused(root, root / 'artifacts/experiments/run-1', monkeypatch, match)
 
 
@@ -223,7 +236,7 @@ def test_plan_prints_sampling_limits_and_starts_nothing(tmp_path, monkeypatch):
     assert limits['a', 'pretoria-field']['max_draws_per_image'] == 2 and limits['a', 'pretoria-field']['effective_groups'] == 2
     assert plan['identity']['config_sha256'] == file_sha256(root / CONFIG)
     assert plan['identity']['inputs']['pretrained']['sha256'] == file_sha256(root / 'weights.pth')
-    assert set(plan['identity']['code_sha256']) == set(experiments.EXECUTED_SOURCES)
+    assert set(plan['identity']['code_sha256']) == set(experiments.CODE)
     assert 'ml/agrivision_ml/review.py' in plan['identity']['code_sha256']
     assert all(name.startswith('ml/agrivision_ml/') for name in plan['identity']['code_sha256'])
 
@@ -251,7 +264,10 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
          'outcome': 'trained'}]
     assert (output / 'attempt-1/weights.pt').is_file()
     with zipfile.ZipFile(output / 'source.zip') as archive:
-        assert sorted(archive.namelist()) == sorted(experiments.EXECUTED_SOURCES)
+        assert sorted(archive.namelist()) == sorted(experiments.CODE)
+        # 共用的审核者名单模块在源码快照里，内容与执行身份记录的哈希一致。
+        archived = hashlib.sha256(archive.read('ml/agrivision_ml/review.py')).hexdigest()
+        assert archived == report['identity']['code_sha256']['ml/agrivision_ml/review.py']
     assert file_sha256(output / 'source.zip') is not None
     metadata = json.loads((output / 'attempt-1/metadata.json').read_text(encoding='utf-8'))
     assert metadata['development_only'] is True and metadata['labels'] == ['a', 'b']
@@ -371,7 +387,7 @@ def test_c0_and_e1_differ_only_in_resolution_settings():
     assert all(batch * accumulation == 32 for _, batch, accumulation in chain)
     for config in (c0, e1):
         assert experiments.load_config(configs / f"{config['experiment']}.json")[1]
-        assert config['dataset']['path'] == 'data/datasets/disease/maize/v20261222-01'
+        assert config['dataset']['path'] == 'data/datasets/disease/maize/v20261222-02'
         assert config['train']['train_loss'] == 'ce' and config['train']['architecture'] == 'convnext_tiny'
         assert config['sampling']['exposure'] == {'power': 0.5, 'max_ratio': 4,
                                                   'max_image_draws_per_epoch': 2, 'max_group_draws_per_epoch': 8}
