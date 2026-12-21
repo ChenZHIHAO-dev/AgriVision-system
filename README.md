@@ -147,6 +147,8 @@ npm run build:app
 .\.venv\Scripts\python.exe scripts/audit_dataset_layout.py
 # 需要本地明细时才写报告
 .\.venv\Scripts\python.exe scripts/audit_dataset_layout.py --report docs/local/dataset-layout-audit.json
+# 用已记录的审核结论、冻结的查重提案和现有指纹合成玉米 3.0 清单到 data/ 下；只读输入，不计算指纹，产物不构成训练准入
+.\.venv\Scripts\python.exe scripts/build_maize_clean_manifest.py --version vYYYYMMDD-NN
 ```
 
 同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。
