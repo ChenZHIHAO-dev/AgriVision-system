@@ -40,8 +40,8 @@ def text_digest(path) -> str:
     """SHA256 of a text input with CRLF line ends read as LF.
 
     Git may check the same content out with either line ending; the identity of a tracked text
-    input (a class table, a crop configuration) must not depend on which one it chose. Every
-    other file is hashed by its actual bytes.
+    input gets this additional content identifier. Its provenance SHA256 always hashes the
+    original bytes, including their actual line endings.
     """
     return digest(Path(path).read_bytes().replace(b"\r\n", b"\n"))
 
@@ -59,15 +59,20 @@ def unset_rights(problem: str) -> dict:
     return {use: {"value": UNKNOWN, "scope": UNKNOWN, "problem": problem, "evidence": {}} for use in rights.USES}
 
 
-def read_rights(config, catalog) -> dict:
-    """The usage rights of every source the configuration names, keyed by source-table source id."""
+def read_rights(config, catalog, root) -> dict:
+    """The usage rights of every source the configuration names, keyed by source-table source id.
+
+    A source the configuration holds stays unknown until the hold is lifted from the configuration.
+    """
     result = {}
     for source, rule in config["sources"].items():
         row = catalog.get(rule["catalog_id"])
         if row is None:
             raise BuildError(f"Catalog {config['catalog']} has no row with "
                              f"{rights.CATALOG_KEY} {rule['catalog_id']} (source {source})")
-        result[source] = rights.source_rights(row)
+        result[source] = rights.source_rights(row, root)
+        if source in config.get("rights_hold", {}):
+            result[source] = rights.held_rights(result[source], config["rights_hold"][source])
     return result
 
 
@@ -118,9 +123,12 @@ def build_samples(rows, config, strategies, fingerprints, image_root, purpose, r
             reasons.append(entry)
         verdicts = config["_rights"].get(source) or unset_rights("source_not_in_crop_configuration")
         base, review, problems = apply_review(sample, config, strategies, used, image_root)
-        entry = rights.training_reason(verdicts, purpose) if rule_mode == rights.RIGHTS_RULE else None
+        # A usage right decides whether a row may be trained on, so it is recorded on the training
+        # side only: an unset right waits as pending, a refused one excludes the row. A validation
+        # or reference row keeps the status its review gave it.
+        entry = rights.training_reason(verdicts, purpose) if rule_mode == rights.RIGHTS_RULE and sample["split"] == "train" else None
         if entry:
-            problems.append(entry)  # an unset right waits as pending, a refused one excludes the row
+            problems.append(entry)
         sample.update(base_status=base, review=review, reasons=reasons + problems,
                       fingerprint=fingerprints.lookup(sample))
         if sample["crop_box"] and not sample["fingerprint"]["crop_views"]:
@@ -221,7 +229,8 @@ def availability(samples, config, purpose, rule_mode) -> dict:
     assessed research training only.
     """
     lines = (purpose,) if rule_mode == rights.LEGACY_RULE else tuple(rights.PURPOSE_SCOPES)
-    accepted = [s for s in samples if s["split"] == "train" and s["status"] in TRAINABLE_STATUS]
+    # Rows whose review accepted them, before the usage right is consulted.
+    accepted = [s for s in samples if s["split"] == "train" and s["base_status"] in TRAINABLE_STATUS]
     passed = [s for s in accepted if all(value for name, value in s["trainable_checks"].items()
                                          if name != "license_allows")]
     blocked = Counter(name for s in accepted for name, value in s["trainable_checks"].items()
@@ -238,8 +247,15 @@ def availability(samples, config, purpose, rule_mode) -> dict:
     return {
         "rows": len(samples), "rule": rule_mode,
         "rows_by_source": dict(sorted(Counter(s["source"] for s in samples).items())),
+        "rows_by_split": dict(sorted(Counter(s["split"] for s in samples).items())),
+        "rows_by_label": dict(sorted(Counter(s["label"] for s in samples).items())),
+        "rows_by_label_source": nested(samples, "label", "source"),
+        "status_counts": dict(sorted(Counter(s["status"] for s in samples).items())),
+        "reason_codes": dict(sorted(Counter(entry["code"] for s in samples for entry in s["reasons"]).items())),
         "sources": {source: {"catalog_id": config["sources"][source]["catalog_id"],
                              "training": source_rights_of(source, samples, config),
+                             "allowed_uses": {use: config["_rights"][source][use] for use in rights.USES},
+                             "held": config["_rights"][source].get("held"),
                              "review": config["sources"][source].get("review")} for source in sorted(config["sources"])},
         "trainable_rows": {line: len(rows) for line, rows in usable.items()},
         "trainable_rows_by_label": by_label,
@@ -247,9 +263,10 @@ def availability(samples, config, purpose, rule_mode) -> dict:
         "trainable_groups_by_label": {
             line: {label: len({s["group_near"] for s in rows if s["label"] == label}) for label in labels}
             for line, rows in usable.items()},
-        "accepted_training_side_rows": len(accepted),
-        "accepted_rows_blocked_by_check": dict(sorted(blocked.items())),
-        "accepted_rows_blocked_by_usage_right": {line: len(passed) - len(rows) for line, rows in usable.items()},
+        "review_accepted_training_side_rows": len(accepted),
+        "review_accepted_rows_blocked_by_check": dict(sorted(blocked.items())),
+        "review_accepted_rows_blocked_by_usage_right": {
+            line: sum(not rights.allows_training(s["_rights"], line) for s in passed) for line in lines},
     }
 
 
@@ -260,8 +277,8 @@ def formal_folder(root, config, version) -> Path:
 
 def diagnostic_folder(out_root, root, config, version) -> Path:
     """A diagnostic copy lives under docs/local of the output root and never in a formal location."""
-    folder = out_root / config.get("diagnostic_folder", DIAGNOSTIC_FOLDER) / config["crop"] / version
-    if folder.relative_to(out_root).parts[:2] != ("docs", "local"):
+    folder = (out_root / config.get("diagnostic_folder", DIAGNOSTIC_FOLDER) / config["crop"] / version).resolve()
+    if not folder.is_relative_to(out_root) or folder.relative_to(out_root).parts[:2] != ("docs", "local"):
         raise BuildError(f"A diagnostic copy is written under docs/local only, not {folder}")
     for path in (folder, *folder.parents):
         if path.name in FORMAL_DIRECTORIES and path.parent.name == "data":
@@ -274,7 +291,7 @@ def guard_formal(folder, identity, force) -> None:
     is not rebuilt at all: the records bind the content of the version."""
     previous = folder / "provenance.json"
     recorded = read_json(previous).get("identity") if previous.is_file() else None
-    if (folder / ADMISSION_RECORD).exists() and (force or (recorded is not None and recorded != identity)):
+    if (folder / ADMISSION_RECORD).exists():
         raise BuildError(f"{folder / ADMISSION_RECORD} holds signed admission records; a version with "
                          "admission records cannot be rebuilt, choose a new --version")
     if recorded is not None and recorded != identity and not force:
@@ -304,15 +321,18 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         base = root if base is None else base
         path = (base / relative).resolve()
         name = path.relative_to(base).as_posix() if path.is_relative_to(base) else path.as_posix()
-        pins.append({"role": role, "path": name, "sha256": text_digest(path) if tracked else file_digest(path)})
+        pin = {"role": role, "path": name, "sha256": file_digest(path)}
+        if tracked:
+            pin["lf_content_sha256"] = text_digest(path)
+        pins.append(pin)
         return path
 
     config = read_config(pinned("crop_config", options.config, base=code_root, tracked=True))
     config_pin = pins[-1]
-    # The class table is versioned with the code, as the crop configuration is.
+    # The class table is versioned with the code; its hash does not depend on the line ends of the checkout.
     label_path = options.labels or config["labels"]
-    config["_labels"] = load_labels(config, pinned("class_table", label_path, base=code_root, tracked=True))
-    label_sha = pins[-1]["sha256"]
+    config["_labels"] = load_labels(config, pinned("class_table", label_path, base=code_root if not options.labels else root, tracked=True))
+    label_sha = pins[-1]["lf_content_sha256"]
     if options.purpose not in rights.PURPOSE_SCOPES:
         raise BuildError(f"Unknown purpose {options.purpose}")
     rule_mode = options.rights_rule or config.get("rights_rule", rights.RIGHTS_RULE)
@@ -322,12 +342,19 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         raise BuildError(f"The legacy rights rule is kept for comparisons with earlier versions; a new "
                          f"version applies {rights.RIGHTS_RULE}")
     catalog = {}
-    catalog_pin = pinned("usage_rights_catalog", config["catalog"])
+    catalog_pin = pinned("usage_rights_catalog", options.catalog or config["catalog"])
     for row in read_records(catalog_pin):
         if row.get(rights.CATALOG_KEY) in catalog:
             raise BuildError(f"Catalog names {row.get(rights.CATALOG_KEY)} twice")
         catalog[row.get(rights.CATALOG_KEY)] = row
-    config["_rights"], config["_rule_mode"] = read_rights(config, catalog), rule_mode
+    config["_rights"] = (read_rights(config, catalog, root) if rule_mode != rights.LEGACY_RULE else
+                         {source: unset_rights("historical_comparison_only") for source in config["sources"]})
+    config["_rule_mode"] = rule_mode
+    for source, verdicts in config["_rights"].items():
+        for use in rights.USES:
+            for name in verdicts[use]["evidence"].get("evidence_file", []):
+                if (root / name).is_file():
+                    pinned(f"rights_evidence:{source}:{use}", name)
 
     fingerprints = Fingerprints()
     for store in options.fingerprints or config.get("fingerprints", []):
@@ -344,14 +371,14 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         strategy["ref"] = record.as_posix()
         strategies[name] = load_strategy(name, strategy, record, pinned(f"{name}_index", index) if index else None)
     rows = load_source_table(pinned("source_table", options.source_table or config["source_table"]["path"]),
-                             config["source_table"])
+                             config["source_table"], lambda relative: pinned("joined_table", relative))
     inputs = {"protected": {}, "proposal": None}
     proposal = options.proposal or config.get("proposal")
     if proposal:
         inputs["proposal"] = load_proposal(pinned("dedup_proposal", f"{proposal}/FROZEN.json").parent)
         for name in inputs["proposal"]["frozen"]["output_sha256"]:
             pinned("dedup_proposal_file", f"{proposal}/{name}")
-    elif not report_only:
+    elif not report_only and not (diagnostic and config.get("diagnostic_evidence")):
         raise BuildError("A version is built from a frozen deduplication proposal; name one with --proposal")
     if inputs["proposal"]:
         parent = options.parent_manifest or inputs["proposal"]["frozen"]["parent_manifest"]
@@ -359,7 +386,9 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
         inputs["parent_path"] = root / parent
     used_paths = {row["path"] for row in rows}
     protected_config = config.get("protected", {})
-    sealed = options.sealed_test or protected_config.get("sealed_test")
+    sealed = dict(protected_config.get("sealed_test") or {})
+    if options.sealed_test:
+        sealed["list"] = options.sealed_test
     if sealed:
         sealed_root = options.sealed_test_root if options.sealed_test_root is not None else sealed.get("root", "")
         prefix = f"{sealed_root}/" if sealed_root else ""
@@ -384,6 +413,32 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
               "without_fingerprint": {}}
     if inputs["proposal"]:
         report = assemble(samples, inputs, config)
+    elif diagnostic:
+        # Unfinished evidence is useful for a diagnostic copy only. It never becomes a frozen
+        # proposal or an independent grouping claim and cannot reach the formal writer.
+        evidence = config["diagnostic_evidence"]
+        pinned("diagnostic_inventory", evidence["inventory"])
+        components = read_json(pinned("diagnostic_components", evidence["components"]))
+        holds = read_records(pinned("diagnostic_holds", evidence["holds"]))
+        by_path = {sample["path"]: sample for sample in samples}
+        for sample in samples:
+            sample["group_near"] = components.get(sample["sha256"], sample["group_declared"])
+            sample["reasons"].append(reason("unfrozen_diagnostic_evidence", "pending",
+                "stored candidates only; grouping and review remain unapproved", evidence["components"]))
+        for hold in holds:
+            sample = by_path.get(hold["path"])
+            if sample is None or sample["sha256"] != hold["sha256"] or sample["split"] != hold["current_split"]:
+                raise BuildError(f"Diagnostic hold differs from source table: {hold['path']}")
+            if sample["split"] == "train":
+                sample["reasons"].append(reason("proposal_quarantine", "quarantine", hold["reason"], evidence["holds"]))
+        diagnostic_proposal = {"false_positives": set()}
+        protected = [*inputs["protected"].items(), ("development_validation", items(
+            [sample for sample in samples if sample["usage"] == "dev"]))]
+        protect_training(samples, protected, diagnostic_proposal, report, frozenset(config.get("excluded_sources", {})))
+        expose_development(samples, protected, report)
+        report["without_fingerprint"] = without_fingerprints(samples, protected, frozenset(config.get("excluded_sources", {})))
+        for sample in samples:
+            assess(sample, config)
     found = availability(samples, config, options.purpose, rule_mode)
     print(to_json({"crop": config["crop"], "task": config["task"], "rights_rule": rule_mode,
                    "purpose": options.purpose, "availability": found}))
@@ -402,16 +457,18 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
               "train_internal_near_pairs_outside_one_group": unmerged_near_pairs(samples, inputs["proposal"])[0]
               if inputs["proposal"] else [],
               "images_without_fingerprint": {name: values for name, values in report["without_fingerprint"].items() if values}}
+    if not inputs["proposal"]:
+        errors["unfrozen_diagnostic_evidence"] = ["No frozen parent-bound proposal; this copy cannot be frozen or admitted."]
     if any(errors.values()) and not diagnostic:
         raise BuildError("Invalid inputs; rebuild the deduplication proposal or complete the fingerprint stores and run "
                          "again, or pass --allow-invalid for a diagnostic build:\n"
                          + to_json({name: {"count": len(values) if isinstance(values, (list, dict)) else values,
                                            "first": values[:5] if isinstance(values, list) else values}
                                     for name, values in errors.items() if values}).rstrip())
-    if inputs["proposal"]:
+    if inputs["proposal"] or diagnostic:
         protected_lists = [*inputs["protected"].items(), ("development_validation", items(
             [sample for sample in samples if sample["usage"] == "dev"]))]
-        result = rescan(samples, protected_lists, report, inputs["proposal"])
+        result = rescan(samples, protected_lists, report, inputs["proposal"] or diagnostic_proposal)
     else:
         result = {"scans": [], "protection_holds": [], "development_exposure": [], "adjudicated_false_positives_exempt": [],
                   "checks": {}}
@@ -432,6 +489,9 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
     scripts = {path.relative_to(here.parents[2]).as_posix(): file_digest(path) for path in sorted(here.parent.glob("*.py"))}
     entry_point = "scripts/build_clean_manifest.py"
     scripts[entry_point] = file_digest(here.parents[1] / "build_clean_manifest.py")
+    # Imported implementation changes must invalidate the build identity too.
+    for name in ("scripts/build_maize_clean_manifest.py", "scripts/prepare_archive_cohorts.py"):
+        scripts[name] = file_digest(code_root / name)
     identity = digest(json.dumps({"inputs": pins, "scripts": scripts, "task": config["task"], "crop": config["crop"],
                                   "purpose": options.purpose, "rights_rule": rule_mode, "diagnostic": diagnostic},
                                  sort_keys=True).encode())

@@ -23,7 +23,7 @@ def read_config(path) -> dict:
     for key in ("crop", "task"):
         if not isinstance(config.get(key), str) or not NAME.fullmatch(config[key]):
             raise BuildError(f"Crop configuration {path}: {key} must be a lower snake_case name")
-    if not config.get("organs") or not isinstance(config["source_table"], dict) or not isinstance(config.get("sources"), dict):
+    if not config.get("organs") or not isinstance(config.get("source_table"), dict) or not isinstance(config.get("sources"), dict):
         raise BuildError(f"Crop configuration {path}: organs, source_table and sources are required")
     reviews = config.setdefault("reviews", {})
     # Automatic checks only need no record file; the rule is the built-in strategy of this name.

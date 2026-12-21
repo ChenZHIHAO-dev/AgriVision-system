@@ -48,6 +48,8 @@
 - 清单字段，缺失写`unknown`，不伪造独立组：样本与父图ID；来源版本及定位；许可与用途；SHA256、pHash及算法版本；近重复组、植株或会话组；日期和地块（可用时）；原标签、标准作物/器官/病种及映射版本；拍摄类型、质量、症状；裁框坐标；是否盲审；每票引用及支持/反对/弃权数；审核人或模型版本与时间；裁决依据与原因；标签证据等级；状态；任务用途；split；历史训练、选型、评估的暴露情况及版本。
 - 审核状态与用途分开记录。状态：`pending`待审、`review`待复核、`accepted_proxy`机器支持的来源标签、`verified`有可追溯的人工专业或可靠细标依据、`quarantine`存疑、`excluded`不适用。用途：`train`、`dev`、`calibration`、`test`、`reference`。
 - 可训练的行须同时满足：状态为`accepted_proxy`或`verified`；许可允许；任务与器官匹配；质量合格；语义明确；无未解决冲突；去重和分组通过；未触及保护集；用途为`train`。代理标签单独统计并做去除对照，不作为正式验收的真值。
+- 新构建使用版本化的`allowed-uses-v1`规则：`catalog/sources.jsonl`每个`dataset_id`的`allowed_uses`按`local_analysis`、`training`、`distribution`、`deployment`分别声明`value`（`allowed`、`not_allowed`、`unknown`）和`scope`（`research_only`、`production`、`unrestricted`）。每个允许项须有非空的`evidence_file`（兼容`evidence`路径列表）、`clause_location`、`rights_holder`、`conditions`、`evidence_date`，并保留`note`说明；证据文件须存在。缺字段、缺用途或允许项缺证据均按未知处理，原`rights_status`保留且不构成许可。有效本地分析权不是允许而其他项声明允许时，来源表自相矛盾，停止构建。脚本只读取和校验，不补写权限。
+- `research`要求训练权允许且范围覆盖研究；`production_candidate`要求训练权允许且范围为`production`或`unrestricted`，仍分别记录分发与部署权，不把训练覆盖计数当作发布授权。训练权未知记录`权利待核`，不允许记录`权利不允许`。配置和`provenance.json`记录权利规则版本，构建前先报告类别与来源覆盖；玉米`v20261222-04`的历史等价对照仅用旧规则诊断，不能据此放行当前准入。
 - 先按父图、连拍、同株及近重复的连通组隔离，再划分和增强；不因看过模型分数而移动难例。
 - 逐图判断由多个不看来源标签的模型审核完成并投票：至少两票明确支持来源标签且没有未解决的反对才保留；有病症但病种未定、类别疑似冲突的隔离；不自动改标。看起来健康的图片只从病害标签中剔除，合格来源的健康标签保留。
 
@@ -55,6 +57,7 @@
 
 - `scripts/audit_dataset_layout.py` 只读核对现有清单与来源关系，不复制图片、不重划、不自动删除。
 - `scripts/build_maize_clean_manifest.py` 用已记录的审核结论、冻结的查重提案和现有指纹合成 3.0 清单；它只读输入，不计算指纹，产物不构成训练准入，`--allow-invalid` 只在 `docs/local/` 下生成不可训练的诊断副本。
+- `scripts/build_clean_manifest.py`从`configs/datasets/clean-manifest/`读取作物配置，复用玉米入口的身份绑定、保护传播、查重和清单格式；`--report-only`只读报告。缺少冻结提案时，只有配置了现有盘点/查重证据的`--allow-invalid`诊断可以写入`docs/local/`，须记录未冻结且全行不可训练；不得写入正式位置或签发。已存在签发记录的版本不得重建。
 - `scripts/inventory_training_data.py` 再生 `INVENTORY.json`；使用说明与模型现状分别维护在根 README 和 `docs/model-status.md`，不再生成多份人读映射。
 - 新增数据处理应有明确输入与单一输出位置，默认拒绝覆盖不同身份的已有输出。先预演再执行；用途或父子关系不明时问用户。
 - 临时审核图、进展与整理报告写入项目根 `docs/local/`；可再生缓存不当作原始资料保留多份。

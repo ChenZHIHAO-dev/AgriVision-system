@@ -21,14 +21,14 @@ ORGAN_MATCHES = ("exact", "prefix")
 BLIND_REVIEW_TYPE = "blind_label_hidden_vote"
 
 
-def load_source_table(path, spec) -> list[dict]:
+def load_source_table(path, spec, resolve) -> list[dict]:
     """Read the table through its column map; a joined table supplies the columns a row leaves empty."""
     columns = {field: spec.get("columns", {}).get(field, field) for field in FIELDS}
     rows = [{field: (row.get(column) or "").strip() for field, column in columns.items()}
             for row in read_csv(path)]
     for join in spec.get("joins", []):
         on = join.get("on", "path")
-        joined = index_unique(read_csv(join["path"]), lambda row: row.get(on, ""), f"joined table {join['path']}")
+        joined = index_unique(read_csv(resolve(join["path"])), lambda row: row.get(on, ""), f"joined table {join['path']}")
         for number, row in enumerate(rows, 2):
             other = joined.get(row[on])
             if other is None:
@@ -223,8 +223,9 @@ def apply_review(sample, config, strategies, used, image_root) -> tuple[str, dic
     if kind == "owner_manual":
         record = loaded.get(sample["member"])
         if record is None:
+            missing = strategy["missing"]
             return "pending", unreviewed(), [reason(
-                strategy["missing_code"], "pending", strategy["missing_detail"], strategy["ref"])]
+                missing["code"], "pending", missing["detail"], strategy["ref"])]
         used[rule["review"]].add(sample["member"])
         status, review, problems = fieldplant_review(sample, record, strategy["ref"])
         if strategy.get("reviewed_at"):

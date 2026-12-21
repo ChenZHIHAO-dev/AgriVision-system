@@ -191,6 +191,12 @@
       }
     }
   },
+  "rights_hold": {
+    "fieldplant-rf-v11": {
+      "reason": "the licence of the Roboflow project page has not been checked by a person yet; the 31 rows wait as unknown until it is",
+      "evidence": "docs/local/reviews/maize/licences/README.md"
+    }
+  },
   "exposure_history": "listed as a {split} row of the previous multisource manifest; that manifest is referenced by the existing maize-archive training configurations",
   "protected": {
     "sealed_test": {

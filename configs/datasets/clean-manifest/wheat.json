@@ -16,6 +16,7 @@
   "data_root": "data/wheat",
   "source_table": {
     "path": "data/wheat/prepared/sources.csv",
+    "columns": {"organ": "part"},
     "joins": [
       {
         "path": "data/wheat/prepared/manifest.csv",
@@ -29,7 +30,7 @@
     ]
   },
   "organ": {
-    "column": "part",
+    "column": "organ",
     "match": "exact",
     "values": {
       "叶片": "leaf"
@@ -51,6 +52,11 @@
     }
   },
   "reviews": {},
+  "diagnostic_evidence": {
+    "inventory": "docs/local/reviews/wheat/inventory.json",
+    "components": "docs/local/reviews/wheat/recovery/near-components.json",
+    "holds": "docs/local/reviews/wheat/recovery/followup-training-quarantine-proposal.jsonl"
+  },
   "exposure_history": "listed as a {split} row of the previous wheat manifest; that manifest is referenced by the existing wheat training configurations",
   "protected": {
     "sealed_test": {

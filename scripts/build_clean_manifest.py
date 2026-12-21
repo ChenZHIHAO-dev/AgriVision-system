@@ -32,7 +32,7 @@ from scripts.clean_manifest.shared import BuildError  # noqa: E402
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--crop", required=True, help="crop id; selects configs/datasets/clean-manifest/<crop>.json")
+    parser.add_argument("--crop", help="crop id; selects configs/datasets/clean-manifest/<crop>.json")
     parser.add_argument("--config", help="crop configuration; default: the one of --crop")
     parser.add_argument("--root", default=ROOT, help="repository holding the inputs and receiving data/")
     parser.add_argument("--out-root", help="diagnostic builds only: the root whose docs/local receives the copy")
@@ -57,6 +57,8 @@ def main(argv=None) -> int:
     parser.add_argument("--review-index", action="append", default=[], metavar="NAME=PATH",
                         help="override the member index file of one review keyed by archive member")
     options = parser.parse_args(argv)
+    if not options.config and not options.crop:
+        raise BuildError("Name the crop with --crop, or its configuration with --config")
     options.config = options.config or f"configs/datasets/clean-manifest/{options.crop}.json"
     for key in ("review", "review_index"):
         setattr(options, key, dict(item.split("=", 1) for item in getattr(options, key)))

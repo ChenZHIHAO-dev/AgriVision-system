@@ -150,7 +150,19 @@ npm run build:app
 # 用已记录的审核结论、冻结的查重提案和现有指纹合成玉米 3.0 清单到 data/ 下；只读输入，不计算指纹，产物不构成训练准入
 # 加 --allow-invalid 只在 docs/local/maize-clean-manifest-diagnostic/ 下生成不可训练的诊断副本，不写 data/
 .\.venv\Scripts\python.exe scripts/build_maize_clean_manifest.py --version vYYYYMMDD-NN
+# 配置驱动入口；先只读报告各类别、来源及两条用途线的可用行数
+.\.venv\Scripts\python.exe scripts/build_clean_manifest.py --crop maize --report-only
+.\.venv\Scripts\python.exe scripts/build_clean_manifest.py --crop wheat --report-only
+# 诊断副本不冻结，全部行不可训练；输入可来自另一检出，输出只能在输出根的 docs/local/ 下
+.\.venv\Scripts\python.exe scripts/build_clean_manifest.py --crop wheat --root F:/college/AgriVision --out-root . --allow-invalid --version vYYYYMMDD-NN
+# 玉米历史等价检查：legacy 仅限诊断对照，不能生成新规则的正式清单
+.\.venv\Scripts\python.exe scripts/build_clean_manifest.py --crop maize --root F:/college/AgriVision --out-root . --allow-invalid --rights-rule legacy --version vYYYYMMDD-NN
+.\.venv\Scripts\python.exe scripts/compare_clean_manifests.py --reference F:/college/AgriVision/data/datasets/disease/maize/v20261222-04 --candidate docs/local/clean-manifest-diagnostic/maize/vYYYYMMDD-NN
 ```
+
+作物配置见 [玉米](configs/datasets/clean-manifest/maize.json) 和 [小麦](configs/datasets/clean-manifest/wheat.json)：声明来源表及列映射/关联表、标签表、作者标签映射、器官、审核策略、保护清单和指纹。使用权只读取来源表 `data/catalog/sources.jsonl` 的 `allowed_uses`，字段协议集中在 `scripts/clean_manifest/rights.py`；缺证据按未知处理，不能从原有 `rights_status` 推断允许。`--purpose research` 要求训练权覆盖研究；`--purpose production_candidate` 要求训练权覆盖生产。各用途的证据与判定分别记入 provenance，分发、部署仍须各自核实，训练覆盖统计不构成发布授权。默认规则 `allowed-uses-v1` 只作用于新构建；旧玉米入口供历史复现使用。
+
+输入的 `sha256` 一律按文件实际字节计算；标签表和作物配置另记 `lf_content_sha256`（CRLF 转 LF 后的内容标识），标签映射版本引用该内容标识，避免检出换行影响对照，同时保留原字节审计。正式构建必须有绑定父清单的冻结查重提案，写出与玉米相同的八个版本文件，保持 `training_allowed=false`；有 `admission.jsonl` 的版本一律禁止重建。小麦未完成审核时只读取现有盘点、连通组和隔离候选生成诊断，并标记没有冻结提案，不能转为正式版本。
 
 同一图片在不同清单中被引用不代表存了多份；跨任务的 train/test 复用须显式说明，不能称为新的端到端独立验收。审计不删除文件、不改划分，也不代替重新计算图片内容哈希。
 
