@@ -33,7 +33,7 @@ SAMPLING_POLICY = {'class':'equal', 'role':'available', 'group_power':.5,
                    'max_row_weight_ratio':4, 'cell_fields':['label','role'],
                    'source_quotas':False, 'replacement':True}
 FIELDS = ('path', 'label', 'group', 'sha256', 'split', 'archive', 'member', 'crop_box')
-CODE = ('scripts/crop_expansion_heads.py', 'ml/agrivision_ml/linear_probe.py',
+CODE = ('scripts/crop_expansion_heads.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/linear_probe.py',
         'ml/agrivision_ml/head_adaptation.py', 'ml/agrivision_ml/model.py',
         'ml/agrivision_ml/inference.py', 'ml/agrivision_ml/organ.py', 'ml/agrivision_ml/leaf_gate.py', 'ml/agrivision_ml/train.py',
         'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/sampling.py',

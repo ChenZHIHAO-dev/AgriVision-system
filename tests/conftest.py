@@ -8,6 +8,13 @@ sys.path.insert(0, str(ROOT / "services/api"))
 sys.path.insert(0, str(ROOT))
 
 
+@pytest.fixture(autouse=True)
+def default_reviewer_ids(monkeypatch):
+    # Tests use the default reviewer list unless a case sets AGRIVISION_REVIEWER_IDS itself,
+    # so a list configured on the machine or in CI cannot change their outcome.
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+
+
 
 @pytest.fixture(scope="session")
 def admin_hash():

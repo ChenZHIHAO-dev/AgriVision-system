@@ -358,7 +358,7 @@
 | github-push-check | PR 的结构与文档同步检查，只读 |
 | GLM-5.4 | 结构检查和两位内容审核者都同意后执行合并并删除主题分支 |
 
-需要留意的不一致：[ml/AGENTS.md](../ml/AGENTS.md) 和 [README.md](../README.md) 已改为“owner 指定的独立审核者”，不再写具体名称；审核者标识由环境变量 `AGRIVISION_REVIEWER_IDS`（逗号分隔）决定，未设置时只接受 `independent_gpt_6_1_sol`，设置后整体替换，新审核者须由项目显式配置并使用自己的标识，例如 `independent_gpt_6_3astra`、`independent_gemini_neon`。[owner_trial.py](../services/api/app/owner_trial.py) 等全部校验点都通过 [review.py](../ml/agrivision_ml/review.py) 读取这份列表；该配置只决定接受哪些标识，不证明审核者身份，评审规则见 [ml/AGENTS.md](../ml/AGENTS.md)。
+[ml/AGENTS.md](../ml/AGENTS.md) 和 [README.md](../README.md) 写明由“owner 指定的独立审核者”评审，不写具体名称。审核者标识由环境变量 `AGRIVISION_REVIEWER_IDS`（逗号分隔）决定，未设置或留空时只接受 `independent_gpt_6_1_sol`，设置后整体替换，新审核者须由项目显式配置并使用自己的标识，例如 `independent_gpt_6_3astra`、`independent_gemini_neon`。[owner_trial.py](../services/api/app/owner_trial.py) 等全部审核者标识校验点都通过 [review.py](../ml/agrivision_ml/review.py) 读取这份列表，该文件计入各执行入口的源码身份和源码快照；该配置由 owner 设置，只决定接受哪些标识，不证明审核者身份，评审规则见 [ml/AGENTS.md](../ml/AGENTS.md)。
 
 ## 变更记录
 
@@ -367,4 +367,4 @@
 | 2026-12-22 | 建立本文件：依据 `main` 提交 `0675da6` 阅读源码和配置，写明系统概览、客户端、服务端接口、识别流程的现状与待实现事项、模型、数据、训练与评估约定、部署、分支约定和协作分工 |
 | 2026-12-22 | 按只读检查结论同步文档：更新第 11 节关于审核者标识的说明 |
 | 2026-12-22 | 第 10 节改为引用根目录 AGENTS.md 的分支规则和不入 Git 的规定，不再重复；第 11 节补充 PR 审核分工 |
-| 2026-12-22 | 独立审核记录的审核者标识改由 `AGRIVISION_REVIEWER_IDS` 决定，未设置时只接受原来的 `independent_gpt_6_1_sol`；校验集中到 `ml/agrivision_ml/review.py` |
+| 2026-12-22 | 独立审核记录的审核者标识改由 `AGRIVISION_REVIEWER_IDS` 决定，未设置或留空时只接受原来的 `independent_gpt_6_1_sol`；校验集中到 `ml/agrivision_ml/review.py` |

@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ml.agrivision_ml.review import has_accepted_reviewer
-CODE = ('scripts/compare_classifier_ood.py', 'scripts/Invoke-BoundedWorker.ps1',
+CODE = ('scripts/compare_classifier_ood.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'ml/agrivision_ml/ood_comparison.py', 'ml/agrivision_ml/ood.py',
         'ml/agrivision_ml/inference.py', 'ml/agrivision_ml/organ.py',
         'ml/agrivision_ml/model.py', 'ml/agrivision_ml/__init__.py',

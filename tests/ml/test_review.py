@@ -46,6 +46,17 @@ def test_configured_reviewer_is_accepted_only_after_explicit_configuration(monke
     assert not review.has_accepted_reviewer({'reviewer': 'gemini-neon'})
 
 
+@pytest.mark.parametrize('padded', [' independent_gpt_6_1_sol ', 'independent_gpt_6_1_sol\t', 'Independent_gpt_6_1_sol'])
+def test_reviewer_identifier_is_matched_exactly_without_trimming_the_record(monkeypatch, padded):
+    configure(monkeypatch, None)
+    assert not review.has_accepted_reviewer({'reviewer': padded})
+
+
+def test_configured_list_drops_blanks_and_duplicates_and_keeps_order():
+    assert review.parse_reviewer_ids('a, b, a') == ('a', 'b')
+    assert review.parse_reviewer_ids(' , ') == ()
+
+
 @pytest.mark.parametrize('value', [None, '', '  ', ',,', 'independent_gpt_6_3astra', 'independent_gpt_6_1_sol,independent_gemini_neon'])
 def test_unconfigured_reviewer_is_rejected(monkeypatch, value):
     configure(monkeypatch, value)
@@ -64,8 +75,9 @@ def test_blank_configuration_keeps_the_default_reviewer(monkeypatch, value):
 
 
 @pytest.mark.parametrize('invalid', [
-    None, LEGACY, [], {}, {'reviewer': None}, {'reviewer': ''},
-    {'reviewer': ['independent_gpt_6_1_sol']}, {'reviewer': True},
+    None, LEGACY, [], {}, {'id': LEGACY}, {'reviewer': None}, {'reviewer': ''},
+    {'reviewer': [LEGACY]}, {'reviewer': (LEGACY,)}, {'reviewer': {'id': LEGACY}},
+    {'reviewer': True}, {'reviewer': 1}, {'reviewer': 0},
 ])
 def test_records_without_a_single_accepted_reviewer_are_rejected(monkeypatch, invalid):
     configure(monkeypatch, None)

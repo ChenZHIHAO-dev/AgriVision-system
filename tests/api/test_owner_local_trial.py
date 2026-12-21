@@ -201,6 +201,38 @@ def test_configured_reviewers_decide_which_trial_bundles_load(configured, monkey
             trial.validate_trial_bundle(path, metadata, "maize")
 
 
+def test_reviewer_list_in_the_env_file_reaches_the_trial_bundle_check(configured, tmp_path, monkeypatch):
+    from app import config
+
+    # delenv also restores whatever this machine has configured once the test ends.
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+    (tmp_path / ".env").write_text("AGRIVISION_REVIEWER_IDS=independent_gpt_6_3astra\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    config.Settings.from_env()
+    path, metadata = bundle(configured, reviewer="independent_gpt_6_3astra")
+    with trial.owner_trial_context(configured):
+        assert trial.deployment_eligible(configured, path, metadata, "maize")
+    # The same list applies: the original reviewer is not in it, so its bundle no longer loads.
+    path, legacy = bundle(configured, "tomato", reviewer="independent_gpt_6_1_sol")
+    with pytest.raises(ValueError, match="independent approval"):
+        trial.validate_trial_bundle(path, legacy, "tomato")
+
+
+def test_process_environment_takes_precedence_over_the_env_file(configured, tmp_path, monkeypatch):
+    from app import config
+
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+    monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", "independent_gemini_neon")
+    (tmp_path / ".env").write_text("AGRIVISION_REVIEWER_IDS=independent_gpt_6_3astra\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    config.Settings.from_env()
+    path, metadata = bundle(configured, reviewer="independent_gemini_neon")
+    assert trial.validate_trial_bundle(path, metadata, "maize")
+    path, other = bundle(configured, "tomato", reviewer="independent_gpt_6_3astra")
+    with pytest.raises(ValueError, match="independent approval"):
+        trial.validate_trial_bundle(path, other, "tomato")
+
+
 @pytest.mark.parametrize("changed", ["runtime", "models", "overlap", "wechat"])
 def test_isolation_checked_before_database_creation(configured, changed):
     if changed == "wechat":
