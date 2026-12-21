@@ -14,7 +14,7 @@ from .teacher_features import confined, rows_for_plan, sha, write
 from .review import has_accepted_reviewer
 
 
-CODE = ('ml/agrivision_ml/foreground_cache.py', 'ml/agrivision_ml/foreground.py',
+CODE = ('ml/agrivision_ml/foreground_cache.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/foreground.py',
         'ml/agrivision_ml/teacher_features.py', 'ml/agrivision_ml/preprocessing/images.py',
         'scripts/audit_training_overlap.py', 'scripts/Invoke-BoundedWorker.ps1')
 

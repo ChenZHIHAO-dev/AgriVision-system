@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ml.agrivision_ml.review import has_accepted_reviewer
 
-CODE = ('scripts/cache_public_backbone.py', 'scripts/Invoke-BoundedWorker.ps1',
+CODE = ('scripts/cache_public_backbone.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'scripts/audit_training_overlap.py', 'ml/agrivision_ml/linear_probe.py',
         'ml/agrivision_ml/model.py', 'ml/agrivision_ml/train.py', 'ml/agrivision_ml/sampling.py',
         'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/inference.py',

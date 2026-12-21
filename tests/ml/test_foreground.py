@@ -37,9 +37,9 @@ def test_unreviewed_mask_geometry_is_rejected():
         composite(Image.new('RGB', (200, 200)), Image.new('L', (200, 200)))
 
 
-@pytest.mark.parametrize('changed', [False, True])
+@pytest.mark.parametrize('change', [None, 'image', 'reviewer_source'])
 @pytest.mark.parametrize('reviewer, configured', [('independent_gpt_6_1_sol', None), ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'), ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon')])
-def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, monkeypatch, changed, reviewer, configured):
+def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, monkeypatch, change, reviewer, configured):
     from ml.agrivision_ml import review
     if configured is None:
         monkeypatch.delenv(review.REVIEWER_IDS_ENV, raising=False)
@@ -95,17 +95,26 @@ def test_reviewed_cache_keeps_all_rows_and_refuses_changed_originals(tmp_path, m
                 'identity': cache.identity(tmp_path, config_path, config)}
     approval_path = tmp_path / 'approval.json'
     approval_path.write_text(json.dumps(approval), encoding='utf-8')
-    if changed:
+    if change == 'image':
         (tmp_path / rows[0]['path']).write_bytes(b'changed after approval')
+    elif change == 'reviewer_source':
+        # The approval named the old reviewer logic; the execution identity no longer matches it.
+        (tmp_path / 'ml/agrivision_ml/review.py').write_bytes(b'reviewer logic changed after approval')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, 'argv', ['foreground_cache', '--config', str(config_path),
                                       '--execute', '--approval', str(approval_path)])
-    if changed:
+    if change == 'image':
         with pytest.raises(ValueError, match='source bytes changed'):
             cache.main()
         assert not (tmp_path / config['output'] / 'masks.json').exists()
+    elif change == 'reviewer_source':
+        with pytest.raises(PermissionError, match='approval'):
+            cache.main()
+        assert not (tmp_path / config['output']).exists()
     else:
         cache.main()
+        with zipfile.ZipFile(tmp_path / config['output'] / 'source.zip') as archive:
+            assert 'ml/agrivision_ml/review.py' in archive.namelist()
         index = json.loads((tmp_path / config['output'] / 'masks.json').read_text(encoding='utf-8'))
         assert [r['sha256'] for r in index['masks']] == [r['sha256'] for r in rows]
         assert all(r['auto_screened_pending_human'] for r in index['masks'])

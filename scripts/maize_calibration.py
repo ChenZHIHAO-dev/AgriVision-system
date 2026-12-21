@@ -178,6 +178,7 @@ def identity(config_path, config, phase):
         raise ValueError("Calibration environment differs from the pinned recipe")
     return {"scope": "maize_val_only_calibration_" + phase, "phase": phase,
             "worker_sha256": digest(__file__), "config_sha256": digest(config_path),
+            "review_sha256": digest(ROOT / "ml/agrivision_ml/review.py"),
             "inputs": inputs, "labels": config["labels"], "val_images": 1748,
             "field_images": 391, "pretoria_images": 370, "GPU": phase == "wise",
             "resources": config["resources"][phase], "policy": config["policy"],
@@ -405,6 +406,7 @@ def main():
         save(output / "identity.json", expected); save(output / "approval.json", approval)
         with zipfile.ZipFile(output / "source.zip", "x", compression=zipfile.ZIP_DEFLATED) as snapshot:
             snapshot.write(__file__, "scripts/maize_calibration.py")
+            snapshot.write(ROOT / "ml/agrivision_ml/review.py", "ml/agrivision_ml/review.py")
             snapshot.write(config_path, config_path.relative_to(ROOT).as_posix())
             for name in expected["inputs"]:
                 if name.endswith(".py"):

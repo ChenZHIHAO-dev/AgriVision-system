@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 from ml.agrivision_ml.review import has_accepted_reviewer
 
 CODE = (
-    'scripts/classification_ladder.py', 'ml/agrivision_ml/model.py',
+    'scripts/classification_ladder.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/model.py',
     'ml/agrivision_ml/train.py', 'ml/agrivision_ml/linear_probe.py',
     'ml/agrivision_ml/augmentation.py', 'ml/agrivision_ml/sampling.py',
     'ml/agrivision_ml/preprocessing/images.py', 'ml/agrivision_ml/gpu_queue.py',

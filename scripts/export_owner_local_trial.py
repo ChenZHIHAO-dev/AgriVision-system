@@ -25,7 +25,7 @@ FLAGS = {'release_stage': 'owner_local_trial', 'experimental': True,
          'validated': False, 'field_verified': False, 'quality_gate_passed': False,
          'internal_acceptance_passed': False, 'development_only': False,
          'development_ready': True}
-CODE = ('scripts/export_owner_local_trial.py', 'services/api/app/owner_trial.py',
+CODE = ('scripts/export_owner_local_trial.py', 'ml/agrivision_ml/review.py', 'services/api/app/owner_trial.py',
         'ml/agrivision_ml/internal_preview.py', 'scripts/Invoke-BoundedWorker.ps1')
 
 

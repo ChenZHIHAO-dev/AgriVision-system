@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ml.agrivision_ml.review import has_accepted_reviewer
 METHODS = ('affine_ce', 'logitnorm', 'factorized_ce', 'supcon')
-CODE = ('scripts/adapt_cached_heads.py', 'scripts/Invoke-BoundedWorker.ps1',
+CODE = ('scripts/adapt_cached_heads.py', 'ml/agrivision_ml/review.py', 'scripts/Invoke-BoundedWorker.ps1',
         'ml/agrivision_ml/head_adaptation.py', 'ml/agrivision_ml/train.py',
         'ml/agrivision_ml/adaptation.py', 'ml/agrivision_ml/ood.py',
         'ml/agrivision_ml/distillation_data.py',
