@@ -74,12 +74,13 @@ export function clearGuestRecords() {
 }
 
 function create(data: Record<string, string>, demo = false): CaseRecord {
-  const crop = (data.crop || 'wheat') as Crop
-  const card = demo ? previewCards.find((item) => item.id === exampleIds[crop]) : null
+  const crop = (data.crop || (demo ? 'wheat' : null)) as Crop | null
+  const cropName = crop ? cropNames[crop] : '作物待识别'
+  const card = demo && crop ? previewCards.find((item) => item.id === exampleIds[crop]) : null
   return {
     id: makeId(),
     crop,
-    crop_name: cropNames[crop],
+    crop_name: cropName,
     location: data.location || '',
     stage: data.stage || '不清楚',
     note: data.note || '',
@@ -87,9 +88,7 @@ function create(data: Record<string, string>, demo = false): CaseRecord {
     updated_at: stamp(),
     is_demo: demo,
     status: demo ? 'demo' : 'needs_model',
-    title: demo
-      ? `${card?.title || cropNames[crop] + '田间观察'} · 演示样例`
-      : '图片已保存，等待模型接入',
+    title: demo ? `${card?.title || cropName + '田间观察'} · 演示样例` : '图片已保存，等待模型接入',
     disease_id: card?.id || null,
     model_version: null,
     candidates: [],
@@ -266,6 +265,18 @@ export async function previewRequest(
     return put(record)
   }
   if (path === '/api/cases/demo') return put(create(data, true))
+  const cropCorrection = path.match(/^\/api\/cases\/([^/]+)\/images\/([^/]+)\/crop$/)
+  if (cropCorrection && method === 'POST') {
+    const record = get(cropCorrection[1])
+    if (!record.images.some((image) => image.id === cropCorrection[2]))
+      throw new Error('照片不存在')
+    if (!Object.prototype.hasOwnProperty.call(cropNames, data.crop)) throw new Error('该作物不在本版可核对范围内')
+    record.crop = data.crop as Crop
+    record.crop_name = cropNames[record.crop]
+    record.status = 'needs_model'
+    record.title = '作物已核对，当前演示模式尚无真实图像判断'
+    return put(record)
+  }
   const removePhoto = path.match(/^\/api\/cases\/([^/]+)\/images\/([^/]+)$/)
   if (removePhoto && method === 'DELETE') {
     const record = get(removePhoto[1])

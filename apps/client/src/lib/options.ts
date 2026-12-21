@@ -45,6 +45,9 @@ export function statusLabel(status: string) {
         uncertain: '待补充信息',
         needs_retake: '建议补拍',
         needs_model: '待模型识别',
+        needs_crop_confirmation: '待核对作物',
+        needs_leaf_photo: '请补充叶片近照',
+        unsupported_crop_disease: '模型准备中',
         model_error: '识别待重试',
       } as Record<string, string>
     )[status] || '历史记录'

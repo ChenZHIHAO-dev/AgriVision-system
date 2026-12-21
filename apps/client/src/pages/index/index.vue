@@ -23,7 +23,6 @@ import { useWorkspaceViewport } from '../../lib/viewport'
 import { nativeComposerFrame } from '../../lib/mobileChrome'
 import { usePlatformChrome } from '../../lib/platformChrome'
 import { chatPhotoContext } from '../../lib/chatPhoto'
-import ChatPhotoDialog from '../../components/ChatPhotoDialog.vue'
 import ContentReference from '../../components/ContentReference.vue'
 // #ifdef H5
 import GlobalNavigation from '../../components/GlobalNavigation.vue'
@@ -93,7 +92,6 @@ import {
   type DataMode,
 } from '../../lib/api'
 import { crops, stages, regions, dateLabel, statusLabel } from '../../lib/options'
-import { diseaseModelReady } from '../../lib/crops'
 import { knowledgeModelSupported } from '../../lib/knowledgeGroups'
 import { auth, user, accountAvatarSource, type AuthSuccess } from '../../lib/auth'
 import { clearGuestRecords } from '../../lib/preview'
@@ -123,7 +121,7 @@ const tab = computed({
 const crop = ref<Crop>('wheat'),
   stage = ref('不清楚'),
   note = ref('')
-const selectedPhoto = ref<{ path: string; crop: Crop } | null>(null)
+const selectedPhoto = ref<{ path: string } | null>(null)
 const recognitionScope = ref<'disease' | 'crop' | null>(null)
 const cropLookup = ref<{
   busy: boolean
@@ -138,16 +136,7 @@ function openCropLookup() {
   }
   cropLookup.value = { busy: false, photo: '', result: null, error: '' }
 }
-function requireDiseaseModel(value: Crop) {
-  if (diseaseModelReady(meta.value?.models || [], value)) return true
-  showToast(
-    (crops.find((item) => item.id === value)?.name || '该作物') +
-      '病害模型暂未接入，可先文字提问。',
-  )
-  return false
-}
 function useCropLookup(value: Crop) {
-  if (!requireDiseaseModel(value)) return
   chooseCrop(value)
   cropLookup.value = null
   navigate('identify')
@@ -167,17 +156,21 @@ async function lookUpCrop(state: NonNullable<typeof cropLookup.value>, path: str
   }
 }
 const waitingForNetwork = ref(false)
-const pausedUpload = computed(() =>
-  waitingForNetwork.value && selectedPhoto.value
-    ? crops.find((item) => item.id === selectedPhoto.value?.crop)?.name || ''
-    : '',
-)
+const pausedUpload = computed(() => (waitingForNetwork.value && selectedPhoto.value ? '这张' : ''))
 const meta = ref<Meta | null>(null),
   online = ref(false),
   refreshing = ref(false),
   busy = ref(false),
   busyText = ref(''),
   error = ref('')
+const correctionCrops = computed(() => {
+  const names = new Map<string, string>(crops.map((item) => [item.id, item.name]))
+  for (const id of meta.value?.crop_recognition?.labels || []) {
+    if (!['other', 'unknown'].includes(id))
+      names.set(id, meta.value?.crop_recognition?.label_names?.[id] || id)
+  }
+  return [...names].map(([id, name]) => ({ id, name }))
+})
 const records = ref<CaseRecord[]>([]),
   cards = ref<KnowledgeCard[]>([]),
   current = ref<CaseRecord | null>(null)
@@ -243,13 +236,12 @@ function openCropLibrary(value: string = 'all') {
 }
 function captureFromDock() {
   if (busy.value) return
-  // 作物识别与病害诊断分开：中央相机先确认作物，不默认将所有照片当小麦。
+  // 默认直接拍照，作物与部位由后端判断，必要时才在结果后核对。
   if (businessLoginRequired(mode.value, !!user.value)) {
-    requestBusinessLogin('photo', desktopCapture.value ? 'album' : 'camera', 'crop')
+    requestBusinessLogin('photo', desktopCapture.value ? 'album' : 'camera', 'identify')
     return
   }
-  openCropLookup()
-  choosePhoto(desktopCapture.value ? 'album' : 'camera', 'crop')
+  choosePhoto(desktopCapture.value ? 'album' : 'camera', 'identify')
 }
 const leavingChat = ref(false)
 let backTimer: ReturnType<typeof setTimeout> | undefined
@@ -264,6 +256,13 @@ const historyDrawerOpen = ref(false),
   photoSourceOpen = ref(false),
   photoTarget = ref<'identify' | 'chat' | 'supplement'>('identify')
 const isAdmin = computed(() => user.value?.role === 'admin')
+const manualTrialCrops = computed(() =>
+  mode.value === 'live' &&
+  isAdmin.value &&
+  meta.value?.owner_local_trial?.manual_leaf_trial === true
+    ? meta.value.owner_local_trial.crops.map((item) => ({ id: item.crop, name: item.name }))
+    : [],
+)
 const scanPhoto = ref('')
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -278,9 +277,7 @@ const chatWebSearch = ref(
 )
 const pendingDocuments = ref<DocumentAttachment[]>([]),
   pendingImages = ref<string[]>([])
-const photoDialogOpen = ref(false),
-  chatPhoto = ref(''),
-  photoCrop = ref<Crop | null>(null),
+const chatPhoto = ref(''),
   photoStage = ref('不清楚'),
   photoVariety = ref('')
 watch(chatModel, (value) => uni.setStorageSync('agrivision.chat.model', value))
@@ -482,7 +479,6 @@ function showError(value: unknown) {
     lastPhotoCase.value = null
     cropLookup.value = null
     selectedCard.value = null
-    photoDialogOpen.value = false
     editOpen.value = false
     regionOpen.value = false
     adminOpen.value = false
@@ -773,8 +769,7 @@ type PhotoTarget = 'identify' | 'supplement' | 'crop'
 const cameraTarget = ref<PhotoTarget | null>(null)
 const ownedCameraUrls = new Set<string>()
 const activeCameraUploads = new Set<string>()
-const cameraCrop = ref<Crop>(crop.value)
-async function acceptPhoto(path: string, target: PhotoTarget, selectedCrop: Crop) {
+async function acceptPhoto(path: string, target: PhotoTarget) {
   activeCameraUploads.add(path)
   try {
     if (target === 'crop') {
@@ -782,7 +777,7 @@ async function acceptPhoto(path: string, target: PhotoTarget, selectedCrop: Crop
       if (lookup && !lookup.busy) await lookUpCrop(lookup, path)
     } else if (target === 'supplement') await addPhoto(path)
     else {
-      selectedPhoto.value = { path, crop: selectedCrop }
+      selectedPhoto.value = { path }
       error.value = ''
       await startCase()
     }
@@ -819,7 +814,7 @@ function cameraPhoto(path: string) {
   if (path.startsWith('blob:')) ownedCameraUrls.add(path)
   const target = cameraTarget.value
   cameraTarget.value = null
-  if (target) acceptPhoto(path, target, cameraCrop.value)
+  if (target) acceptPhoto(path, target)
 }
 function cameraAlternative(source: 'camera' | 'album') {
   const target = cameraTarget.value
@@ -841,10 +836,7 @@ function choosePhoto(
     (target === 'crop' && (!lookup || lookup.busy || !meta.value?.crop_recognition?.ready))
   )
     return
-  const selectedCrop = target === 'supplement' ? current.value?.crop || crop.value : crop.value
-  if (target !== 'crop' && !requireDiseaseModel(selectedCrop)) return
   if (source === 'camera' && !systemCamera) {
-    cameraCrop.value = selectedCrop
     cameraTarget.value = target
     return
   }
@@ -858,7 +850,7 @@ function choosePhoto(
         showToast('图片不能超过 8MB，请压缩后重试')
         return
       }
-      await acceptPhoto(result.tempFilePaths[0], target, selectedCrop)
+      await acceptPhoto(result.tempFilePaths[0], target)
     },
     fail: (value) => {
       if (!value.errMsg?.includes('cancel')) showToast('未能打开相册或相机，请检查权限后重试')
@@ -872,7 +864,6 @@ async function startCase() {
   }
   const selected = selectedPhoto.value
   if (!selected?.path || busy.value) return
-  if (!requireDiseaseModel(selected.crop)) return
   // #ifdef H5
   if (mode.value === 'live' && navigator.onLine === false) {
     waitingForNetwork.value = true
@@ -883,10 +874,10 @@ async function startCase() {
   rememberDraft()
   scanPhoto.value = selected.path
   busy.value = true
-  busyText.value = mode.value === 'preview' ? '正在保存本次观察…' : '正在上传并识别照片…'
+  busyText.value = mode.value === 'preview' ? '正在保存本次观察…' : '正在上传并处理照片…'
   error.value = ''
   try {
-    current.value = await upload('/api/cases', selected.path, { crop: selected.crop })
+    current.value = await upload('/api/cases', selected.path, {})
     clearComposer()
     lastPhotoCase.value = current.value
     viewPath.value = showResult(viewPath.value, current.value.id)
@@ -957,6 +948,30 @@ async function retryRecognition() {
   } finally {
     busy.value = false
   }
+}
+async function confirmPhotoCrop(imageId: string, cropId: string, manualTrial = false) {
+  if (!current.value || busy.value) return
+  if (manualTrial && !manualTrialCrops.value.some((item) => item.id === cropId)) return
+  busy.value = true
+  busyText.value = manualTrial ? '正在试用叶病模型…' : '正在核对照片并更新结果…'
+  try {
+    current.value = await request<CaseRecord>(
+      `/api/cases/${current.value.id}/images/${imageId}/crop`,
+      'POST',
+      { crop: cropId, ...(manualTrial ? { manual_trial: true, leaf_confirmed: true } : {}) },
+    )
+    lastPhotoCase.value = current.value
+    await refresh()
+  } catch (value) {
+    showError(value)
+  } finally {
+    busy.value = false
+  }
+}
+function openResultScope() {
+  if (!current.value?.crop) return
+  crop.value = current.value.crop
+  recognitionScope.value = 'disease'
 }
 async function addPhoto(path: string) {
   if (!current.value || busy.value) return
@@ -1096,32 +1111,22 @@ function chooseChatPhoto(source: 'album' | 'camera' = 'album') {
       }
       chatPhoto.value = result.tempFilePaths[0]
       const context = chatPhotoContext(current.value)
-      photoCrop.value = context.crop
       photoStage.value = context.stage
       photoVariety.value = context.variety
-      if (current.value?.crop && diseaseModelReady(meta.value?.models || [], current.value.crop)) {
-        confirmChatPhoto()
-      } else {
-        photoDialogOpen.value = true
-      }
+      confirmChatPhoto()
     },
     fail: (error) => {
       if (!error.errMsg?.includes('cancel')) showToast('未能打开图片选择，请检查权限')
     },
   })
 }
-async function confirmChatPhoto(selectedCrop: Crop | null = photoCrop.value) {
+async function confirmChatPhoto() {
   if (!user.value) {
     requestConsultationLogin('continue', null, undefined, current.value)
     return
   }
-  if (!chatPhoto.value || busy.value || !selectedCrop) return
-  if (!requireDiseaseModel(selectedCrop)) {
-    photoDialogOpen.value = true
-    return
-  }
-  photoCrop.value = selectedCrop
-  if (!current.value || current.value.is_demo) await startConsultation(selectedCrop)
+  if (!chatPhoto.value || busy.value) return
+  if (!current.value || current.value.is_demo) await startConsultation()
   if (!current.value) return
   scanPhoto.value = chatPhoto.value
   busy.value = true
@@ -1129,7 +1134,6 @@ async function confirmChatPhoto(selectedCrop: Crop | null = photoCrop.value) {
   error.value = ''
   try {
     current.value = await upload(`/api/cases/${current.value.id}/images`, chatPhoto.value, {
-      crop: selectedCrop,
       stage: photoStage.value,
       variety: photoVariety.value,
     })
@@ -1139,7 +1143,6 @@ async function confirmChatPhoto(selectedCrop: Crop | null = photoCrop.value) {
         current.value.images[current.value.images.length - 1].id,
       ]),
     ]
-    photoDialogOpen.value = false
     chatPhoto.value = ''
     viewPath.value = showChat(viewPath.value, current.value.id)
     await refresh()
@@ -1917,8 +1920,6 @@ function newFromDrawer() {
                 @open="openConversation"
                 @history="navigate('history')"
                 @library="openCropLibrary"
-                :crop="crop"
-                :models="meta?.models || []"
                 :busy="busy"
                 :loading="refreshing || !meta"
                 :last-result="lastPhotoCase"
@@ -1926,11 +1927,7 @@ function newFromDrawer() {
                 :paused-upload="pausedUpload"
                 @retry-upload="startCase"
                 @result="restoreResult"
-                @crop="chooseCrop"
-                @ask="startConsultation($event)"
                 @capture="choosePhoto"
-                @identify-crop="openCropLookup"
-                @scope="recognitionScope = $event"
                 @resume="openPhotoConsultation"
             /></template>
 
@@ -2050,10 +2047,15 @@ function newFromDrawer() {
         :record="current"
         :receipt="currentReceipt"
         :busy="busy"
+        :crop-options="correctionCrops"
+        :owner-manual-trial="manualTrialCrops.length > 0"
+        :manual-trial-crops="manualTrialCrops"
         @photo="viewPhoto"
         @source="openSource"
         @edit="editCase"
         @retry="retryRecognition"
+        @confirm-crop="confirmPhotoCrop"
+        @scope="openResultScope"
       />
       <template #footer>
         <view v-if="!inspecting" class="result-footer">
@@ -2142,15 +2144,6 @@ function newFromDrawer() {
     />
     <!-- #endif -->
 
-    <ChatPhotoDialog
-      v-if="photoDialogOpen"
-      :photo="chatPhoto"
-      :crop="photoCrop"
-      :diagnosis-models="meta?.models || []"
-      :busy="busy"
-      @close="photoDialogOpen = false"
-      @confirm="confirmChatPhoto"
-    />
     <UiDialog
       v-if="selectedCard"
       :title="selectedCard.title"

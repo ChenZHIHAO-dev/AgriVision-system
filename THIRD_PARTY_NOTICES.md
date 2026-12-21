@@ -11,7 +11,7 @@
 - 构建工具：@resvg/resvg-js 2.6.2（仅开发依赖，不进入客户端运行时）
 - 重建：npm ci 后运行 npm run icons。仅打包本项目使用的图标。
 
-作物插图由项目脚本 scripts/generate_assets.py 生成。完整数据集和模型权重不随前端发布；经授权展示的病害示例图见下方独立声明和逐图来源清单。
+当前七种作物的可编辑SVG及360×330 PNG由 `scripts/build-crop-art.mjs` 生成。`scripts/generate_assets.py` 保留早期小麦、玉米、花生图标及旧插图生成记录，不能用它覆盖当前七种作物插图。完整数据集和模型权重不随前端发布；经授权展示的病害示例图见下方独立声明和逐图来源清单。
 
 
 ## 软件与模型的数据来源
@@ -68,9 +68,9 @@ Tyr Wiesner-Hanks、Ethan L. Stewart、Nicholas Kaczmar、Chad DeChant、Harvey 
 
 ## 作物图鉴的真实照片
 
-`apps/client/src/static/crop-photos/` 使用真实摄影：九张来自 Pexels，花生植株叶片来自 Aishwarya Manvikar、A. Padmanabha Reddy 的 Mendeley Data V3（原图 `healthy leaf/IMG_0308.JPG`，CC BY 4.0）。Pexels 图片按 [Pexels License](https://www.pexels.com/license/) 用于本项目网页与 App 内容：允许下载、使用和修改，不代表作者认可本项目；不将这些图片作为图库或壁纸素材单独出售或再分发。该许可不由项目代码许可替代。
+`apps/client/src/static/crop-photos/` 使用真实摄影：九张来源照片来自 Pexels，花生植株叶片来自 Aishwarya Manvikar、A. Padmanabha Reddy 的 Mendeley Data V3（原图 `healthy leaf/IMG_0308.JPG`，CC BY 4.0）；胡萝卜、萝卜照片还使用 Wikimedia Commons 的逐图开放许可素材。拼接图是对应来源照片的派生品，不作为新增独立原图统计。Commons每张原图及派生图的作者、CC BY-SA/CC0等具体许可见逐图JSON，不统一改授项目许可。Pexels 图片按 [Pexels License](https://www.pexels.com/license/) 用于本项目网页与 App 内容：允许下载、使用和修改，不代表作者认可本项目；不将这些图片作为图库或壁纸素材单独出售或再分发。该许可不由项目代码许可替代。
 
-图片作者、原始发布页、下载地址、文件 SHA-256 和处理记录见 [逐图来源清单](docs/crop-photo-sources.json)，中文对应说明见 [模型与数据现状](docs/model-status.md)。图鉴的“实拍图片与署名”入口也提供逐张作者与来源。2026-11-27 核验。
+图片作者、原始发布页、下载地址、文件 SHA-256 和处理记录见 [逐图来源清单](docs/crop-photo-sources.json)，中文对应说明见 [模型与数据现状](docs/model-status.md)。图鉴的“实拍图片与署名”入口也提供逐张作者与来源；核验日期以逐图记录为准。
 
 处理仅包括方向校正、裁剪、缩小、JPEG 压缩和两张照片斜切拼接，没有生成、修补或增强植物形态。花生相关衍生图片保留 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名及来源说明；与 Pexels 图片拼接不改变原来源的各自权利。图鉴照片展示植株与收获部位，不作为识别准确率证据，也不暗示同一品种或同一株。原尺寸下载只留本地忽略目录；前端仅包含页面所需的压缩版本。
 

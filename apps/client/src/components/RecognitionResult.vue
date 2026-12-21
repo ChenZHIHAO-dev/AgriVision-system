@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import RecognitionSummary from './RecognitionSummary.vue'
 import DetectedPhoto from './DetectedPhoto.vue'
@@ -7,15 +7,78 @@ import ContentReference from './ContentReference.vue'
 import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
 import { dateLabel, statusLabel } from '../lib/options'
-const props = defineProps<{ record: CaseRecord; receipt?: RecognitionReceipt; busy: boolean }>()
-const emit = defineEmits<{ photo: [id?: string]; source: [source: Source]; edit: []; retry: [] }>()
+const props = defineProps<{
+  record: CaseRecord
+  receipt?: RecognitionReceipt
+  busy: boolean
+  cropOptions?: { id: string; name: string }[]
+  ownerManualTrial?: boolean
+  manualTrialCrops?: { id: string; name: string }[]
+}>()
+const emit = defineEmits<{
+  photo: [id?: string]
+  source: [source: Source]
+  edit: []
+  retry: []
+  'confirm-crop': [imageId: string, cropId: string, manualTrial?: boolean]
+  scope: []
+}>()
 const details = ref(false)
+const correctingCrop = ref(false)
+const manualTrialOpen = ref(false)
+const leafConfirmed = ref(false)
 const photoEvidence = computed(() => {
   const id = props.record.images[props.record.images.length - 1]?.id
   return (props.receipt || props.record.recognition)?.image_results?.find(
     (image) => image.image_id === id,
   )
 })
+const routing = computed(() => photoEvidence.value?.routing)
+const manualTrialAllowed = computed(() => {
+  if (!props.ownerManualTrial || props.record.is_demo || !props.manualTrialCrops?.length)
+    return false
+  const photo = props.record.images.find((item) => item.id === photoEvidence.value?.image_id)
+  return (
+    !!photo &&
+    photo.quality?.issues?.length === 0 &&
+    photoEvidence.value?.quality_issues?.length === 0
+  )
+})
+watch(
+  () => [props.record.id, photoEvidence.value?.image_id, manualTrialAllowed.value],
+  () => {
+    manualTrialOpen.value = false
+    leafConfirmed.value = false
+  },
+)
+function confirmCrop(id: string) {
+  const imageId = photoEvidence.value?.image_id
+  if (imageId && !props.busy) emit('confirm-crop', imageId, id)
+}
+function toggleCropCorrection() {
+  correctingCrop.value = !correctingCrop.value
+  manualTrialOpen.value = false
+  leafConfirmed.value = false
+}
+function toggleManualTrial() {
+  manualTrialOpen.value = !manualTrialOpen.value
+  correctingCrop.value = false
+  leafConfirmed.value = false
+}
+function confirmManualTrial(id: string) {
+  const imageId = photoEvidence.value?.image_id
+  if (
+    imageId &&
+    !props.busy &&
+    manualTrialAllowed.value &&
+    leafConfirmed.value &&
+    props.manualTrialCrops?.some((item) => item.id === id)
+  ) {
+    emit('confirm-crop', imageId, id, true)
+    manualTrialOpen.value = false
+    leafConfirmed.value = false
+  }
+}
 const score = computed(() =>
   props.record.images.length === 1 &&
   props.record.status === 'identified' &&
@@ -53,6 +116,16 @@ const retryable = computed(
         ></view
       >
       <view class="result-copy">
+        <text v-if="routing?.crop_id" class="photo-route">
+          {{ routing.crop_name }} · {{ routing.organ_name }} ·
+          {{
+            routing.crop_source === 'model'
+              ? '自动识别'
+              : routing.crop_source === 'user_manual_trial'
+                ? '手动试用（实验）'
+                : '已核对作物'
+          }}
+        </text>
         <view class="result-state"
           ><text>{{ statusLabel(record.status) }}</text
           ><text v-if="record.experimental">实验识别</text></view
@@ -65,6 +138,91 @@ const retryable = computed(
           ></view
         >
         <text class="diagnosis-summary">{{ record.advice.summary }}</text>
+        <view
+          v-if="record.status === 'needs_crop_confirmation' && routing?.crop_candidates.length"
+          class="crop-confirmation"
+        >
+          <text>这张照片更像哪种作物？</text>
+          <view
+            ><button
+              v-for="item in routing.crop_candidates"
+              :key="item.id"
+              class="button quiet"
+              :disabled="busy"
+              @click="confirmCrop(item.id)"
+            >
+              {{ item.name }}
+            </button></view
+          >
+        </view>
+        <view v-if="photoEvidence && !record.is_demo" class="crop-correction">
+          <button
+            class="text-button"
+            :disabled="busy"
+            :aria-expanded="correctingCrop"
+            @click="toggleCropCorrection"
+          >
+            {{ routing?.crop_id ? '识别错了？更正作物' : '手动核对作物' }}
+          </button>
+          <view
+            v-if="correctingCrop"
+            class="crop-confirmation"
+            role="group"
+            aria-label="更正照片中的作物"
+          >
+            <button
+              v-for="item in cropOptions || []"
+              :key="item.id"
+              class="button quiet"
+              :disabled="busy"
+              @click="confirmCrop(item.id)"
+            >
+              {{ item.name }}
+            </button>
+          </view>
+          <button v-if="record.crop" class="text-button" :disabled="busy" @click="emit('scope')">
+            查看识别范围
+          </button>
+          <button
+            v-if="manualTrialAllowed"
+            class="text-button"
+            :disabled="busy"
+            :aria-expanded="manualTrialOpen"
+            @click="toggleManualTrial"
+          >
+            手动试用叶病模型（实验）
+          </button>
+          <view
+            v-if="manualTrialAllowed && manualTrialOpen"
+            class="crop-confirmation"
+            role="group"
+            aria-label="手动试用叶病模型"
+          >
+            <text>实验模型可能误判。确认照片主体是叶片，再选择作物。</text>
+            <button
+              class="button quiet"
+              :disabled="busy"
+              :aria-pressed="leafConfirmed"
+              @click="leafConfirmed = !leafConfirmed"
+            >
+              我确认这是叶片近照
+            </button>
+            <view>
+              <button
+                v-for="item in manualTrialCrops || []"
+                :key="item.id"
+                class="button quiet"
+                :disabled="busy || !leafConfirmed"
+                @click="confirmManualTrial(item.id)"
+              >
+                {{ item.name }}
+              </button>
+            </view>
+          </view>
+          <text v-if="photoEvidence.manual_trial" class="photo-route">
+            已按你确认的作物与叶片试用模型，原自动判断记录继续保留。
+          </text>
+        </view>
         <ContentReference kind="recognition" />
         <text v-if="score !== null" class="score-explanation"
           >分数用于比较候选类别，不代表确诊概率。</text
@@ -122,6 +280,28 @@ const retryable = computed(
   </view>
 </template>
 <style scoped>
+.photo-route {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.crop-confirmation {
+  margin: 12px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.crop-confirmation > view,
+.crop-confirmation[role='group'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.crop-correction {
+  margin: 8px 0;
+  font-size: 12px;
+}
 .recognition-result {
   max-width: 1060px;
   margin: 0 auto;

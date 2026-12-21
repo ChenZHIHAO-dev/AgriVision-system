@@ -11,7 +11,7 @@ const root = process.cwd()
 const compiled = await build({
   stdin: {
     contents:
-      "export { default as Dialog } from './apps/client/src/components/ChatPhotoDialog.vue'; export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { crops,mentionedCrops,diseaseModelReady } from './apps/client/src/lib/crops.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
+      "export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { crops,mentionedCrops,diseaseModelReady } from './apps/client/src/lib/crops.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { default as Result } from './apps/client/src/components/RecognitionResult.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
     resolveDir: root,
   },
   bundle: true,
@@ -28,7 +28,7 @@ const compiled = await build({
           loader: 'js',
         }))
         builder.onLoad({ filter: /\.vue$/ }, async ({ path: filename }) => {
-          if (filename.endsWith('AppIcon.vue'))
+          if (filename.endsWith('AppIcon.vue') || filename.endsWith('DetectedPhoto.vue'))
             return { contents: 'export default { render: () => null }', loader: 'js' }
           if (filename.endsWith('UiDialog.vue'))
             return {
@@ -86,106 +86,6 @@ test('compact headers apply only to entry pages, preserving conversation and his
   assert.equal(compactPageHeader('history', false), false)
 })
 
-test('unknown crop dialog requires an explicit choice and offers a text-only exit', async () => {
-  const window = new Window()
-  const originals = new Map()
-  for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
-    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, {
-      configurable: true,
-      value: name === 'window' ? window : window[name],
-    })
-  }
-  const { createApp, h, nextTick, Dialog, ref } = load()
-  const chosen = [],
-    closed = []
-  const visible = ref(true),
-    photo = ref('first-photo'),
-    busy = ref(false),
-    models = ref(
-      ['wheat', 'maize', 'peanut', 'cucumber', 'tomato'].map((crop) => ({ crop, ready: true })),
-    )
-  const host = document.createElement('div')
-  document.body.append(host)
-  const app = createApp({
-    setup: () => () =>
-      visible.value
-        ? h(Dialog, {
-            photo: photo.value,
-            diagnosisModels: models.value,
-            busy: busy.value,
-            onConfirm: (crop) => chosen.push(crop),
-            onClose: () => closed.push(true),
-          })
-        : null,
-  })
-  try {
-    app.mount(host)
-    const confirm = () => host.querySelector('.button.primary')
-    assert.equal(confirm().disabled, true)
-    assert.equal(host.querySelectorAll('[aria-pressed="true"]').length, 0)
-    assert.deepEqual(
-      [...host.querySelectorAll('.photo-crop-choices button')].map((button) =>
-        button.textContent.trim(),
-      ),
-      ['小麦', '玉米', '花生', '黄瓜', '番茄', '胡萝卜', '萝卜（含白萝卜）'],
-    )
-    confirm().click()
-    assert.deepEqual(chosen, [])
-    host.querySelectorAll('.photo-crop-choices button')[1].click()
-    await nextTick()
-    assert.equal(confirm().disabled, false)
-    confirm().click()
-    assert.deepEqual(chosen, ['maize'])
-    for (const [index, crop] of [
-      [3, 'cucumber'],
-      [4, 'tomato'],
-    ]) {
-      host.querySelectorAll('.photo-crop-choices button')[index].click()
-      await nextTick()
-      confirm().click()
-      assert.equal(chosen.at(-1), crop)
-    }
-    for (const [index, crop] of [
-      [5, 'carrot'],
-      [6, 'radish'],
-    ]) {
-      host.querySelectorAll('.photo-crop-choices button')[index].click()
-      await nextTick()
-      const before = chosen.length
-      assert.equal(confirm().disabled, true)
-      assert.ok(host.textContent.includes('病害模型暂未接入'))
-      confirm().click()
-      assert.equal(chosen.length, before)
-      models.value.push({ crop, ready: true })
-      await nextTick()
-      confirm().click()
-      assert.equal(chosen.at(-1), crop)
-    }
-    busy.value = true
-    await nextTick()
-    assert.equal(confirm().disabled, true)
-    busy.value = false
-    await nextTick()
-    host.querySelector('.button.quiet').click()
-    assert.equal(closed.length, 1)
-    visible.value = false
-    await nextTick()
-    photo.value = 'second-photo'
-    visible.value = true
-    await nextTick()
-    assert.equal(confirm().disabled, true)
-    assert.equal(host.querySelectorAll('[aria-pressed="true"]').length, 0)
-  } finally {
-    app.unmount()
-    await window.happyDOM.close()
-    for (const [name, original] of originals) {
-      if (original) Object.defineProperty(globalThis, name, original)
-      else delete globalThis[name]
-    }
-  }
-})
-
 test('computer photo upload stays a file picker even when its window becomes narrow', () => {
   const { desktopPhotoUpload } = load()
   for (const platform of ['windows', 'mac', 'linux'])
@@ -193,7 +93,7 @@ test('computer photo upload stays a file picker even when its window becomes nar
   for (const platform of ['ios', 'android']) assert.equal(desktopPhotoUpload(platform), false)
 })
 
-test('only explicit photo controls activate upload; phone keeps camera and album choices', async () => {
+test('automatic photo entry has no crop or organ choices and uses explicit camera/upload controls', async () => {
   const window = new Window(),
     originals = new Map()
   for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
@@ -206,45 +106,30 @@ test('only explicit photo controls activate upload; phone keeps camera and album
   const { createApp, h, ref, nextTick, PhotoCapture } = load()
   const desktop = ref(true),
     busy = ref(false),
-    calls = [],
-    scopes = [],
-    selectedCrop = ref('wheat'),
-    models = ref([{ crop: 'wheat', ready: true }]),
-    asks = []
+    loading = ref(false),
+    calls = []
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
     render: () =>
       h(PhotoCapture, {
-        crop: selectedCrop.value,
-        models: models.value,
-        onAsk: (crop) => asks.push(crop),
         busy: busy.value,
-        loading: false,
+        loading: loading.value,
         desktopWeb: desktop.value,
-        onCapture: (x) => calls.push(x),
-        onScope: (kind) => scopes.push(kind),
+        onCapture: (source) => calls.push(source),
       }),
   })
   try {
     app.mount(host)
-    const area = host.querySelector('.capture-upload-area')
-    assert.equal(host.querySelector('.crop-choices'), null)
-    host.querySelector('.crop-picker').click()
-    await nextTick()
-    assert.equal(host.querySelectorAll('.crop-choices button').length, 7)
-    host.querySelector('.crop-choices button').click()
-    await nextTick()
-    assert.equal(host.querySelector('.crop-choices'), null)
-    host.querySelector('[aria-label="查看小麦识别范围"]').click()
-    host.querySelector('[aria-label="查看作物识别范围"]').click()
-    assert.deepEqual(scopes, ['disease', 'crop'])
-    assert.deepEqual(calls, [])
-    assert.notEqual(area.tagName, 'BUTTON')
-    const capture = host.querySelector('.capture-primary')
-    assert.ok(capture.getAttribute('aria-label').includes('电脑'))
+    assert.equal(host.querySelector('.crop-picker'), null)
+    assert.equal(host.querySelector('[aria-label="选择照片部位"]'), null)
+    assert.equal(host.querySelector('.crop-lookup-link'), null)
+    assert.ok(host.textContent.includes('对准病症部位，保持清晰、光线充足'))
+    const area = host.querySelector('.capture-upload-area'),
+      capture = host.querySelector('.capture-primary')
     area.querySelector('.camera-description').click()
-    assert.deepEqual(calls, [], 'descriptive artwork does not trigger file picking')
+    assert.deepEqual(calls, [])
+    assert.equal(capture.disabled, false)
     capture.click()
     assert.deepEqual(calls, ['album'])
     assert.equal(host.querySelector('.album-button'), null)
@@ -252,30 +137,118 @@ test('only explicit photo controls activate upload; phone keeps camera and album
     await nextTick()
     assert.equal(capture.disabled, true)
     busy.value = false
+    loading.value = true
+    await nextTick()
+    assert.equal(capture.disabled, true)
+    loading.value = false
     desktop.value = false
     await nextTick()
     capture.click()
     host.querySelector('.album-button').click()
     assert.deepEqual(calls, ['album', 'camera', 'album'])
-    for (const id of ['carrot', 'radish']) {
-      selectedCrop.value = id
-      await nextTick()
-      const before = calls.length
-      assert.equal(capture.disabled, true)
-      assert.equal(host.querySelector('.album-button').disabled, true)
-      assert.ok(host.textContent.includes('病害模型暂未接入'))
-      capture.click()
-      assert.equal(calls.length, before)
-      host.querySelector('.recognition-scope .text-button').click()
-      assert.equal(asks.at(-1), id)
-      models.value.push({ crop: id, ready: true })
-      await nextTick()
-      assert.equal(capture.disabled, false)
-      capture.click()
-      assert.equal(calls.length, before + 1)
-    }
     for (const button of area.querySelectorAll('button'))
       assert.equal(button.querySelector('button'), null)
+  } finally {
+    app.unmount()
+    await window.happyDOM.close()
+    for (const [name, value] of originals)
+      value ? Object.defineProperty(globalThis, name, value) : delete globalThis[name]
+  }
+})
+
+test('crop confirmation appears after a photo, offers two candidates and keeps correction collapsed', async () => {
+  const window = new Window(),
+    originals = new Map()
+  for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: name === 'window' ? window : window[name],
+    })
+  }
+  const { createApp, h, ref, nextTick, Result } = load(),
+    calls = [],
+    busy = ref(false)
+  const routing = {
+    crop_id: null,
+    crop_name: '作物待确认',
+    crop_source: 'model',
+    crop_model_version: 'test-crop',
+    organ: 'unknown',
+    organ_name: '部位待判断',
+    organ_source: 'unavailable',
+    organ_status: 'unavailable',
+    decision: 'crop_uncertain',
+    crop_candidates: [
+      { id: 'radish', name: '萝卜', score: 0.51 },
+      { id: 'rapeseed', name: '油菜', score: 0.48 },
+    ],
+  }
+  const receipt = {
+    status: 'needs_crop_confirmation',
+    image_received: true,
+    image_count: 1,
+    outcome: 'crop_confirmation_needed',
+    summary: '未确认作物',
+    candidates: [],
+    model_version: null,
+    disease_id: null,
+    experimental: false,
+    next_steps: [],
+    image_results: [
+      {
+        image_id: 'photo-one',
+        image_index: 1,
+        status: 'needs_crop_confirmation',
+        title: '请核对',
+        model_version: null,
+        candidates: [],
+        quality_issues: [],
+        routing,
+      },
+    ],
+  }
+  const record = {
+    id: 'case-one',
+    crop: null,
+    crop_name: '作物待识别',
+    created_at: '2026-12-20T00:00:00Z',
+    status: 'needs_crop_confirmation',
+    title: '请核对作物',
+    candidates: [],
+    is_demo: false,
+    images: [{ id: 'photo-one' }],
+    advice: { summary: '作物暂不能可靠确认', actions: [], products: [], sources: [] },
+    recognition: receipt,
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () =>
+      h(Result, {
+        record,
+        receipt,
+        busy: busy.value,
+        cropOptions: [{ id: 'maize', name: '玉米' }],
+        onConfirmCrop: (image, crop) => calls.push([image, crop]),
+      }),
+  })
+  try {
+    app.mount(host)
+    const candidates = host.querySelectorAll('.crop-confirmation button')
+    assert.equal(candidates.length, 2)
+    assert.equal(host.querySelector('[aria-label="更正照片中的作物"]'), null)
+    candidates[0].click()
+    assert.deepEqual(calls, [['photo-one', 'radish']])
+    host.querySelector('.crop-correction button').click()
+    await nextTick()
+    assert.equal(
+      host.querySelector('[aria-label="更正照片中的作物"] button').textContent.trim(),
+      '玉米',
+    )
+    busy.value = true
+    await nextTick()
+    assert.equal(candidates[0].disabled, true)
   } finally {
     app.unmount()
     await window.happyDOM.close()
@@ -508,4 +481,127 @@ test('crop names use longest spans and keep red-radish ambiguity explicit', () =
   assert.equal(diseaseModelReady([{ crop: 'carrot', ready: true }], 'radish'), false)
   assert.equal(diseaseModelReady([{ crop: 'radish', ready: false }], 'radish'), false)
   assert.equal(diseaseModelReady([{ crop: 'radish', ready: true }], 'radish'), true)
+})
+
+test('owner manual leaf trial is post-photo, explicit, quality-bound and resets on lost permission', async () => {
+  const window = new Window(),
+    originals = new Map()
+  for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: name === 'window' ? window : window[name],
+    })
+  }
+  const { createApp, h, ref, nextTick, Result } = load()
+  const owner = ref(false),
+    busy = ref(false),
+    models = ref([]),
+    calls = []
+  const record = ref({
+    id: 'case-trial',
+    crop: 'maize',
+    crop_name: '玉米',
+    created_at: '2026-12-20T00:00:00Z',
+    status: 'needs_leaf_photo',
+    title: '部位未确认',
+    candidates: [],
+    is_demo: false,
+    images: [{ id: 'photo-trial', quality: { issues: [] } }],
+    advice: { summary: '需要补充叶片照片', actions: [], products: [], sources: [] },
+    recognition: {
+      image_results: [
+        {
+          image_id: 'photo-trial',
+          image_index: 1,
+          status: 'needs_leaf_photo',
+          title: '部位未确认',
+          candidates: [],
+          quality_issues: [],
+          routing: {
+            crop_id: 'maize',
+            crop_name: '玉米',
+            crop_source: 'model',
+            crop_candidates: [],
+            organ: 'unknown',
+            organ_name: '部位待判断',
+            organ_source: 'model',
+            organ_status: 'unvalidated',
+          },
+        },
+      ],
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () =>
+      h(Result, {
+        record: record.value,
+        busy: busy.value,
+        ownerManualTrial: owner.value,
+        manualTrialCrops: models.value,
+        onConfirmCrop: (...args) => calls.push(args),
+      }),
+  })
+  const button = (label) =>
+    [...host.querySelectorAll('button')].find((item) => item.textContent.trim() === label)
+  try {
+    app.mount(host)
+    models.value = [{ id: 'maize', name: '玉米' }]
+    await nextTick()
+    assert.equal(button('手动试用叶病模型（实验）'), undefined)
+    owner.value = true
+    await nextTick()
+    assert.ok(button('手动试用叶病模型（实验）'))
+    assert.equal(host.querySelector('[aria-label="手动试用叶病模型"]'), null)
+    button('手动试用叶病模型（实验）').click()
+    await nextTick()
+    assert.equal(button('玉米').disabled, true)
+    button('玉米').click()
+    assert.deepEqual(calls, [])
+    button('我确认这是叶片近照').click()
+    await nextTick()
+    busy.value = true
+    await nextTick()
+    assert.equal(button('玉米').disabled, true)
+    busy.value = false
+    await nextTick()
+    assert.equal(button('玉米').disabled, false)
+    button('玉米').click()
+    assert.deepEqual(calls, [['photo-trial', 'maize', true]])
+    await nextTick()
+    assert.equal(host.querySelector('[aria-label="手动试用叶病模型"]'), null)
+    assert.equal(record.value.recognition.image_results[0].routing.organ_status, 'unvalidated')
+    button('手动试用叶病模型（实验）').click()
+    await nextTick()
+    button('我确认这是叶片近照').click()
+    await nextTick()
+    owner.value = false
+    await nextTick()
+    assert.equal(button('手动试用叶病模型（实验）'), undefined)
+    owner.value = true
+    await nextTick()
+    assert.equal(host.querySelector('[aria-label="手动试用叶病模型"]'), null)
+    button('手动试用叶病模型（实验）').click()
+    await nextTick()
+    assert.equal(button('玉米').disabled, true)
+    record.value.images[0].quality.issues = ['照片模糊']
+    await nextTick()
+    assert.equal(button('手动试用叶病模型（实验）'), undefined)
+    record.value.images[0].quality.issues = []
+    record.value.recognition.image_results[0].quality_issues = ['照片过暗']
+    await nextTick()
+    assert.equal(button('手动试用叶病模型（实验）'), undefined)
+    record.value.recognition.image_results[0].quality_issues = []
+    record.value.is_demo = true
+    await nextTick()
+    assert.equal(button('手动试用叶病模型（实验）'), undefined)
+    assert.equal(calls.length, 1)
+  } finally {
+    app.unmount()
+    await window.happyDOM.close()
+    for (const [name, original] of originals)
+      original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]
+  }
 })

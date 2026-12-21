@@ -13,6 +13,9 @@ function state(status: string) {
         uncertain: '未判明',
         needs_retake: '需补拍',
         needs_model: '模型未就绪',
+        needs_crop_confirmation: '待核对作物',
+        needs_leaf_photo: '需叶片近照',
+        unsupported_crop_disease: '模型未覆盖',
         model_error: '需重试',
         pending: '待处理',
       } as Record<string, string>
