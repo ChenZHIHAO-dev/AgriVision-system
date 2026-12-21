@@ -71,3 +71,14 @@ def test_nonempty_release_cannot_override_verified_publication(tmp_path):
     fixture["expected"]["source_release"] = "invented-v2"
     with pytest.raises(SourceEvidenceError, match="publication conflicts"):
         verify_source_identity(fixture["record"], fixture["samples"], root=tmp_path, **fixture["expected"])
+
+
+@pytest.mark.parametrize("value", ["not_allowed", "unknown"])
+@pytest.mark.parametrize("fault", ["conflict", "duplicate"])
+def test_non_allowed_values_still_reject_ambiguous_evidence_aliases(tmp_path, value, fault):
+    fixture = source_evidence_fixture(tmp_path)
+    item = fixture["record"]["allowed_uses"]["training"]
+    item["value"] = value
+    item["evidence"] = ["other.txt"] if fault == "conflict" else item["evidence_file"] * 2
+    with pytest.raises(SourceEvidenceError, match="conflicting"):
+        normalize_use(item, root=tmp_path)

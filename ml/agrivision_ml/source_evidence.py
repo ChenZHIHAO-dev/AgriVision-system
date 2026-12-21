@@ -71,6 +71,21 @@ def _references(references, root):
     return sorted(result, key=lambda entry: entry["path"])
 
 
+def _declared_paths(item, root):
+    declared = []
+    for key in PATH_KEYS:
+        if key not in item:
+            continue
+        paths = item[key] if isinstance(item[key], list) else [item[key]]
+        paths = [_path(root, path)[0] for path in paths]
+        if len(set(paths)) != len(paths):
+            raise SourceEvidenceError("conflicting duplicate evidence paths")
+        declared.append(sorted(paths))
+    if any(paths != declared[0] for paths in declared[1:]):
+        raise SourceEvidenceError("conflicting evidence_file/evidence/evidence_path declarations")
+    return declared[0] if declared else []
+
+
 def normalize_use(item, *, root, expected_evidence=None):
     """Return {value, scope, problem, evidence}; unknown never authorizes use.
 
@@ -83,6 +98,7 @@ def normalize_use(item, *, root, expected_evidence=None):
     unknown = {"value": "unknown", "scope": "unknown", "problem": "use_not_recorded", "evidence": {}}
     if not isinstance(item, dict):
         return unknown
+    declared = _declared_paths(item, root)
     value, scope = item.get("value"), item.get("scope")
     if value not in ("allowed", "not_allowed", "unknown"):
         return {**unknown, "problem": "value_not_recognised"}
@@ -91,26 +107,13 @@ def normalize_use(item, *, root, expected_evidence=None):
     try:
         if scope not in SCOPES:
             raise SourceEvidenceError("scope_not_recognised")
-        declared = []
-        for key in PATH_KEYS:
-            if key not in item:
-                continue
-            paths = item[key] if isinstance(item[key], list) else [item[key]]
-            if not paths:
-                raise SourceEvidenceError("evidence_incomplete: no evidence file")
-            paths = [_path(root, path)[0] for path in paths]
-            if len(set(paths)) != len(paths):
-                raise SourceEvidenceError("conflicting duplicate evidence paths")
-            declared.append(sorted(paths))
         if not declared:
             raise SourceEvidenceError("evidence_incomplete: no evidence file")
-        if any(paths != declared[0] for paths in declared[1:]):
-            raise SourceEvidenceError("conflicting evidence_file/evidence/evidence_path declarations")
         metadata = {key: _text(item.get(key), key) for key in METADATA_KEYS}
         expected = item.get("evidence_sha256")
-        if not isinstance(expected, dict) or set(expected) != set(declared[0]):
+        if not isinstance(expected, dict) or set(expected) != set(declared):
             raise SourceEvidenceError("evidence_incomplete: expected evidence_sha256 missing")
-        actual = _references([{"path": path, "sha256": expected[path]} for path in declared[0]], root)
+        actual = _references([{"path": path, "sha256": expected[path]} for path in declared], root)
         fixed = _references(expected_evidence, root)
         if actual != fixed:
             raise SourceEvidenceError("conflicting evidence: use does not match fixed source publication")
@@ -119,7 +122,7 @@ def normalize_use(item, *, root, expected_evidence=None):
             raise
         return {**unknown, "scope": scope if scope in SCOPES else "unknown", "problem": str(error)}
     return {"value": "allowed", "scope": scope, "problem": None,
-            "evidence": {"evidence_file": declared[0], "evidence_sha256": {entry["path"]: entry["sha256"] for entry in actual},
+            "evidence": {"evidence_file": declared, "evidence_sha256": {entry["path"]: entry["sha256"] for entry in actual},
                          **metadata, "note": item.get("note")}}
 
 
