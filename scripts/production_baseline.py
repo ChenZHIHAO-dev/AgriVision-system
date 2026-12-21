@@ -18,7 +18,8 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 import hashlib
-from io import BytesIO
+from importlib.metadata import PackageNotFoundError, version
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,8 @@ SCORING_FILES = [
     "ml/agrivision_ml/preprocessing/images.py",
     "ml/agrivision_ml/train.py",
     "services/api/app/imaging.py",
+    "services/api/app/models.py",
+    "services/api/app/crop_recognition.py",
 ]
 MEASURED_POOLS = {"A", "B"}
 COUNTED_POOLS = {"T"}
@@ -62,6 +65,12 @@ def load_json(path):
 def read_rows(path):
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream))
+
+
+def read_table_identity(path):
+    """Parse and identify exactly the same table bytes."""
+    raw = Path(path).read_bytes()
+    return list(csv.DictReader(StringIO(raw.decode("utf-8-sig")))), hashlib.sha256(raw).hexdigest()
 
 
 def quantile(values, fraction):
@@ -114,7 +123,7 @@ def package_identity(folder):
 
 def load_config(path, assets_root):
     config = load_json(path)
-    if config.get("schema_version") != 1:
+    if config.get("schema_version") != 2:
         raise ValueError("Unsupported production-baseline configuration")
     config["config_path"] = Path(path)
     config["config_sha256"] = digest(path)
@@ -151,12 +160,26 @@ def select_rows(config, run):
         with (config["assets_root"] / run["strata_from"]).open(encoding="utf-8-sig", newline="") as stream:
             for extra in csv.DictReader(stream):
                 strata.setdefault(extra["path"], {key: extra.get(key, "") for key in run["strata"]})
-    rights = {}
+    manifest_rows, manifest_sha = read_table_identity(path)
+    rights, rights_sha = defaultdict(list), None
     if run.get("rights_from"):
-        rights = {row["path"]: row for row in read_rows(config["assets_root"] / run["rights_from"])}
-    rows = [{**row, "strata": strata.get(row["path"], {}),
-             "rights": rights.get(row["path"], row)}
-            for row in read_rows(path) if run.get("split") is None or row["split"] == run["split"]]
+        rights_path = config["assets_root"] / run["rights_from"]
+        if rights_path.is_file():
+            rights_rows, rights_sha = read_table_identity(rights_path)
+            for row in rights_rows:
+                rights[row.get("path")].append(row)
+    bindings = load_evaluation_bindings(config)
+    rows = []
+    for row in manifest_rows:
+        if run.get("split") is not None and row["split"] != run["split"]:
+            continue
+        matches = rights.get(row["path"], [])
+        associated = matches[0] if len(matches) == 1 else None
+        reason = "ambiguous_rights_association" if len(matches) > 1 else "missing_rights_association"
+        if associated is not None:
+            reason = authorize_evaluation(run, row, associated, manifest_sha, rights_sha, bindings)
+        rows.append({**row, "strata": strata.get(row["path"], {}), "rights": associated,
+                     "evaluation_authorization": reason})
     if run.get("where"):
         # A stratum value that the manifest does not record is kept only when it is the required value.
         rows = [row for row in rows if all(row["strata"].get(key) == value for key, value in run["where"].items())]
@@ -174,8 +197,11 @@ def input_hashes(config):
     for run in config["runs"]:
         paths.add(run["manifest"])
         paths.update(run[key] for key in ("strata_from", "rights_from") if run.get(key))
-    paths.update(config.get("evaluation_evidence", []))
-    return {name: digest(config["assets_root"] / name) for name in sorted(paths)}
+    for binding in config.get("evaluation_authorizations", []):
+        records = [binding.get("source", {}).get("record", {}), *binding.get("evidence", [])]
+        paths.update(record["path"] for record in records if record.get("path"))
+    return {name: digest(config["assets_root"] / name) if (config["assets_root"] / name).is_file() else None
+            for name in sorted(paths)}
 
 
 def validate_truth(run, rows, labels):
@@ -185,11 +211,113 @@ def validate_truth(run, rows, labels):
             raise ValueError(f"Task labels do not match {run['id']}: {missing}")
 
 
+def bound_content(root, record):
+    """A declared file is evidence only when its exact bytes match the binding."""
+    path = (root / record["path"]).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError("Evidence outside assets root")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != record["sha256"]:
+        raise ValueError("Evidence identity changed")
+    return raw
+
+
+def load_evaluation_bindings(config):
+    """Resolve pre-existing source decisions; this does not issue an authorization."""
+    bindings = []
+    ids = Counter(item.get("id") for item in config.get("evaluation_authorizations", []))
+    for item in config.get("evaluation_authorizations", []):
+        verified = False
+        try:
+            source = item["source"]
+            scope = item["scope"]
+            if (not item["id"] or ids[item["id"]] != 1 or item["decision"] != "allowed"
+                    or item["purpose"] != "evaluation" or not source["id"] or not source["version"]
+                    or not source["identity"] or not item["evidence"]
+                    or not scope["run_ids"] or not scope["labels"]
+                    or scope["pool"] not in MEASURED_POOLS):
+                raise ValueError("Missing affirmative evaluation decision or scope")
+            record = json.loads(bound_content(config["assets_root"], source["record"]))
+            if ("rights_status" in record
+                    and str(record["rights_status"]).strip().lower() not in {"allowed", "evaluation_allowed"}):
+                raise ValueError("Source record does not affirm evaluation rights")
+            if str(record[source["version_field"]]) != source["version"]:
+                raise ValueError("Declared source version does not match the record")
+            if any(record.get(key) != value for key, value in source["identity"].items()):
+                raise ValueError("Source version identity does not match")
+            for evidence in item["evidence"]:
+                bound_content(config["assets_root"], evidence)
+            # Scope files must also exist and retain their bound identities.
+            for key in ("manifest", "rights_table"):
+                bound_content(config["assets_root"], scope[key])
+            verified = True
+        except (AttributeError, KeyError, TypeError, ValueError, OSError):
+            pass
+        bindings.append({"binding": item, "verified": verified})
+    return bindings
+
+
+def authorize_evaluation(run, row, rights, manifest_sha, rights_sha, bindings):
+    """Fail closed on missing, conflicting or out-of-scope source authorization."""
+    for key in ("path", "label", "sha256", "group", "split", "source", "source_version", "revision"):
+        if key in row and key in rights and row[key] != rights[key]:
+            return "conflicting_rights_association"
+    # A licence name is never an affirmative evaluation status.
+    if str(rights.get("rights_status", "")).strip().lower() not in {"allowed", "evaluation_allowed"}:
+        return "rights_status_not_allowed"
+    if ("rights_status" in row
+            and str(row["rights_status"]).strip().lower() not in {"allowed", "evaluation_allowed"}):
+        return "conflicting_rights_status"
+    if any(str(item.get("auto_screened_pending_human", "")).strip().lower() not in {"", "false", "0"}
+           for item in (row, rights)):
+        return "pending_review"
+    relevant = [entry for entry in bindings
+                if entry["binding"].get("source", {}).get("id") == rights.get("source")
+                and run["id"] in entry["binding"].get("scope", {}).get("run_ids", [])]
+    if len(relevant) != 1:
+        return "missing_or_conflicting_source_decision"
+    entry = relevant[0]
+    if not entry["verified"]:
+        return "unverified_source_decision"
+    binding, scope = entry["binding"], entry["binding"]["scope"]
+    if (scope.get("manifest") != {"path": run["manifest"], "sha256": manifest_sha}
+            or scope.get("rights_table") != {"path": run.get("rights_from"), "sha256": rights_sha}
+            or scope.get("pool") != run["pool"] or scope.get("model") != run["model"]
+            or "split" not in scope or scope["split"] != row.get("split")
+            or scope.get("data_root") != run["data_root"]
+            or scope.get("truth") != run.get("truth", "known") or row["label"] not in scope["labels"]
+            or ("source_version" in rights and rights["source_version"] != binding["source"]["version"])):
+        return "outside_evaluation_scope"
+    version_field = binding["source"]["version_field"]
+    if version_field in rights and str(rights[version_field]) != binding["source"]["version"]:
+        return "conflicting_source_version"
+    return "allowed"
+
+
 def evaluation_authorized(config, row):
-    rights = row["rights"]
-    return (rights.get("license") in config.get("evaluation_licenses", [])
-            and rights.get("rights_status", "").lower() not in {"unknown", "pending", "pending_review"}
-            and str(rights.get("auto_screened_pending_human", "")).lower() != "true")
+    return row.get("evaluation_authorization") == "allowed"
+
+
+def read_verified_image(source, data_root, identity):
+    """Read once, verify those bytes, and retain them for preprocessing and warmup."""
+    source, data_root = source.resolve(), data_root.resolve()
+    if (not source.is_relative_to(data_root) or len(identity) != 64
+            or any(char not in "0123456789abcdef" for char in identity)):
+        raise ValueError("Image path or SHA256 identity is invalid")
+    raw = source.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != identity:
+        raise ValueError("Image bytes do not match the manifest SHA256")
+    return raw
+
+
+def probabilities_from_content(content, probabilities, warmup):
+    """All calls receive buffers over one immutable, already-prepared byte string."""
+    content = bytes(content)
+    for _ in range(warmup):
+        probabilities(BytesIO(content))
+    started = perf_counter()
+    scores = probabilities(BytesIO(content))
+    return scores, (perf_counter() - started) * 1000
 
 
 def environment_identity():
@@ -197,10 +325,17 @@ def environment_identity():
     import PIL
     import torch
 
+    dependencies = {}
+    for name in ("torchvision", "timm"):
+        try:
+            dependencies[name] = version(name)
+        except PackageNotFoundError:
+            dependencies[name] = None
     return {"platform": platform.platform(), "machine": platform.machine(),
             "processor": platform.processor(), "cpu_count": os.cpu_count(),
             "python": platform.python_version(), "torch": torch.__version__,
-            "numpy": numpy.__version__, "pillow": PIL.__version__}
+            "numpy": numpy.__version__, "pillow": PIL.__version__, **dependencies,
+            "execution_device": "cpu", "torch_interop_threads": torch.get_num_interop_threads()}
 
 
 def class_counts(rows):
@@ -228,19 +363,19 @@ def train_exposure(config):
 
 def decide(scores, labels, metadata):
     """The API acceptance rule of the production build: threshold, margin and rejection labels."""
-    from ml.agrivision_ml.inference import rejection_indices
+    from ml.agrivision_ml.inference import candidates_from_probabilities, rejection_indices
 
     if metadata.get("ood") is not None:
         raise ValueError("This baseline does not score packages with an OOD configuration")
     rejected = {labels[index] for index in rejection_indices(metadata)}
-    first, second = sorted(range(len(scores)), key=lambda index: scores[index], reverse=True)[:2]
-    accepted = scores[first] >= metadata["threshold"] and scores[first] - scores[second] >= metadata["margin"]
+    first, second = candidates_from_probabilities(scores, labels)[:2]
+    accepted = first["score"] >= metadata["threshold"] and first["score"] - second["score"] >= metadata["margin"]
     reason = None
-    if labels[first] in rejected:
+    if first["id"] in rejected:
         accepted, reason = False, "rejection_label"
     elif not accepted:
         reason = "confidence"
-    return {"predicted": labels[first], "top": scores[first], "second": scores[second],
+    return {"predicted": first["id"], "top": first["score"], "second": second["score"],
             "accepted": accepted, "rejection_reason": reason}
 
 
@@ -293,7 +428,7 @@ def score(records, labels, truth_kind):
     healthy_records = [record for record in records if record["truth"] == "healthy"]
     return {
         "images": len(records), "groups": groups,
-        "top1_accuracy": result["accuracy"],
+        "top1_accuracy": result["accuracy"] if records else None,
         "macro_f1_all_model_classes": result["macro_f1"] if not absent else None,
         "classes_with_truth": present, "classes_without_truth": absent,
         "macro_f1_classes_with_truth": float(np.mean([result["f1"][index[label]] for label in present])) if present else None,
@@ -330,11 +465,12 @@ def protocol_content(config):
             validate_truth(run, rows, identities[run["model"]]["labels"])
         eligible = [row for row in rows if evaluation_authorized(config, row)]
         runs.append({**run, "manifest_sha256": digest(path), "images": len(rows),
-                     "rights_eligible_images": len(eligible), "classes": class_counts(rows)})
+                     "rights_eligible_images": len(eligible), "classes": class_counts(rows),
+                     "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows))})
     config_name = config["config_path"].resolve().relative_to(ROOT).as_posix()
     scoring = {name: digest(ROOT / name) for name in [*SCORING_FILES, config_name]}
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "scope": ("Local proxy diagnostic on a CPU. It is not a production measurement, not a formal acceptance "
                   "and not a release decision. Sealed pools are counted only."),
         "assets_root": str(config["assets_root"]), "threads": config["threads"], "warmup": config["warmup"],
@@ -342,8 +478,9 @@ def protocol_content(config):
         "preprocessing": ("API entry first (EXIF orientation, RGB, quality check, longest side 2400, JPEG quality 90); "
                           "images failing the quality check are not sent to the model. Then each package's own "
                           "input_size, resize and ImageNet normalisation from its metadata.json."),
-        "decision_rule": "Accept when the top score reaches threshold and leads the second score by margin, "
-                         "and the top label is not a rejection label. No OOD score is used.",
+        "decision_rule": "Keep all raw scores, but round candidates to six decimals and sort with stable label-order "
+                         "ties exactly as Predictor/API; accept when the top rounded score reaches threshold, "
+                         "leads the second rounded score by margin and is not a rejection label. No OOD score is used.",
         "exposure_rule": "An image whose bytes appear in the train split of any measured model's training "
                          "manifest is excluded from the scored set and counted.",
         "config": config_name, "scoring_files_sha256": scoring,
@@ -372,7 +509,7 @@ def load_protocol(path):
     if protocol.get("config") is None or protocol.get("assets_root") is None:
         raise ValueError("Protocol is missing its configuration or assets root")
     config = load_config(ROOT / protocol["config"], protocol["assets_root"])
-    if protocol.get("schema_version") != 2:
+    if protocol.get("schema_version") != 3:
         raise ValueError("Legacy protocol is audit-only; freeze a new protocol before measuring")
     for name, expected in protocol["scoring_files_sha256"].items():
         if digest(ROOT / name) != expected:
@@ -394,6 +531,10 @@ def measure_run(protocol, config, run_id, output):
     run = next(item for item in protocol["runs"] if item["id"] == run_id)
     if run["pool"] not in MEASURED_POOLS:
         raise ValueError(f"Pool {run['pool']} is counted only and cannot be measured")
+    _, rows = select_rows(config, run)
+    if not any(evaluation_authorized(config, row) for row in rows):
+        raise ValueError("No explicitly authorized evaluation rows; this pool is count-only")
+    validate_truth(run, rows, protocol["packages"][run["model"]]["labels"])
     import torch
 
     from ml.agrivision_ml.inference import Predictor
@@ -407,8 +548,6 @@ def measure_run(protocol, config, run_id, output):
     rss_before = peak_rss_bytes()
     predictor = Predictor(package_folder(config, run["model"]), "cpu")
     rss_loaded = peak_rss_bytes()
-    _, rows = select_rows(config, run)
-    validate_truth(run, rows, predictor.labels)
     exposed = train_exposure(config)
     data_root = (config["assets_root"] / run["data_root"]).resolve()
     records, failed, retaken, warmed = [], 0, 0, 0
@@ -421,6 +560,7 @@ def measure_run(protocol, config, run_id, output):
                   "exposed_to": sorted(exposed.get(identity, ()))}
         if not evaluation_authorized(config, row):
             record["status"] = "rights_not_authorized"
+            record["authorization_reason"] = row["evaluation_authorization"]
             records.append(record)
             continue
         if record["exposed_to"]:
@@ -429,11 +569,7 @@ def measure_run(protocol, config, run_id, output):
             continue
         entry = perf_counter()
         try:
-            if not source.is_relative_to(data_root) or not source.is_file():
-                raise ValueError("Image missing or outside the declared data root")
-            if digest(source) != identity:
-                raise ValueError("Image bytes do not match the manifest SHA256")
-            raw_content = source.read_bytes()
+            raw_content = read_verified_image(source, data_root, identity)
             content, quality = prepare_image(raw_content)
         except (ValueError, OSError):
             failed += 1
@@ -446,23 +582,16 @@ def measure_run(protocol, config, run_id, output):
             record["status"] = "needs_retake"
             records.append(record)
             continue
-        if warmed < config["warmup"]:
-            # Warm up on authorized bytes, then measure the same image and keep its full vector.
-            for _ in range(config["warmup"]):
-                predictor.probabilities(BytesIO(content))
-                warmed += 1
-            entry = perf_counter()
-            content, quality = prepare_image(source.read_bytes())
-            record["entry_ms"] = (perf_counter() - entry) * 1000
-        begin = perf_counter()
         try:
-            scores = predictor.probabilities(BytesIO(content))
+            scores, model_ms = probabilities_from_content(
+                content, predictor.probabilities, max(0, config["warmup"] - warmed))
+            warmed = config["warmup"]
         except (RuntimeError, ValueError, OSError):
             failed += 1
             record["status"] = "model_error"
             records.append(record)
             continue
-        record["model_ms"] = (perf_counter() - begin) * 1000
+        record["model_ms"] = model_ms
         record["total_ms"] = record["entry_ms"] + record["model_ms"]
         record.update(scores=scores, status="scored", **decide(scores, predictor.labels, predictor.metadata))
         # An unknown input is correct when it is not accepted; a known one when the top label is its truth.
@@ -480,7 +609,8 @@ def measure_run(protocol, config, run_id, output):
         "group_identity": run.get("group_identity", "unverified"),
         "package": {key: protocol["packages"][run["model"]][key] for key in ("version", "weights_sha256", "labels")},
         "manifest": run["manifest"], "manifest_sha256": run["manifest_sha256"],
-        "scoring_commit": protocol["scoring_commit"], "threads": config["threads"],
+        "scoring_commit": protocol["scoring_commit"], "threads": torch.get_num_threads(),
+        "torch_interop_threads": torch.get_num_interop_threads(),
         "device": "cpu", "torch": torch.__version__,
         "listed_images": len(rows), "measured_images": len(scored),
         "excluded_in_train_split": sum(r["status"] == "training_exposed" for r in records),
@@ -524,19 +654,22 @@ def report(protocol_path):
     protocol, _ = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
     lines = ["# 代理基线测量输出", "", f"评分提交：`{protocol['scoring_commit']}`", "",
-             "| 运行 | 模型 | 包版本 | 池 | 清单图片 | 实测 | 训练暴露剔除 | 补拍 | 失败 |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| 运行 | 模型 | 包版本 | 池 | 清单图片 | 实测 | 运行状态 | 训练暴露剔除 | 补拍 | 失败 |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     counted = []
     for run in protocol["runs"]:
         if run["pool"] in COUNTED_POOLS:
             counted.append(run)
             continue
         path = output / run["id"] / "summary.json"
-        if not path.is_file():
-            lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 未测 | - | - | - |")
+        if not path.is_file() or not (path.parent / "predictions.jsonl").is_file():
+            state = "未启动" if not path.parent.exists() else (
+                "空目录，失败/中断待核" if not any(path.parent.iterdir()) else "不完整输出")
+            lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 未测 | {state} | - | - | - |")
             continue
         summary = load_json(path)
         lines.append(f"| {run['id']} | {run['model']} | {summary['package']['version']} | {run['pool']} | "
-                     f"{summary['listed_images']} | {summary['measured_images']} | {summary['excluded_in_train_split']} | "
+                     f"{summary['listed_images']} | {summary['measured_images']} | 完成 | {summary['excluded_in_train_split']} | "
                      f"{summary['needs_retake']} | {summary['failed_requests']} |")
     lines += ["", "## 只计数的池", "", "| 运行 | 清单 | 图片 | 类别数 |", "| --- | --- | --- | --- |"]
     lines += [f"| {run['id']} | {run['manifest']} | {run['images']} | {len(run['classes'])} |" for run in counted]
@@ -548,7 +681,11 @@ def plan(config):
     planned = []
     for run in config["runs"]:
         rows = select_rows(config, run)[1]
-        planned.append({key: run[key] for key in ("id", "model", "pool")} | {"images": len(rows), "classes": class_counts(rows)})
+        planned.append({key: run[key] for key in ("id", "model", "pool")} | {
+            "images": len(rows), "classes": class_counts(rows),
+            "rights_eligible_images": sum(evaluation_authorized(config, row) for row in rows),
+            "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows)),
+        })
     return planned
 
 

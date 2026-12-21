@@ -1,5 +1,8 @@
 """The proxy baseline keeps the API rule, drops exposed images and refuses sealed pools."""
 import importlib.util
+from copy import deepcopy
+import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -113,46 +116,267 @@ def test_input_identity_includes_rights_and_exposure_source_tables(tmp_path):
     assert baseline.input_hashes(config) != before
 
 
-def test_warmup_keeps_all_scores_and_pending_rights_never_open_images(tmp_path, monkeypatch):
-    from app import imaging
+def write_table(path, rows):
+    fields = list(dict.fromkeys(key for row in rows for key in row))
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fields)
+        writer.writeheader()
+        writer.writerows(rows)
 
-    calls = []
 
-    class FakePredictor:
-        labels = ["crop_spot", "healthy"]
-        metadata = disease_metadata()
+def authorization_fixture(tmp_path, status="evaluation_allowed"):
+    row = {"path": "never-open.jpg", "label": "crop_spot", "group": "g", "sha256": "a"*64,
+           "split": "val", "license": "CC BY 4.0", "rights_status": "allowed"}
+    rights = {**row, "source": "synthetic-v1", "source_version": "1"}
+    if status is None:
+        rights.pop("rights_status")
+    else:
+        rights["rights_status"] = status
+    write_table(tmp_path/"manifest.csv", [row])
+    write_table(tmp_path/"rights.csv", [rights])
+    (tmp_path/"source.json").write_text(json.dumps({"version": 1}))
+    (tmp_path/"evidence.txt").write_text("Synthetic fixture only: evaluation allowed for v1")
+    bound = lambda name: {"path": name, "sha256": baseline.digest(tmp_path/name)}
+    run = {"id": "a", "pool": "A", "model": "x", "manifest": "manifest.csv", "split": "val",
+           "data_root": "images", "rights_from": "rights.csv"}
+    binding = {"id": "synthetic", "decision": "allowed", "purpose": "evaluation",
+               "source": {"id": "synthetic-v1", "version": "1", "version_field": "version", "record": bound("source.json"),
+                          "identity": {"version": 1}}, "evidence": [bound("evidence.txt")],
+               "scope": {"run_ids": ["a"], "model": "x", "pool": "A", "split": "val", "truth": "known",
+                         "labels": ["crop_spot"], "data_root": "images", "manifest": bound("manifest.csv"),
+                         "rights_table": bound("rights.csv")}}
+    return {"assets_root": tmp_path, "evaluation_authorizations": [binding]}, run
 
-        def __init__(self, *args):
-            pass
 
-        def probabilities(self, image):
-            calls.append(image.getvalue())
-            return [.9, .1]
+@pytest.mark.parametrize("status", [None, "", " ", "not_allowed", "research_only_dataset_and_upstream_pending",
+                                    "pending_review", "unknown", "denied", "training_allowed"])
+def test_evaluation_status_requires_affirmative_allow_even_with_cc_and_bound_evidence(tmp_path, status):
+    config, run = authorization_fixture(tmp_path, status)
+    selected = baseline.select_rows(config, run)[1]
+    assert selected[0]["evaluation_authorization"] == "rights_status_not_allowed"
+    assert not baseline.evaluation_authorized(config, selected[0])
 
-    monkeypatch.setattr(inference, "Predictor", FakePredictor)
-    monkeypatch.setattr(imaging, "prepare_image", lambda raw: (raw, {"issues": []}))
-    fields = "path,label,group,sha256,split,license\n"
-    rows = []
-    for name in ("first", "second"):
-        image = tmp_path / name
-        image.write_bytes(name.encode())
-        rows.append(f"{name},crop_spot,g,{baseline.digest(image)},val,CC BY 4.0\n")
-    # The pending row points outside the root and cannot be opened even as warmup.
-    rows.append("../never-open,crop_spot,g,unavailable,val,pending\n")
-    (tmp_path / "manifest.csv").write_text(fields + "".join(rows))
-    run = {"id": "a", "pool": "A", "model": "x", "manifest": "manifest.csv", "data_root": ".",
-           "manifest_sha256": baseline.digest(tmp_path / "manifest.csv")}
-    config = {"assets_root": tmp_path, "threads": 2, "warmup": 5, "exposure_manifests": {},
-              "packages": {"x": {"bundle": "."}}, "evaluation_licenses": ["CC BY 4.0"]}
-    package = {"version": "test", "weights_sha256": "test", "labels": FakePredictor.labels}
-    result = baseline.measure_run({"runs": [run], "packages": {"x": package}, "scoring_commit": "test"},
-                                  config, "a", tmp_path / "output")
-    saved = [json.loads(line) for line in (tmp_path / "output/a/predictions.jsonl").read_text().splitlines()]
-    assert len(calls) == 7 and len(saved) == 3
-    assert result["measured_images"] == 2 and result["statuses"]["rights_not_authorized"] == 1
-    assert all(len(row["scores"]) == 2 for row in saved[:2])
-    assert result["score"]["groups"] is None
-    assert "total_ms" in result["latency_ms"]
+
+@pytest.mark.parametrize("status", ["allowed", "evaluation_allowed"])
+def test_explicit_source_decision_and_matching_scope_allow_without_opening_image(tmp_path, status):
+    config, run = authorization_fixture(tmp_path, status)
+    selected = baseline.select_rows(config, run)[1]
+    assert baseline.evaluation_authorized(config, selected[0])
+    assert not (tmp_path/"images/never-open.jpg").exists()
+
+
+def test_missing_and_ambiguous_association_never_fall_back_to_licensed_manifest_row(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    (tmp_path/"rights.csv").unlink()
+    assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "missing_rights_association"
+    rights = {"path": "never-open.jpg", "source": "synthetic-v1", "rights_status": "allowed"}
+    write_table(tmp_path/"rights.csv", [rights, rights])
+    assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "ambiguous_rights_association"
+    del run["rights_from"]
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+@pytest.mark.parametrize("key", ["label", "sha256", "group", "split"])
+def test_association_conflict_rejected_even_when_source_table_hash_is_bound(tmp_path, key):
+    config, run = authorization_fixture(tmp_path)
+    rights = baseline.read_rows(tmp_path/"rights.csv")
+    rights[0][key] = "different"
+    write_table(tmp_path/"rights.csv", rights)
+    config["evaluation_authorizations"][0]["scope"]["rights_table"]["sha256"] = baseline.digest(tmp_path/"rights.csv")
+    assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "conflicting_rights_association"
+
+
+@pytest.mark.parametrize("file", ["evidence.txt", "source.json", "manifest.csv", "rights.csv"])
+def test_bound_evidence_source_and_scope_hash_changes_deny(tmp_path, file):
+    config, run = authorization_fixture(tmp_path)
+    with (tmp_path/file).open("a") as stream:
+        stream.write("\n")
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+def test_source_version_and_conflicting_or_denied_decisions_reject(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    binding = config["evaluation_authorizations"][0]
+    binding["source"]["identity"]["version"] = 2
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+    binding["source"]["identity"]["version"] = 1
+    other = deepcopy(binding)
+    other.update(id="denied", decision="not_allowed")
+    config["evaluation_authorizations"].append(other)
+    assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "missing_or_conflicting_source_decision"
+    config["evaluation_authorizations"] = [other]
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+def test_licence_and_affirmative_status_do_not_substitute_for_source_evidence(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    config["evaluation_authorizations"] = []
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+@pytest.mark.parametrize("key", ["purpose", "evidence", "decision"])
+def test_missing_affirmative_source_decision_fields_reject(tmp_path, key):
+    config, run = authorization_fixture(tmp_path)
+    del config["evaluation_authorizations"][0][key]
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+def test_row_version_conflict_rejects(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    rights = baseline.read_rows(tmp_path/"rights.csv")
+    rights[0]["source_version"] = "2"
+    write_table(tmp_path/"rights.csv", rights)
+    config["evaluation_authorizations"][0]["scope"]["rights_table"]["sha256"] = baseline.digest(tmp_path/"rights.csv")
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+@pytest.mark.parametrize("key,value", [("source", "another-source"), ("rights_status", "not_allowed"),
+                                      ("auto_screened_pending_human", "true")])
+def test_manifest_side_conflicts_cannot_be_overridden_by_an_allowed_source_row(tmp_path, key, value):
+    config, run = authorization_fixture(tmp_path)
+    manifest = baseline.read_rows(tmp_path/"manifest.csv")
+    manifest[0][key] = value
+    write_table(tmp_path/"manifest.csv", manifest)
+    config["evaluation_authorizations"][0]["scope"]["manifest"]["sha256"] = baseline.digest(tmp_path/"manifest.csv")
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+def test_missing_evidence_file_rejects(tmp_path):
+    config, run = authorization_fixture(tmp_path)
+    assert baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+    (tmp_path/"evidence.txt").unlink()
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+@pytest.mark.parametrize("key,value", [("pool", "B"), ("model", "other"), ("split", None),
+                                      ("truth", "unknown"), ("data_root", "other"), ("labels", ["other"])])
+def test_source_decision_does_not_extend_beyond_its_scope(tmp_path, key, value):
+    config, run = authorization_fixture(tmp_path)
+    config["evaluation_authorizations"][0]["scope"][key] = value
+    assert not baseline.evaluation_authorized(config, baseline.select_rows(config, run)[1][0])
+
+
+def test_verified_snapshot_is_reused_when_file_changes_after_validation_and_during_warmup(tmp_path, monkeypatch):
+    source = tmp_path/"synthetic-bytes"
+    raw = b"first-version"
+    source.write_bytes(raw)
+    original_read = Path.read_bytes
+    reads, calls = [], []
+
+    def changing_read(path):
+        value = original_read(path)
+        reads.append(path)
+        source.write_bytes(b"replaced-after-read")
+        return value
+
+    monkeypatch.setattr(Path, "read_bytes", changing_read)
+    snapshot = baseline.read_verified_image(source, tmp_path, hashlib.sha256(raw).hexdigest())
+    prepared = b"prepared:" + snapshot
+
+    def synthetic_callback(buffer):
+        calls.append(buffer.getvalue())
+        source.write_bytes(b"replaced-during-warmup")
+        buffer.write(b"local-buffer-change")
+        return [.9, .1]
+
+    scores, _ = baseline.probabilities_from_content(prepared, synthetic_callback, 5)
+    assert reads == [source] and calls == [prepared]*6
+    assert scores == [.9, .1]
+
+
+def test_changed_image_identity_rejects_before_any_processing(tmp_path):
+    source = tmp_path/"synthetic-bytes"
+    source.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="manifest SHA256"):
+        baseline.read_verified_image(source, tmp_path, hashlib.sha256(b"original").hexdigest())
+
+
+def test_count_only_rows_stop_before_model_loading_or_output_creation(tmp_path, monkeypatch):
+    config, run = authorization_fixture(tmp_path, None)
+    monkeypatch.setattr(inference, "Predictor", lambda *args: pytest.fail("must not construct a model"))
+    with pytest.raises(ValueError, match="count-only"):
+        baseline.measure_run({"runs": [run]}, config, "a", tmp_path/"output")
+    assert not (tmp_path/"output").exists()
+
+
+@pytest.mark.parametrize("dependency", ["torchvision", "timm"])
+def test_dependency_identity_change_refuses_protocol_without_loading_models(tmp_path, monkeypatch, dependency):
+    versions = {"torchvision": "synthetic-vision-1", "timm": "synthetic-timm-1"}
+    monkeypatch.setattr(baseline, "version", lambda name: versions[name])
+    environment = baseline.environment_identity()
+    assert environment[dependency] == versions[dependency]
+    protocol = {"schema_version": 3, "assets_root": str(tmp_path), "config": "synthetic",
+                "scoring_files_sha256": {}, "packages": {}, "runs": [], "input_files_sha256": {},
+                "environment": environment}
+    path = tmp_path/"protocol.json"
+    path.write_text(json.dumps(protocol))
+    monkeypatch.setattr(baseline, "load_config", lambda *args: {})
+    monkeypatch.setattr(baseline, "check_packages", lambda *args: {})
+    monkeypatch.setattr(baseline, "input_hashes", lambda *args: {})
+    versions[dependency] = "synthetic-new-version"
+    with pytest.raises(ValueError, match="environment changed"):
+        baseline.load_protocol(path)
+
+
+@pytest.mark.parametrize("scores,threshold,margin,expected", [
+    ([.6499998, .2], .65, .25, True),
+    ([.75, .5000002], .65, .25, True),
+    ([.6500004, .2], .6500002, .25, False),
+])
+def test_acceptance_uses_api_rounded_candidate_scores(scores, threshold, margin, expected):
+    raw = list(scores)
+    result = baseline.decide(scores, ["crop_spot", "healthy"],
+                             {**disease_metadata(), "threshold": threshold, "margin": margin})
+    assert result["accepted"] is expected
+    assert scores == raw  # The retained complete raw vector is never rounded in place.
+    assert result["top"] == round(scores[0], 6)
+
+
+def test_api_candidate_refactor_keeps_precision_order_and_top_three_without_a_model():
+    from types import SimpleNamespace
+
+    scores = [.5000001, .5000002, .03, .02]
+    labels = ["first", "second", "third", "fourth"]
+    names = {label: label.upper() for label in labels}
+
+    class SyntheticLogits:
+        def __truediv__(self, value):
+            return self
+
+        def softmax(self, value):
+            return self
+
+        def __getitem__(self, index):
+            return self
+
+        def cpu(self):
+            return self
+
+        def tolist(self):
+            return scores
+
+    legacy = sorted([{"id": label, "name": names[label], "score": round(scores[i], 6)}
+                     for i, label in enumerate(labels)], key=lambda row: row["score"], reverse=True)[:3]
+    instance = SimpleNamespace(labels=labels, metadata={"label_names": names})
+    assert Predictor._candidates(instance, SyntheticLogits()) == legacy
+    result = baseline.decide(scores, labels, {"labels": labels, "threshold": .4, "margin": 0})
+    assert result["predicted"] == "first" and result["accepted"]
+
+
+def test_empty_scored_set_has_no_accuracy_or_complete_class_f1():
+    result = baseline.score([], ["crop_spot", "healthy"], "known")
+    assert result["images"] == 0 and result["top1_accuracy"] is None
+    assert result["macro_f1_all_model_classes"] is None and result["coverage"] is None
+
+
+def test_report_distinguishes_empty_directory_and_not_started_without_models(tmp_path, monkeypatch):
+    runs = [{"id": name, "model": "x", "pool": "A", "images": 2} for name in ("empty", "absent")]
+    monkeypatch.setattr(baseline, "load_protocol", lambda path: ({"runs": runs, "scoring_commit": "synthetic"}, {}))
+    (tmp_path/"empty").mkdir()
+    result = baseline.report(tmp_path/"protocol.json")
+    assert "空目录，失败/中断待核" in result and "未启动" in result
 
 
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "purpose": "Local proxy baseline for the packages whose version matches the production models. Diagnostic only: no training, upload, deployment, activation or package change, and no release decision.",
   "assets_root_note": "Paths are relative to the checkout that holds artifacts/ and data/; pass it with --assets-root. Nothing there is written.",
   "threads": 2,
@@ -314,26 +314,109 @@
       "manifest": "data/peanut/evaluation/agml-leaf-supported.csv",
       "data_root": "data/peanut",
       "group_identity": "unverified",
-      "basis": "AGML leaf images with supported labels. Evaluation use is recorded in the local licence review; the manifest marks the capture groups as unknown."
+      "basis": "AGML leaf images with supported labels. Evaluation use is recorded in the local licence review; the manifest marks the capture groups as unknown.",
+      "rights_from": "data/peanut/evaluation/agml-leaf-supported.csv"
     }
   ],
-  "evaluation_licenses": [
-    "CC BY 4.0",
-    "CC BY 4.0（发布包）",
-    "CC-BY-4.0",
-    "CC BY-SA 3.0",
-    "Apache-2.0 (publisher metadata)",
-    "http://creativecommons.org/licenses/by/4.0/",
-    "http://creativecommons.org/licenses/by-sa/4.0/",
-    "http://creativecommons.org/publicdomain/zero/1.0/",
-    "http://creativecommons.org/publicdomain/zero/1.0/legalcode",
-    "https://creativecommons.org/licenses/by/4.0/",
-    "https://creativecommons.org/licenses/by-sa/4.0/",
-    "https://creativecommons.org/publicdomain/zero/1.0/",
-    "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+  "evaluation_authorizations": [
+    {
+      "id": "pretoria-field-20237613-v1-existing-evaluation-decision",
+      "decision": "allowed",
+      "purpose": "evaluation",
+      "basis": "Binding of the existing licence-review decision, not a new approval receipt. Missing or non-affirmative row rights_status remains excluded.",
+      "source": {
+        "id": "pretoria-field-20237613-v1",
+        "version": "1",
+        "version_field": "version",
+        "record": {
+          "path": "data/maize/sources/pretoria-field-20237613-v1/source.json",
+          "sha256": "cece897272a6823c48e70084b7a65ce1ccb1777d72a7fd27f74056c406f7dc64"
+        },
+        "identity": {
+          "id": 20237613,
+          "version": 1,
+          "doi": "10.25403/UPresearchdata.20237613.v1"
+        }
+      },
+      "evidence": [
+        {
+          "path": "docs/local/reviews/maize/licences/pretoria-field-20237613-v1.md",
+          "sha256": "9cc37594d324f847e004ae0cf08f9640d7df05233c1f9f2c91e7557c249e931c"
+        }
+      ],
+      "scope": {
+        "run_ids": [
+          "maize-A-pretoria-seen"
+        ],
+        "manifest": {
+          "path": "data/maize/prepared-field/manifest-admitted.csv",
+          "sha256": "2fc0912e3f5d1fdcf56ccdc8bf9d1ceb19294ba36aaced1f45b80b95bbe9f16f"
+        },
+        "rights_table": {
+          "path": "data/maize/prepared-field/sources-admitted.csv",
+          "sha256": "5b133738acf30c9436a253aad1a6ab58560593a83a37a113f07c88fe55dafe53"
+        },
+        "model": "maize",
+        "pool": "A",
+        "split": "val",
+        "truth": "known",
+        "data_root": ".",
+        "labels": [
+          "healthy",
+          "maize_common_rust",
+          "maize_gray_leaf_spot",
+          "maize_northern_blight"
+        ]
+      }
+    },
+    {
+      "id": "mendeley-22p2vcbxfk-v3-agml-original-existing-evaluation-decision",
+      "decision": "allowed",
+      "purpose": "evaluation",
+      "basis": "Binding of the existing licence-review decision, not a new approval receipt. Missing or non-affirmative row rights_status remains excluded.",
+      "source": {
+        "id": "mendeley-22p2vcbxfk-v3-agml-original",
+        "version": "bc2dda7f693d784900d73bba4a1bf8c4cad868fd",
+        "version_field": "revision",
+        "record": {
+          "path": "data/peanut/sources/mendeley-22p2vcbxfk-v3/raw-agml/source.json",
+          "sha256": "9939c34ba2e6ef69e91f723c25dccd1e41e9c562fbf3b02237d99aed6b2bd515"
+        },
+        "identity": {
+          "source_dataset_doi": "10.17632/22p2vcbxfk.3",
+          "revision": "bc2dda7f693d784900d73bba4a1bf8c4cad868fd"
+        }
+      },
+      "evidence": [
+        {
+          "path": "docs/local/reviews/peanut/licences/mendeley-22p2vcbxfk-v3-agml-raw.md",
+          "sha256": "80d80c6d8051e816885ba74731c9561f31316ab94af8ce6bb486b66a6b71aaee"
+        }
+      ],
+      "scope": {
+        "run_ids": [
+          "peanut-A-agml"
+        ],
+        "manifest": {
+          "path": "data/peanut/evaluation/agml-leaf-supported.csv",
+          "sha256": "180548b96faf0334e8f58c535800872b2c33637f9a966e4e475d84e79942bba3"
+        },
+        "rights_table": {
+          "path": "data/peanut/evaluation/agml-leaf-supported.csv",
+          "sha256": "180548b96faf0334e8f58c535800872b2c33637f9a966e4e475d84e79942bba3"
+        },
+        "model": "peanut",
+        "pool": "A",
+        "split": null,
+        "truth": "known",
+        "data_root": "data/peanut",
+        "labels": [
+          "healthy",
+          "peanut_leaf_spot",
+          "peanut_rust"
+        ]
+      }
+    }
   ],
-  "evaluation_evidence": [
-    "docs/local/reviews/maize/licences/pretoria-field-20237613-v1.md",
-    "docs/local/reviews/peanut/licences/mendeley-22p2vcbxfk-v3-agml-raw.md"
-  ]
+  "authorization_note": "No source is admitted by its licence string. Only exact source/version/evidence/scope bindings plus an affirmative row status can allow evaluation. Missing, ambiguous, denied or pending rows are counted only. These bindings do not issue new data or execution approvals."
 }
