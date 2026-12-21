@@ -214,9 +214,12 @@ test('tracked public files contain no concrete app identifiers or provider crede
     const file = new URL('../../' + name, import.meta.url)
     // An unstaged deletion remains in the index; inspect those bytes instead of
     // failing before the credential assertions can run.
-    const indexed = existsSync(file) ? null : spawnSync('git', ['show', ':' + name], {
-      cwd: new URL('../../', import.meta.url), encoding: 'utf8',
-    })
+    const indexed = existsSync(file)
+      ? null
+      : spawnSync('git', ['show', ':' + name], {
+          cwd: new URL('../../', import.meta.url),
+          encoding: 'utf8',
+        })
     if (indexed) assert.equal(indexed.status, 0, indexed.stderr)
     const contents = indexed ? indexed.stdout : readFileSync(file, 'utf8')
     for (const [kind, pattern] of forbidden)

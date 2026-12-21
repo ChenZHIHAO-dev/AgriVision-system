@@ -270,7 +270,8 @@ export async function previewRequest(
     const record = get(cropCorrection[1])
     if (!record.images.some((image) => image.id === cropCorrection[2]))
       throw new Error('照片不存在')
-    if (!Object.prototype.hasOwnProperty.call(cropNames, data.crop)) throw new Error('该作物不在本版可核对范围内')
+    if (!Object.prototype.hasOwnProperty.call(cropNames, data.crop))
+      throw new Error('该作物不在本版可核对范围内')
     record.crop = data.crop as Crop
     record.crop_name = cropNames[record.crop]
     record.status = 'needs_model'
