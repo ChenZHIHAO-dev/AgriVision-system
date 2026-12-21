@@ -20,11 +20,12 @@ import sys
 import time
 import warnings
 import zipfile
+from .review import has_accepted_reviewer
 
 import numpy as np
 
 
-CODE = ('ml/agrivision_ml/teacher_features.py', 'ml/agrivision_ml/gpu_queue.py',
+CODE = ('ml/agrivision_ml/teacher_features.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/gpu_queue.py',
         'ml/agrivision_ml/sampling.py', 'ml/agrivision_ml/preprocessing/images.py',
         'ml/agrivision_ml/preprocessing/image_sources.py')
 
@@ -277,7 +278,7 @@ def identity(root, config_path, config, phase):
 
 def require_approval(receipt, expected):
     if (receipt.get('decision') not in ('approved', 'conditionally_approved')
-            or receipt.get('reviewer') != 'independent_gpt_6_1_sol'
+            or not has_accepted_reviewer(receipt)
             or receipt.get('conditions_satisfied') is not True or receipt.get('identity') != expected):
         raise PermissionError('Exact independent method approval required')
 

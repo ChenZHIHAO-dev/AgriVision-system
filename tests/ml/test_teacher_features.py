@@ -111,9 +111,21 @@ def test_cached_features_refuse_hidden_or_misaligned_rows(tmp_path, fault):
         feature_inputs(path, rows, config['labels'])
 
 
-def test_approval_cannot_be_reused_for_changed_identity():
+ENV = 'AGRIVISION_REVIEWER_IDS'
+
+
+def configure(monkeypatch, configured):
+    if configured is None:
+        monkeypatch.delenv(ENV, raising=False)
+    else:
+        monkeypatch.setenv(ENV, configured)
+
+
+@pytest.mark.parametrize('reviewer, configured', [('independent_gpt_6_1_sol', None), ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'), ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon')])
+def test_approval_cannot_be_reused_for_changed_identity(monkeypatch, reviewer, configured):
+    configure(monkeypatch, configured)
     expected = {'phase': 'profile', 'code_sha256': {'teacher': 'exact'}}
-    receipt = {'decision': 'approved', 'reviewer': 'independent_gpt_6_1_sol',
+    receipt = {'decision': 'approved', 'reviewer': reviewer,
                'conditions_satisfied': True, 'identity': json.loads(json.dumps(expected))}
     require_approval(receipt, expected)
     expected['phase'] = 'extract'

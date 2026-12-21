@@ -42,7 +42,7 @@ def configured(tmp_path, admin_hash):
         admin_password_hash=admin_hash, allow_owner_local_trial=True, allow_experimental_models=True)
 
 
-def bundle(settings, bundle_id="maize", *, method="msp"):
+def bundle(settings, bundle_id="maize", *, method="msp", reviewer="independent_gpt_6_1_sol"):
     path = settings.models / bundle_id
     path.mkdir(parents=True)
     weights = b"synthetic weights; no network is constructed"
@@ -79,7 +79,7 @@ def bundle(settings, bundle_id="maize", *, method="msp"):
         "internal_acceptance_passed": False, "scientific_acceptance_passed": False,
         "purpose": "owner_local_manual_functional_validation"}
     report_spec = save(path / "owner-trial-report.json", report)
-    review = {"reviewer": "independent_gpt_6_1_sol", "decision": "approved", "conditions_satisfied": True,
+    review = {"reviewer": reviewer, "decision": "approved", "conditions_satisfied": True,
         "identity": {"scope": "owner_local_trial_export", "trial_bindings": {bundle_id: {
             "report_sha256": report_spec["sha256"], "runtime_sha256": report["runtime_sha256"],
             "weights_sha256": digest(weights)}}}}
@@ -172,6 +172,65 @@ def test_sidecar_path_escape_and_independent_binding_mismatch_fail_closed(config
     metadata["owner_local_trial"]["review"] = save(path / "owner-trial-approval.json", review)
     with pytest.raises(ValueError, match="independent approval"):
         trial.validate_trial_bundle(path, metadata, "maize")
+
+
+@pytest.mark.parametrize("reviewer, accepted", [
+    ("independent_gpt_6_1_sol", True), ("independent_gpt_6_3astra", False), ("gemini-neon", False),
+])
+def test_default_configuration_accepts_only_the_original_reviewer(configured, monkeypatch, reviewer, accepted):
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+    path, metadata = bundle(configured, reviewer=reviewer)
+    if accepted:
+        assert trial.validate_trial_bundle(path, metadata, "maize")
+    else:
+        with pytest.raises(ValueError, match="independent approval"):
+            trial.validate_trial_bundle(path, metadata, "maize")
+
+
+@pytest.mark.parametrize("configured_ids, accepted", [
+    ("independent_gpt_6_3astra", True), (" independent_gpt_6_1_sol,independent_gpt_6_3astra ,", True),
+    ("independent_gemini_neon", False), ("independent_gpt_6_1_sol", False),
+])
+def test_configured_reviewers_decide_which_trial_bundles_load(configured, monkeypatch, configured_ids, accepted):
+    path, metadata = bundle(configured, reviewer="independent_gpt_6_3astra")
+    monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", configured_ids)
+    if accepted:
+        assert trial.validate_trial_bundle(path, metadata, "maize")
+    else:
+        with pytest.raises(ValueError, match="independent approval"):
+            trial.validate_trial_bundle(path, metadata, "maize")
+
+
+def test_reviewer_list_in_the_env_file_reaches_the_trial_bundle_check(configured, tmp_path, monkeypatch):
+    from app import config
+
+    # delenv also restores whatever this machine has configured once the test ends.
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+    (tmp_path / ".env").write_text("AGRIVISION_REVIEWER_IDS=independent_gpt_6_3astra\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    config.Settings.from_env()
+    path, metadata = bundle(configured, reviewer="independent_gpt_6_3astra")
+    with trial.owner_trial_context(configured):
+        assert trial.deployment_eligible(configured, path, metadata, "maize")
+    # The same list applies: the original reviewer is not in it, so its bundle no longer loads.
+    path, legacy = bundle(configured, "tomato", reviewer="independent_gpt_6_1_sol")
+    with pytest.raises(ValueError, match="independent approval"):
+        trial.validate_trial_bundle(path, legacy, "tomato")
+
+
+def test_process_environment_takes_precedence_over_the_env_file(configured, tmp_path, monkeypatch):
+    from app import config
+
+    monkeypatch.delenv("AGRIVISION_REVIEWER_IDS", raising=False)
+    monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", "independent_gemini_neon")
+    (tmp_path / ".env").write_text("AGRIVISION_REVIEWER_IDS=independent_gpt_6_3astra\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    config.Settings.from_env()
+    path, metadata = bundle(configured, reviewer="independent_gemini_neon")
+    assert trial.validate_trial_bundle(path, metadata, "maize")
+    path, other = bundle(configured, "tomato", reviewer="independent_gpt_6_3astra")
+    with pytest.raises(ValueError, match="independent approval"):
+        trial.validate_trial_bundle(path, other, "tomato")
 
 
 @pytest.mark.parametrize("changed", ["runtime", "models", "overlap", "wechat"])

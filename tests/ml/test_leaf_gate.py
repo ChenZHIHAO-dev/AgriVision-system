@@ -29,14 +29,14 @@ def evidence(score=0., threshold=.1):
             'score_direction': 'higher_is_unknown', 'threshold': threshold, 'rejected': score > threshold}
 
 
-def commit(bundle, metadata, report, approval=None):
+def commit(bundle, metadata, report, approval=None, reviewer='independent_gpt_6_1_sol'):
     descriptors = [[r[k] for k in ('id', 'sha256', 'group', 'split', 'truth_crop', 'truth_organ')] for r in report['rows']]
     report['bindings']['validation_row_identity_sha256'] = module.canonical_sha256(descriptors)
     report['bindings']['expert_registry_snapshot_sha256'] = module.canonical_sha256(report['expert_registry_snapshot'])
     report_sha = save(bundle/'leaf-report.json', report)
     metadata['leaf_gate']['validation'] = {'file': 'leaf-report.json', 'sha256': report_sha}
     if approval is None:
-        approval = {'reviewer': 'independent_gpt_6_1_sol', 'decision': 'approved',
+        approval = {'reviewer': reviewer, 'decision': 'approved',
                     'conditions_satisfied': True, 'scope': 'selective_leaf_routing_validation',
                     'report_sha256': report_sha, 'bindings': report['bindings'],
                     'cohort': report['cohort'], 'operating_point': module.POINT}
@@ -114,6 +114,22 @@ def test_valid_evidence_only_recognizes_selective_leaf_and_preserves_source_flag
     assert result['organ_candidates'] is old['organ_candidates']
     assert runtime.apply(old, crop_logits(), [.01, .98, .01], evidence()) is old
     assert runtime.apply(old, crop_logits(), [.99, .005, .005], evidence(), override=LABELS[23]) is old
+
+
+@pytest.mark.parametrize('reviewer, configured', [
+    ('independent_gpt_6_3astra', 'independent_gpt_6_3astra'),
+    ('independent_gemini_neon', 'independent_gpt_6_1_sol,independent_gemini_neon'),
+])
+def test_configured_reviewers_authorize_selective_leaf_evidence(fixture, monkeypatch, reviewer, configured):
+    bundle, metadata, state, _ = fixture
+    report = json.loads((bundle / 'leaf-report.json').read_text(encoding='utf-8'))
+    commit(bundle, metadata, report, reviewer=reviewer)
+    monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', 'independent_gpt_6_1_sol')
+    with pytest.raises(ValueError, match='approval'):
+        module.load_leaf_gate(bundle, metadata, state, allow_experimental_leaf_gate=True)
+    monkeypatch.setenv('AGRIVISION_REVIEWER_IDS', configured)
+    assert module.load_leaf_gate(bundle, metadata, state, allow_experimental_leaf_gate=True)
+    assert json.loads((bundle / 'leaf-approval.json').read_text(encoding='utf-8'))['reviewer'] == reviewer
 
 
 def test_raw_boundary_full24_steals_and_real_ood_rejection(fixture):
