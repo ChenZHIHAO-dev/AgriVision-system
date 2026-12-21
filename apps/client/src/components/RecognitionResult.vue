@@ -84,29 +84,23 @@ const manualTrialAllowed = computed(() => {
     photoEvidence.value?.quality_issues?.length === 0
   )
 })
-watch(
-  () => [props.record.id, photoEvidence.value?.image_id, manualTrialAllowed.value],
-  () => {
-    manualTrialOpen.value = false
-    leafConfirmed.value = false
-  },
-)
+// 记录里识别结果的次数。发送对话消息只会更新记录的更新时间，不改变它，所以下面的重置以它为准。
+// 每个监听都按各个来源的值比较，换成新的记录对象本身不会触发重置。
+const resultCount = computed(() => props.record.versions?.length ?? 0)
+watch([() => props.record.id, () => photoEvidence.value?.image_id, manualTrialAllowed], () => {
+  manualTrialOpen.value = false
+  leafConfirmed.value = false
+})
 // 叶片确认只对当前这张照片和选中的作物有效；换照片、换作物或结果更新后要重新勾选。
-watch(
-  () => [props.record.id, photoEvidence.value?.image_id, props.record.updated_at],
-  () => {
-    cropLeafConfirmed.value = false
-    draftCrop.value = ''
-  },
-)
-// 切换记录或结果更新后，纠正面板和搜索词回到初始状态。
-watch(
-  () => [props.record.id, props.record.updated_at],
-  () => {
-    correctingCrop.value = false
-    cropQuery.value = ''
-  },
-)
+watch([() => props.record.id, () => photoEvidence.value?.image_id, resultCount], () => {
+  cropLeafConfirmed.value = false
+  draftCrop.value = ''
+})
+// 切换记录或识别结果更新后，纠正面板和搜索词回到初始状态。
+watch([() => props.record.id, resultCount], () => {
+  correctingCrop.value = false
+  cropQuery.value = ''
+})
 function confirmCrop(id: string, leafConfirmed = false) {
   const imageId = photoEvidence.value?.image_id
   if (imageId && !props.busy) emit('confirm-crop', imageId, id, undefined, leafConfirmed)

@@ -292,7 +292,9 @@ def test_new_crop_without_bundle_keeps_real_availability_and_context(client, cro
     assert record.status_code == 201
     saved = record.json()
     assert saved["crop"] == crop and saved["crop_name"] == name and saved["stage"] == stage
-    assert saved["status"] == "unsupported_crop_disease" and saved["disease_id"] is None
+    # A named crop does not stand in for the crop model, which this server does not load.
+    assert saved["status"] == "needs_model" and saved["disease_id"] is None
+    assert saved["recognition"]["image_results"][0]["routing"]["stop_reason"] == "crop_model_unavailable"
     assert saved["candidates"] == [] and saved["model_version"] is None
     assert saved["advice"]["sources"] == []
     demo = client.post("/api/cases/demo", json={"crop": crop}).json()

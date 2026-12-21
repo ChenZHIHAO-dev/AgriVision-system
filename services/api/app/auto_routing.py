@@ -59,10 +59,13 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
     if not certified:
         organ = "unknown"
     model_organ = {"model_organ": organ, "model_organ_status": organ_status}
-    # Only a local administrator's explicit leaf confirmation may stand in for an
-    # unvalidated organ head. It never overrides a model decision that it is not a
-    # leaf, and never downgrades a leaf the organ check has already certified.
-    leaf_confirmed = organ_override == "leaf" and bool(override) and not certified
+    # A local administrator's explicit leaf confirmation names the request that
+    # may go on without the crop model's answer.
+    leaf_confirmation = organ_override == "leaf" and bool(override)
+    # Only that confirmation may stand in for an unvalidated organ head. It never
+    # overrides a model decision that it is not a leaf, and never downgrades a
+    # leaf the organ check has already certified.
+    leaf_confirmed = leaf_confirmation and not certified
     if leaf_confirmed:
         organ, organ_status, organ_source = "leaf", "user_confirmed", "user_confirmed"
     routing = {
@@ -93,9 +96,12 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
         result.update(status=status, title=title, rejection_reason=reason)
         return result
 
-    if not override and data.get("status") == "service_error":
+    # A named crop does not stand in for a crop model that failed: the stop names
+    # the failure instead of the unverified leaf check. Only an administrator's
+    # request with a leaf confirmation goes on.
+    if not leaf_confirmation and data.get("status") == "service_error":
         return outcome("model_error", "作物识别暂时不可用，照片已保存", "crop_service_error")
-    if not override and data.get("status") == "model_unavailable":
+    if not leaf_confirmation and data.get("status") == "model_unavailable":
         return outcome("needs_model", "作物识别模型尚未就绪，照片已保存", "crop_model_unavailable")
     if data.get("ood") is not None:
         # 尚未覆盖（有意延后）：一张照片里多种作物的检测；独立于作物模型的非植物检查

@@ -50,7 +50,9 @@ def test_declared_nonleaf_photo_and_retry_never_reach_leaf_classifier(tmp_path, 
 def test_legacy_upload_keeps_unspecified_organ_and_missing_model_state(tmp_path, admin_hash, account_headers):
     with TestClient(create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models", admin_password_hash=admin_hash))) as client:
         response = client.post("/api/cases", headers=account_headers(client), data={"crop": "carrot"}, files={"file": photo()})
-        assert response.status_code == 201 and response.json()["status"] == "unsupported_crop_disease"
+        # The named crop does not replace the crop model's leaf check; without that model the photo stops there.
+        assert response.status_code == 201 and response.json()["status"] == "needs_model"
+        assert response.json()["recognition"]["image_results"][0]["routing"]["stop_reason"] == "crop_model_unavailable"
         evidence = response.json()["recognition"]["image_results"][0]
         # The caller declared no organ and no model verified one: the photo is not a verified leaf.
         assert evidence["organ"] == "unknown" and evidence["organ_source"] == "unavailable"

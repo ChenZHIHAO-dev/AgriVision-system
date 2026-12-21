@@ -170,9 +170,16 @@ def aggregate_images(case):
         if healthy:
             summary += f"另有 {len(healthy)} 张未见已支持病害的明显特征。"
         if unresolved:
-            summary += (
-                f"仍有 {len(unresolved)} 张未判明或需要补拍，不能代表整组均已确认。"
-            )
+            # A photo stopped only by the unverified organ check needs no other photo;
+            # it is named apart from the ones that are still unresolved or need a retake.
+            unverified = [item for item in unresolved if leaf_stop(item) == "organ_not_model_certified"]
+            pending = [item for item in unresolved if item not in unverified]
+            if unverified:
+                summary += f"另有 {len(unverified)} 张暂无法验证叶片，未进入病害识别，不需要因此补拍。"
+            if pending:
+                summary += (
+                    f"仍有 {len(pending)} 张未判明或需要补拍，不能代表整组均已确认。"
+                )
         steps = []
     elif healthy and not unresolved:
         status, outcome = "identified", "healthy_reference"

@@ -58,7 +58,8 @@ OWNER_MANUAL_LEAF_CROPS = frozenset({"wheat", "maize", "peanut", "tomato", "cucu
 RESULT_KEYS = ("status", "title", "candidates", "disease_id", "model_version", "routing", "organ",
                "organ_source", "rejection_reason", "ood", "decision_policy", "confidence_passed",
                "expert_called", "validation_scope", "quality_gate_passed", "experimental",
-               "prediction_type", "detections", "box_format", "image_width", "image_height")
+               "prediction_type", "detections", "box_format", "image_width", "image_height",
+               "request_id")
 # Fields a correction or a retry clears from one photo, so a manual trial and an
 # ordinary confirmation do not leave each other's marks behind.
 IMAGE_RESULT_KEYS = ("manual_trial", "leaf_confirmation")
@@ -149,7 +150,9 @@ def create_app(settings=None):
         with lock_guard:
             lock = case_locks.setdefault(case_id, Lock())
             if not lock.acquire(blocking=False):
-                raise HTTPException(409, "这条记录正在处理，请稍后重试")
+                # Nothing was applied. The code lets the client tell this apart from a
+                # result that changed underneath the caller, which is also a 409.
+                raise HTTPException(409, {"code": "case_busy", "message": "这条记录正在处理，请稍后重试"})
         try:
             yield
         finally:
@@ -308,7 +311,8 @@ def create_app(settings=None):
                 expected_crop=case["crop"] if len(case["images"]) > 1 else None)
         prediction.setdefault("organ", organ)
         update_photo_scope(case, case["images"][-1], prediction)
-        case.update(prediction)
+        # The record shows the latest photo's result, not a mix with the earlier photos' fields.
+        replace_result(case, prediction)
         append_prediction_version(case, image_id, prediction)
         case.update(aggregate_images(case))
         case["updated_at"] = now()
@@ -595,7 +599,13 @@ def create_app(settings=None):
                         raise HTTPException(422, "照片无法读取，请重新上传清晰叶片") from error
                     if quality["issues"]:
                         raise HTTPException(422, "当前照片未通过画质检查，请补拍清晰叶片")
-                    prediction = await run_in_threadpool(registry.predict, body.crop, model_input)
+                    # The trial takes the same routing decision as a leaf confirmation:
+                    # the model's judgement that the photo is not a leaf stands here too.
+                    prediction = await classify_photo(case, model_input, automatic=True,
+                                                     override=body.crop, leaf_confirmed=True)
+                # A named crop leaves the organ check as the only stop, so no expert call means it stopped there.
+                if not prediction.get("expert_called"):
+                    raise HTTPException(422, "模型判断这张照片的主体不是叶片，不能用于手动试用，请换用清晰的叶片照片")
                 for key in IMAGE_RESULT_KEYS:
                     image.pop(key, None)
                 manual = {"source": "user_manual_trial", "crop_id": body.crop, "leaf_confirmed": True,

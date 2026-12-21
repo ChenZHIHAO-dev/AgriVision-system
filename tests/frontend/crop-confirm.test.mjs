@@ -437,13 +437,15 @@ test('a crop without a trial expert, and the unsure choice, never carry the leaf
 })
 
 test('the correction panel and search reset when the record changes or its result is updated', async () => {
-  const view = await render(
-    caseRecord(
+  const first = {
+    ...caseRecord(
       'identified',
       routing({ decision: 'routed', stop_reason: null }),
       'consistent_support',
     ),
-  )
+    versions: [{ title: '已识别为玉米', created_at: '2026-12-22T00:00:00Z', request_id: 'r1' }],
+  }
+  const view = await render(first)
   const { host, state, nextTick } = view
   try {
     const toggle = () =>
@@ -458,12 +460,69 @@ test('the correction panel and search reset when the record changes or its resul
     search.dispatchEvent(new window.Event('input'))
     await nextTick()
     assert.equal(host.querySelector('.crop-search').value, '麦')
-    state.value = { ...state.value, updated_at: '2026-12-22T00:00:01Z', title: '疑似小麦白粉病' }
+    // A new recognition result adds a version; the panel and search start over.
+    state.value = {
+      ...state.value,
+      updated_at: '2026-12-22T00:00:01Z',
+      title: '疑似小麦白粉病',
+      versions: [
+        ...first.versions,
+        { title: '疑似小麦白粉病', created_at: '2026-12-22T00:00:01Z', request_id: 'r2' },
+      ],
+    }
     await nextTick()
     assert.equal(host.querySelector('.crop-search'), null)
     toggle().click()
     await nextTick()
     assert.equal(host.querySelector('.crop-search').value, '')
+  } finally {
+    await view.close()
+  }
+})
+
+test('a chat message alone keeps the correction panel, its search and the leaf tick', async () => {
+  const first = {
+    ...caseRecord('needs_leaf_photo', unverified(), 'organ_not_verified'),
+    versions: [
+      { title: '当前暂无法验证叶片', created_at: '2026-12-22T00:00:00Z', request_id: 'r1' },
+    ],
+  }
+  const view = await render(first, { leafConfirmation: true, manualTrialCrops: trialCrops })
+  const { host, state, nextTick } = view
+  try {
+    const list = host.querySelector('[aria-label="更正照片中的作物"]')
+    const search = list.querySelector('.crop-search')
+    search.value = '米'
+    search.dispatchEvent(new window.Event('input'))
+    await nextTick()
+    buttons(list)
+      .find((item) => item.text === '玉米')
+      .click()
+    await nextTick()
+    host.querySelector('[aria-pressed]').click()
+    await nextTick()
+    assert.equal(host.querySelector('[aria-pressed]').getAttribute('aria-pressed'), 'true')
+    // Sending a message updates the record's time without touching any recognition result.
+    state.value = { ...state.value, updated_at: '2026-12-22T00:00:05Z' }
+    await nextTick()
+    assert.equal(host.querySelector('[aria-label="更正照片中的作物"]'), list)
+    assert.equal(host.querySelector('.crop-search').value, '米')
+    assert.equal(host.querySelector('[aria-pressed]').getAttribute('aria-pressed'), 'true')
+    assert.equal(
+      host.querySelector('[aria-pressed]').textContent.includes('我确认这是玉米的清晰叶片照片'),
+      true,
+    )
+    // A new result for the photo voids the tick and the search.
+    state.value = {
+      ...state.value,
+      versions: [
+        ...first.versions,
+        { title: '疑似玉米大斑病', created_at: '2026-12-22T00:00:06Z', request_id: 'r2' },
+      ],
+    }
+    await nextTick()
+    assert.equal(host.querySelector('.crop-search').value, '')
+    assert.equal(host.querySelector('[aria-pressed]').getAttribute('aria-pressed'), 'false')
   } finally {
     await view.close()
   }
@@ -652,6 +711,31 @@ test('a lost response or a 409 reads the latest record and never replays the req
     assert.equal(h.log[4][0], 'error')
     assert.match(h.log[4][1], message)
   }
+})
+
+test('a 409 for a busy record is reported as not completed, not as an updated result', async () => {
+  const h = harness()
+  const run = h.controller.run(
+    { caseId: 'case-one', imageId: 'img', cropId: 'maize', expectedRequestId: 'old' },
+    '处理中',
+  )
+  // The server refused before doing anything: the lock carries its own code on the 409.
+  h.deferred[0].reject(
+    Object.assign(new Error('这条记录正在处理，请稍后重试'), {
+      name: 'ApiError',
+      status: 409,
+      code: 'case_busy',
+    }),
+  )
+  assert.equal(await run, 'rejected')
+  assert.equal(h.sends.length, 1)
+  assert.deepEqual(h.log, [
+    ['busy', true],
+    ['pending', 'case-one', '处理中'],
+    ['restored'],
+    ['error', '这条记录正在处理，请稍后重试'],
+    ['busy', false],
+  ])
 })
 
 test('a refused correction says it was not completed, restores the old result and lets the user retry', async () => {

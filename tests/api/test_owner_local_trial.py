@@ -440,11 +440,12 @@ def test_postphoto_trial_preserves_unvalidated_organ_history_and_expert_ood(conf
         assert record["versions"][0]["status"] == "needs_leaf_photo"
         assert record["versions"][-1]["trigger"] == "owner_manual_trial"
         assert record["versions"][-1]["manual_trial"] == photo["manual_trial"]
-        assert calls == ["crop", "crop", "expert"]
+        # The trial takes the same routing decision as a confirmation: the crop model is consulted once more.
+        assert calls == ["crop", "crop", "crop", "expert"]
         retried = api.post(f"/api/cases/{record['id']}/retry", headers=headers).json()
         assert retried["status"] == "needs_leaf_photo"
         assert "manual_trial" not in retried["recognition"]["image_results"][0]
-        assert calls == ["crop", "crop", "expert", "crop"]
+        assert calls == ["crop", "crop", "crop", "expert", "crop"]
 
 
 @pytest.mark.parametrize("field,value", [
@@ -729,7 +730,8 @@ def test_a_retry_drops_a_leaf_confirmation_once_the_trial_or_the_expert_is_no_lo
         saved["images"][0]["leaf_confirmation"] = {"crop": "maize", "image_id": record["images"][0]["id"]}
         api.app.state.store.save("u_dev-admin", saved)
         retried = api.post(f"{case_path}/retry", headers=headers).json()
-        assert retried["status"] == "unsupported_crop_disease" and "leaf_confirmation" not in retried["images"][0]
+        # Without the trial the crop model is not loaded either; the named crop does not replace its leaf check.
+        assert retried["status"] == "needs_model" and "leaf_confirmation" not in retried["images"][0]
         assert calls == []
         repeated = api.post(path, headers=headers, json={**confirmed, "expected_request_id": latest(retried)})
         assert repeated.status_code == 403 and repeated.json()["detail"] == "叶片确认仅供本机管理员试用"
@@ -768,4 +770,45 @@ def test_switching_between_a_manual_trial_and_an_ordinary_confirmation_leaves_no
         assert again["images"][0]["manual_trial"]["source"] == "user_manual_trial" and "leaf_confirmation" not in again["images"][0]
         assert again["detections"] == boxes["detections"] and again["validation_scope"] == "owner-local-manual-leaf-trial"
         assert again["recognition"]["image_results"][0]["manual_trial"] == again["images"][0]["manual_trial"]
-        assert calls == ["crop", "expert", "crop", "expert", "expert"]
+        assert calls == ["crop", "crop", "expert", "crop", "expert", "crop", "expert"]
+
+
+def test_a_manual_trial_stops_when_the_model_judges_the_photo_not_to_be_a_leaf(configured, monkeypatch, account_headers):
+    bundle(configured)
+    bundle(configured, "crop-identification")
+    calls = fake_predictor(monkeypatch)
+    app = create_app(configured)
+    app.state.crop_recognizer.predict = lambda _: {
+        "status": "recognized", "crop_id": "maize", "model_version": "crop-test",
+        "candidates": [{"id": "maize", "name": "玉米", "score": .99}],
+        "organ": "edible_organ", "organ_source": "model", "organ_status": "recognized", "organ_score": .95}
+    with trial_client(app) as api:
+        headers = account_headers(api)
+        record = api.post("/api/cases", headers=headers, files=image()).json()
+        assert record["status"] == "needs_leaf_photo"
+        path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+        refused = api.post(path, headers=headers, json={"crop": "maize", "manual_trial": True, "leaf_confirmed": True,
+                                                        "expected_request_id": latest(record)})
+        # The trial takes the same routing decision as a leaf confirmation: the model's verdict stands.
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"] == "模型判断这张照片的主体不是叶片，不能用于手动试用，请换用清晰的叶片照片"
+        saved = app_record(api, record)
+        assert len(saved["versions"]) == 1 and saved["status"] == "needs_leaf_photo"
+        assert "manual_trial" not in saved["images"][0] and calls == []
+
+
+def test_a_leaf_confirmation_goes_on_when_the_crop_model_fails(configured, monkeypatch, account_headers):
+    bundle(configured)
+    bundle(configured, "crop-identification")
+    calls = fake_predictor(monkeypatch)
+    app = create_app(configured)
+    with trial_client(app) as api:
+        headers = account_headers(api)
+        record = api.post("/api/cases", headers=headers, files=image()).json()
+        path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+        # The crop is confirmed by the administrator together with the leaf, so the failed crop model is not a stop.
+        app.state.crop_recognizer.predict = lambda _: {"status": "service_error", "crop_id": None, "candidates": []}
+        result = api.post(path, headers=headers, json={"crop": "maize", "leaf_confirmed": True,
+                                                       "expected_request_id": latest(record)})
+        assert result.status_code == 200, result.text
+        assert result.json()["status"] == "identified" and calls == ["crop", "expert"]

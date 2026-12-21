@@ -430,10 +430,13 @@ def test_old_records_without_a_stop_reason_still_open_correct_and_retry(tmp_path
     with TestClient(app) as client:
         headers = account_headers(client)
         record = client.post("/api/cases", headers=headers, files={"file": photo()}).json()
-        # Rewrite the record as one saved before stop reasons existed.
+        # Rewrite the record as one saved before stop reasons existed; such a
+        # record names no inference request either, so no result id can be checked against it.
         old = app.state.store.get("u_dev-admin", record["id"])
         old.pop("routing", None)
+        old.pop("request_id", None)
         for version in old["versions"]:
+            version.pop("request_id", None)
             if legacy == "no_routing":
                 version.pop("routing", None)
             else:
@@ -581,7 +584,9 @@ def test_a_lost_response_is_not_replayed_and_the_next_choice_is_based_on_the_lat
     assert calls == []
 
 
-def test_two_pages_correcting_the_same_photo_apply_only_the_first(system, account_headers):
+def test_requests_sent_one_after_another_with_the_same_seen_result_apply_only_the_first(system, account_headers):
+    # The requests arrive in sequence, not at the same time: what is checked is the result id
+    # they name, so a request based on a result that has been replaced is refused.
     app, client = system
     calls, disease = expert()
     app.state.registry.predict = disease
@@ -754,3 +759,82 @@ def test_a_photo_that_failed_the_quality_check_cannot_be_given_a_crop(system, ac
     refused = client.post(path, headers=headers, json={"crop": "maize", "expected_request_id": latest(record)})
     assert refused.status_code == 422 and refused.json()["detail"] == "请先补拍清晰照片，再核对作物"
     assert len(app.state.store.get("u_dev-admin", record["id"])["versions"]) == 1 and calls == []
+
+
+@pytest.mark.parametrize("status,expected,reason", [
+    ("service_error", "model_error", "crop_service_error"),
+    ("model_unavailable", "needs_model", "crop_model_unavailable"),
+])
+@pytest.mark.parametrize("named_by", ["upload", "confirmation"])
+def test_a_named_crop_does_not_turn_a_crop_model_failure_into_an_unverified_leaf_stop(
+    system, account_headers, status, expected, reason, named_by
+):
+    app, client = system
+    calls, disease = expert()
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    headers = account_headers(client)
+    if named_by == "upload":
+        app.state.crop_recognizer.predict = lambda _: crop_evidence(status=status)
+        record = client.post("/api/cases", headers=headers, data={"crop": "maize"}, files={"file": photo()}).json()
+    else:
+        record, path = uploaded(app, client, account_headers)
+        assert record["status"] == "needs_crop_confirmation"
+        app.state.crop_recognizer.predict = lambda _: crop_evidence(status=status)
+        record = client.post(path, headers=headers, json={"crop": "maize", "expected_request_id": latest(record)}).json()
+    # The crop is kept, and the stop names the failed crop model rather than the leaf check.
+    assert record["status"] == expected and record["crop"] == "maize" and record["disease_id"] is None
+    route = record["recognition"]["image_results"][0]["routing"]
+    assert route["crop_source"] == "user_confirmed" and route["stop_reason"] == reason
+    assert "暂无法验证叶片" not in record["title"] and calls == []
+
+
+def test_an_added_photo_replaces_the_earlier_result_fields_on_the_record(tmp_path, admin_hash, account_headers):
+    app = create_app(Settings(root=ROOT, runtime=tmp_path / "runtime", models=tmp_path / "models",
+                              admin_password_hash=admin_hash, auto_routing=True))
+    calls, disease = expert()
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    app.state.crop_recognizer.predict = lambda _: crop_evidence()
+    with TestClient(app) as client:
+        headers = account_headers(client)
+        record = client.post("/api/cases", headers=headers, files={"file": photo()}).json()
+        assert record["status"] == "identified" and record["expert_called"] is True and record["routing"]["decision"] == "routed"
+        added = client.post(f"/api/cases/{record['id']}/images", headers=headers, files={"file": photo(False)}).json()
+    # The record shows the added photo's state; the first photo's routing, expert call and request stay with that photo.
+    current = current_fields(added)
+    for key in ("routing", "expert_called", "decision_policy"):
+        assert key not in current, key
+    assert added.get("request_id") != record["request_id"] and calls == ["maize"]
+    first, second = added["recognition"]["image_results"]
+    assert first["routing"]["decision"] == "routed" and first["expert_called"] is True and first["stop_reason"] is None
+    assert second["status"] == "needs_retake" and second["image_index"] == 2
+
+
+@pytest.mark.parametrize("evidence,separate", [
+    (crop_evidence(organ="unknown", organ_status="unavailable"), True),
+    (crop_evidence(organ="edible_organ"), False),
+])
+def test_a_photo_stopped_by_the_unverified_leaf_check_is_not_described_as_needing_a_retake(
+    system, account_headers, evidence, separate
+):
+    app, client = system
+    calls, disease = expert()
+    app.state.registry.metadata = lambda _: {}
+    app.state.registry.predict = disease
+    app.state.crop_recognizer.predict = lambda _: crop_evidence()
+    headers = account_headers(client)
+    record = client.post("/api/cases", headers=headers, files={"file": photo()}).json()
+    path = f"/api/cases/{record['id']}/images/{record['images'][0]['id']}/crop"
+    assert client.post(path, headers=headers, json={"crop": "maize", "expected_request_id": latest(record)}).json()["status"] == "identified"
+    app.state.crop_recognizer.predict = lambda _: evidence
+    added = client.post(f"/api/cases/{record['id']}/images", headers=headers, files={"file": photo()}).json()
+    assert added["status"] == "identified" and calls == ["maize"]
+    summary = added["recognition"]["summary"]
+    if separate:
+        # The unverified leaf check is not a missing or unclear photo: no retake is asked for.
+        assert "另有 1 张暂无法验证叶片，未进入病害识别，不需要因此补拍。" in summary
+        assert "未判明或需要补拍" not in summary
+    else:
+        assert "仍有 1 张未判明或需要补拍，不能代表整组均已确认。" in summary
+        assert "暂无法验证叶片" not in summary

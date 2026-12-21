@@ -22,10 +22,16 @@ export const CORRECTION_ERRORS = {
 
 type FailureKind = 'conflict' | 'uncertain' | 'rejected'
 
-/** 409：结果已被更新；网络中断、超时或服务端错误：不知道是否已提交；其余：服务端明确拒绝。 */
+// 记录正在处理时服务端返回的 409 代码：这次请求没有被处理，结果也没有变化。
+const BUSY_CODE = 'case_busy'
+
+/** 409（记录正在处理的除外）：结果已被更新；网络中断、超时或服务端错误：不知道是否已提交；
+ *  记录正在处理和其余 4xx：服务端明确拒绝。 */
 function failureKind(error: unknown): FailureKind {
   if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number') {
-    if (error.status === 409) return 'conflict'
+    if (error.status === 409) {
+      return 'code' in error && error.code === BUSY_CODE ? 'rejected' : 'conflict'
+    }
     return error.status >= 500 ? 'uncertain' : 'rejected'
   }
   return 'uncertain'
@@ -50,7 +56,7 @@ export interface CorrectionHandlers {
 
 /**
  * 作物确认与纠正的请求顺序。只有最新、且仍属于当前记录的请求才会更新页面、
- * 解除“处理中”或报告错误；遇到 409 或没有回应时只读取最新记录，不自动重放。
+ * 解除“处理中”或报告错误；遇到结果已更新的 409 或没有回应时只读取最新记录，不自动重放。
  */
 export function createCropCorrection(handlers: CorrectionHandlers) {
   let latest = 0
