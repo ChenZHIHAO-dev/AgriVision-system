@@ -78,10 +78,46 @@ def test_candidate_matching_only_a_non_first_protected_variant_is_reported_once(
     hits = compare(protected, candidates, records, 6)
     assert [(hit["candidate_key"], [(m["key"], m["phash_distance"]) for m in hit["protected_matches"]]) for hit in hits] == [("c", [("p", 6)])]
     assert compare(protected, candidates, records, 5) == []
-    # Sixteen matching variant pairs are still one protected match at its closest distance.
+    # Four matching variant pairs are still one protected match at its closest distance.
     records["c"]["phash"] = [f"{int(value, 16) ^ 3:016x}" for value in records["p"]["phash"]]
     hits = compare(protected, candidates, records, 6)
     assert [(m["key"], m["phash_distance"]) for m in hits[0]["protected_matches"]] == [("p", 2)]
+
+
+def tree_with(protected, order=None):
+    tree = HammingTree()
+    for number in (order or range(len(protected))):
+        for value in dict.fromkeys(protected[number]):  # a repeated hash of one image is stored once
+            tree.add(value, f"p{number}")
+    return tree
+
+
+@pytest.mark.parametrize("order", [None, [2, 0, 1], [1, 2, 0]])
+def test_hamming_tree_keeps_the_closest_hit_per_identity(order):
+    ones, odd, even = (1 << 64) - 1, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA
+    protected = [[0, 1, 3, 7], [ones, odd, even, 5], [odd, even, 9, 11]]
+    candidates = [[0, ones, odd, even], [3, 7, odd ^ 3, even ^ 3], [even, even ^ 1, 4096, 4097]]
+    tree = tree_with(protected, order)
+    assert min((value ^ probe).bit_count() for value in protected[0] for probe in candidates[0]) == 0
+    for candidate in candidates:
+        closest = {f"p{n}": min((value ^ probe).bit_count() for value in protected[n] for probe in candidate) for n in range(len(protected))}
+        expected = {key: distance for key, distance in closest.items() if distance <= 6}
+        found = {}
+        for probe in candidate:
+            # One query can meet the same identity at two distances: it keeps the smaller one.
+            for key, distance in tree.query(probe, 6).items():
+                assert distance <= min((value ^ probe).bit_count() for value in protected[int(key[1:])])
+                found[key] = min(distance, found.get(key, 65))
+        assert found == expected
+
+
+def test_compare_reports_the_closest_distance_for_an_identity_hit_through_several_variants():
+    ones, odd, even = (1 << 64) - 1, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA
+    protected = {"p": {"declared_sha256": "a" * 64, "references": [{"role": "final"}]}}
+    candidates = {"c": {"declared_sha256": "b" * 64, "references": []}}
+    records = {"p": {"status": "ok", "sha256": "a" * 64, "phash": [f"{v:016x}" for v in (0, 1, 3, 7)]},
+               "c": {"status": "ok", "sha256": "b" * 64, "phash": [f"{v:016x}" for v in (0, ones, odd, even)]}}
+    assert [(m["key"], m["phash_distance"]) for m in compare(protected, candidates, records, 6)[0]["protected_matches"]] == [("p", 0)]
 
 
 def test_exact_hash_remains_protected_when_pixels_are_unavailable():

@@ -169,8 +169,8 @@ def existing_fingerprints(root, plan):
         available = row is not None and row["status"] == "ok"
         statuses["ok" if available else "unavailable"] += 1
         if available:
-            # Every variant is indexed; downloaded and resumed images query all of theirs.
-            for value in row["phash"]:
+            # Every distinct variant is indexed; downloaded and resumed images query all of theirs.
+            for value in dict.fromkeys(row["phash"]):
                 tree.add(int(value, 16), key)
         elif any(ref["role"] in required for ref in entry["references"]):
             required_missing.append(key)

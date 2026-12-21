@@ -190,7 +190,10 @@ class HammingTree:
             current, keys, children = pending.pop()
             distance = (current ^ value).bit_count()
             if distance <= radius:
-                result.update((key, distance) for key in keys)
+                # One identity is stored under every variant, so it can be reached
+                # through several nodes: keep the closest of those hits.
+                for key in keys:
+                    result[key] = min(distance, result.get(key, radius + 1))
             pending.extend(child for edge, child in children.items() if distance - radius <= edge <= distance + radius)
         return result
 
@@ -204,8 +207,8 @@ def compare(protected: dict, candidates: dict, fingerprints: dict, radius: int, 
         if sha:
             exact.setdefault(sha, []).append(key)
         if record["status"] == "ok":
-            # Every variant is indexed; the candidate side already queries all of its own.
-            for value in record["phash"]:
+            # Every distinct variant is indexed; the candidate side already queries all of its own.
+            for value in dict.fromkeys(record["phash"]):
                 tree.add(int(value, 16), key)
     hits = []
     for key in candidates:
