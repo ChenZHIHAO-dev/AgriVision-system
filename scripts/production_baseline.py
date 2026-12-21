@@ -20,7 +20,9 @@ import csv
 import hashlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from time import perf_counter
@@ -37,6 +39,7 @@ SCORING_FILES = [
     "ml/agrivision_ml/augmentation.py",
     "ml/agrivision_ml/model.py",
     "ml/agrivision_ml/preprocessing/images.py",
+    "ml/agrivision_ml/train.py",
     "services/api/app/imaging.py",
 ]
 MEASURED_POOLS = {"A", "B"}
@@ -132,6 +135,10 @@ def check_packages(config):
         if (identity["version"] != expected["version"]
                 or identity["weights_sha256"] != expected["weights_sha256"]):
             raise ValueError(f"Package {name} does not match the recorded production-matched package")
+        metadata = load_json(package_folder(config, name) / "metadata.json")
+        manifest = config.get("exposure_manifests", {}).get(name)
+        if manifest and metadata.get("manifest_sha256") != digest(config["assets_root"] / manifest):
+            raise ValueError(f"Training manifest does not match the package metadata: {name}")
         identities[name] = identity
     return identities
 
@@ -144,7 +151,11 @@ def select_rows(config, run):
         with (config["assets_root"] / run["strata_from"]).open(encoding="utf-8-sig", newline="") as stream:
             for extra in csv.DictReader(stream):
                 strata.setdefault(extra["path"], {key: extra.get(key, "") for key in run["strata"]})
-    rows = [{**row, "strata": strata.get(row["path"], {})}
+    rights = {}
+    if run.get("rights_from"):
+        rights = {row["path"]: row for row in read_rows(config["assets_root"] / run["rights_from"])}
+    rows = [{**row, "strata": strata.get(row["path"], {}),
+             "rights": rights.get(row["path"], row)}
             for row in read_rows(path) if run.get("split") is None or row["split"] == run["split"]]
     if run.get("where"):
         # A stratum value that the manifest does not record is kept only when it is the required value.
@@ -152,6 +163,44 @@ def select_rows(config, run):
     if run.get("limit"):
         rows = sorted(rows, key=lambda row: row["sha256"])[:run["limit"]]
     return path, rows
+
+
+def input_hashes(config):
+    paths = set(config["exposure_manifests"].values())
+    for manifest in config["exposure_manifests"].values():
+        sources = Path(manifest).with_name("sources.csv").as_posix()
+        if (config["assets_root"] / sources).is_file():
+            paths.add(sources)
+    for run in config["runs"]:
+        paths.add(run["manifest"])
+        paths.update(run[key] for key in ("strata_from", "rights_from") if run.get(key))
+    paths.update(config.get("evaluation_evidence", []))
+    return {name: digest(config["assets_root"] / name) for name in sorted(paths)}
+
+
+def validate_truth(run, rows, labels):
+    if run.get("truth") != UNKNOWN:
+        missing = sorted({row["label"] for row in rows} - set(labels))
+        if missing:
+            raise ValueError(f"Task labels do not match {run['id']}: {missing}")
+
+
+def evaluation_authorized(config, row):
+    rights = row["rights"]
+    return (rights.get("license") in config.get("evaluation_licenses", [])
+            and rights.get("rights_status", "").lower() not in {"unknown", "pending", "pending_review"}
+            and str(rights.get("auto_screened_pending_human", "")).lower() != "true")
+
+
+def environment_identity():
+    import numpy
+    import PIL
+    import torch
+
+    return {"platform": platform.platform(), "machine": platform.machine(),
+            "processor": platform.processor(), "cpu_count": os.cpu_count(),
+            "python": platform.python_version(), "torch": torch.__version__,
+            "numpy": numpy.__version__, "pillow": PIL.__version__}
 
 
 def class_counts(rows):
@@ -166,9 +215,14 @@ def train_exposure(config):
     """Image hashes that appear in the train split of any measured model's training manifest."""
     exposed = defaultdict(set)
     for model, manifest in config["exposure_manifests"].items():
+        sources_path = (config["assets_root"] / manifest).with_name("sources.csv")
+        sources = {row["path"]: row for row in read_rows(sources_path)} if sources_path.is_file() else {}
         for row in read_rows(config["assets_root"] / manifest):
             if row["split"] == "train":
-                exposed[row["sha256"]].add(model)
+                for value in (row["sha256"], row.get("source_sha256"),
+                              sources.get(row["path"], {}).get("source_sha256")):
+                    if value:
+                        exposed[value].add(model)
     return exposed
 
 
@@ -220,7 +274,7 @@ def score(records, labels, truth_kind):
 
     from ml.agrivision_ml.train import metrics as confusion_metrics
 
-    groups = len({record["group"] for record in records})
+    groups = None  # A manifest grouping key alone does not establish capture identity.
     if truth_kind == UNKNOWN:
         # An unknown input has no truth class, so it has no confusion matrix.
         accepted = [record for record in records if record["accepted"]]
@@ -240,12 +294,13 @@ def score(records, labels, truth_kind):
     return {
         "images": len(records), "groups": groups,
         "top1_accuracy": result["accuracy"],
-        "macro_f1_all_model_classes": result["macro_f1"],
+        "macro_f1_all_model_classes": result["macro_f1"] if not absent else None,
         "classes_with_truth": present, "classes_without_truth": absent,
         "macro_f1_classes_with_truth": float(np.mean([result["f1"][index[label]] for label in present])) if present else None,
         "per_class": [{"label": label, "images": result["counts"][position],
                        "recall": result["recall"][position] if result["counts"][position] else None,
-                       "precision": result["precision"][position]} for position, label in enumerate(labels)],
+                       "precision": result["precision"][position] if result["counts"][position] else None}
+                      for position, label in enumerate(labels)],
         "confusion_matrix": result["confusion_matrix"],
         "rejected": sum(not record["accepted"] for record in records),
         "rejected_rate": ratio(sum(not record["accepted"] for record in records), len(records)),
@@ -271,12 +326,15 @@ def protocol_content(config):
     runs = []
     for run in config["runs"]:
         path, rows = select_rows(config, run)
+        if run["pool"] in MEASURED_POOLS:
+            validate_truth(run, rows, identities[run["model"]]["labels"])
+        eligible = [row for row in rows if evaluation_authorized(config, row)]
         runs.append({**run, "manifest_sha256": digest(path), "images": len(rows),
-                     "classes": class_counts(rows)})
+                     "rights_eligible_images": len(eligible), "classes": class_counts(rows)})
     config_name = config["config_path"].resolve().relative_to(ROOT).as_posix()
     scoring = {name: digest(ROOT / name) for name in [*SCORING_FILES, config_name]}
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "scope": ("Local proxy diagnostic on a CPU. It is not a production measurement, not a formal acceptance "
                   "and not a release decision. Sealed pools are counted only."),
         "assets_root": str(config["assets_root"]), "threads": config["threads"], "warmup": config["warmup"],
@@ -289,6 +347,7 @@ def protocol_content(config):
         "exposure_rule": "An image whose bytes appear in the train split of any measured model's training "
                          "manifest is excluded from the scored set and counted.",
         "config": config_name, "scoring_files_sha256": scoring,
+        "input_files_sha256": input_hashes(config), "environment": environment_identity(),
         "runs": runs,
     }
 
@@ -313,6 +372,8 @@ def load_protocol(path):
     if protocol.get("config") is None or protocol.get("assets_root") is None:
         raise ValueError("Protocol is missing its configuration or assets root")
     config = load_config(ROOT / protocol["config"], protocol["assets_root"])
+    if protocol.get("schema_version") != 2:
+        raise ValueError("Legacy protocol is audit-only; freeze a new protocol before measuring")
     for name, expected in protocol["scoring_files_sha256"].items():
         if digest(ROOT / name) != expected:
             raise ValueError(f"Scoring file changed since the protocol was frozen: {name}")
@@ -322,6 +383,10 @@ def load_protocol(path):
             raise ValueError(f"Manifest changed since the protocol was frozen: {run['id']}")
     if identities != protocol["packages"]:
         raise ValueError("A model package changed since the protocol was frozen")
+    if input_hashes(config) != protocol["input_files_sha256"]:
+        raise ValueError("An exposure, source, rights or evaluation evidence input changed")
+    if environment_identity() != protocol["environment"]:
+        raise ValueError("The CPU or software environment changed since freezing")
     return protocol, config
 
 
@@ -343,22 +408,34 @@ def measure_run(protocol, config, run_id, output):
     predictor = Predictor(package_folder(config, run["model"]), "cpu")
     rss_loaded = peak_rss_bytes()
     _, rows = select_rows(config, run)
+    validate_truth(run, rows, predictor.labels)
     exposed = train_exposure(config)
     data_root = (config["assets_root"] / run["data_root"]).resolve()
-    records, failed, retaken = [], 0, 0
+    records, failed, retaken, warmed = [], 0, 0, 0
     started = perf_counter()
-    for position, row in enumerate(rows):
+    for row in rows:
         source = (data_root / row["path"]).resolve()
         identity = row.get(run.get("identity", "sha256"), "")
-        record = {"identity": identity, "group": row["group"], "label": row["label"],
+        record = {"identity": identity, "path": row["path"], "group": row["group"], "label": row["label"],
                   "truth": UNKNOWN if run.get("truth") == UNKNOWN else row["label"], "strata": row["strata"],
                   "exposed_to": sorted(exposed.get(identity, ()))}
+        if not evaluation_authorized(config, row):
+            record["status"] = "rights_not_authorized"
+            records.append(record)
+            continue
+        if record["exposed_to"]:
+            record["status"] = "training_exposed"
+            records.append(record)
+            continue
         entry = perf_counter()
         try:
             if not source.is_relative_to(data_root) or not source.is_file():
                 raise ValueError("Image missing or outside the declared data root")
-            content, quality = prepare_image(source.read_bytes())
-        except ValueError:
+            if digest(source) != identity:
+                raise ValueError("Image bytes do not match the manifest SHA256")
+            raw_content = source.read_bytes()
+            content, quality = prepare_image(raw_content)
+        except (ValueError, OSError):
             failed += 1
             record["status"] = "unreadable"
             records.append(record)
@@ -369,9 +446,14 @@ def measure_run(protocol, config, run_id, output):
             record["status"] = "needs_retake"
             records.append(record)
             continue
-        if position < config["warmup"]:
-            predictor.probabilities(BytesIO(content))
-            continue
+        if warmed < config["warmup"]:
+            # Warm up on authorized bytes, then measure the same image and keep its full vector.
+            for _ in range(config["warmup"]):
+                predictor.probabilities(BytesIO(content))
+                warmed += 1
+            entry = perf_counter()
+            content, quality = prepare_image(source.read_bytes())
+            record["entry_ms"] = (perf_counter() - entry) * 1000
         begin = perf_counter()
         try:
             scores = predictor.probabilities(BytesIO(content))
@@ -381,6 +463,7 @@ def measure_run(protocol, config, run_id, output):
             records.append(record)
             continue
         record["model_ms"] = (perf_counter() - begin) * 1000
+        record["total_ms"] = record["entry_ms"] + record["model_ms"]
         record.update(scores=scores, status="scored", **decide(scores, predictor.labels, predictor.metadata))
         # An unknown input is correct when it is not accepted; a known one when the top label is its truth.
         record["correct"] = not record["accepted"] if record["truth"] == UNKNOWN else record["predicted"] == record["label"]
@@ -393,20 +476,20 @@ def measure_run(protocol, config, run_id, output):
         slices[record["strata"].get(run["strata"][0], "") if run.get("strata") else "all"].append(record)
     summary = {
         "run": run["id"], "model": run["model"], "pool": run["pool"], "truth": run.get("truth", "known"),
-        "truth": run.get("truth", "known"), "basis": run.get("basis"),
-        "group_identity": run.get("group_identity", "manifest_groups"),
+        "basis": run.get("basis"),
+        "group_identity": run.get("group_identity", "unverified"),
         "package": {key: protocol["packages"][run["model"]][key] for key in ("version", "weights_sha256", "labels")},
         "manifest": run["manifest"], "manifest_sha256": run["manifest_sha256"],
         "scoring_commit": protocol["scoring_commit"], "threads": config["threads"],
         "device": "cpu", "torch": torch.__version__,
         "listed_images": len(rows), "measured_images": len(scored),
-        "excluded_in_train_split": len(scored) - len(independent),
+        "excluded_in_train_split": sum(r["status"] == "training_exposed" for r in records),
         "needs_retake": retaken, "failed_requests": failed,
         "statuses": dict(Counter(record["status"] for record in records)),
         "elapsed_seconds": elapsed,
         "latency_ms": {name: {"p50": quantile([record[name] for record in independent], .5),
                               "p95": quantile([record[name] for record in independent], .95)}
-                       for name in ("entry_ms", "model_ms")},
+                       for name in ("entry_ms", "model_ms", "total_ms")},
         "peak_rss_bytes": {"before_model_load": rss_before, "after_model_load": rss_loaded,
                            "peak": peak_rss_bytes()},
         "all_measured": slice_summary(scored),

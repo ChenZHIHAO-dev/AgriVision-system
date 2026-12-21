@@ -57,7 +57,7 @@
     "crop-identification": "data/crop-identification/expansion/round2/prepared/manifest.csv"
   },
   "pool_definitions": {
-    "A": "Seen development samples: the val split of the measured package's own training manifest, or val images of another crop used as unknown input. Evaluation use is the val role itself; results are not blind.",
+    "A": "Seen development samples; the val role alone does not grant evaluation rights. Unlisted or pending licences are counted and skipped before image access. Results are descriptive, never blind.",
     "B": "Open regression samples already scored in the package's release record.",
     "T": "Sealed test sets. Counted only; measure refuses them.",
     "C": "Samples with unknown duplicate status. Not listed here; the gap is reported outside this configuration."
@@ -73,7 +73,9 @@
       "strata": [
         "part"
       ],
-      "strata_from": "data/wheat/prepared/sources.csv"
+      "strata_from": "data/wheat/prepared/sources.csv",
+      "rights_from": "data/wheat/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "wheat-T",
@@ -81,7 +83,9 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/wheat/prepared/manifest.csv",
-      "data_root": "data/wheat/prepared/images"
+      "data_root": "data/wheat/prepared/images",
+      "rights_from": "data/wheat/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "maize-A",
@@ -89,7 +93,9 @@
       "pool": "A",
       "split": "val",
       "manifest": "data/maize/prepared/manifest.csv",
-      "data_root": "data/maize/prepared/images"
+      "data_root": "data/maize/prepared/images",
+      "rights_from": "data/maize/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "maize-T",
@@ -97,7 +103,9 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/maize/prepared/manifest.csv",
-      "data_root": "data/maize/prepared/images"
+      "data_root": "data/maize/prepared/images",
+      "rights_from": "data/maize/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "peanut-A",
@@ -105,7 +113,9 @@
       "pool": "A",
       "split": "val",
       "manifest": "data/peanut/prepared/manifest.csv",
-      "data_root": "data/peanut/prepared/images"
+      "data_root": "data/peanut/prepared/images",
+      "rights_from": "data/peanut/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "peanut-T",
@@ -113,7 +123,9 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/peanut/prepared/manifest.csv",
-      "data_root": "data/peanut/prepared/images"
+      "data_root": "data/peanut/prepared/images",
+      "rights_from": "data/peanut/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "tomato-A",
@@ -121,7 +133,9 @@
       "pool": "A",
       "split": "val",
       "manifest": "data/tomato/prepared/manifest.csv",
-      "data_root": "data/tomato/prepared/images"
+      "data_root": "data/tomato/prepared/images",
+      "rights_from": "data/tomato/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "tomato-T",
@@ -129,7 +143,9 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/tomato/prepared/manifest.csv",
-      "data_root": "data/tomato/prepared/images"
+      "data_root": "data/tomato/prepared/images",
+      "rights_from": "data/tomato/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "cucumber-A",
@@ -137,7 +153,9 @@
       "pool": "A",
       "split": "val",
       "manifest": "data/cucumber/prepared/manifest.csv",
-      "data_root": "data/cucumber/prepared/images"
+      "data_root": "data/cucumber/prepared/images",
+      "rights_from": "data/cucumber/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "cucumber-T",
@@ -145,7 +163,9 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/cucumber/prepared/manifest.csv",
-      "data_root": "data/cucumber/prepared/images"
+      "data_root": "data/cucumber/prepared/images",
+      "rights_from": "data/cucumber/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "crop-identification-A",
@@ -157,7 +177,9 @@
       "strata": [
         "domain"
       ],
-      "strata_from": "data/crop-identification/expansion/round2/prepared/sources.csv"
+      "strata_from": "data/crop-identification/expansion/round2/prepared/sources.csv",
+      "rights_from": "data/crop-identification/expansion/round2/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "crop-identification-B-roots",
@@ -165,7 +187,9 @@
       "pool": "B",
       "split": "test",
       "manifest": "data/crop-identification/expansion/round2/root-challenge-v2/manifest.csv",
-      "data_root": "data"
+      "data_root": "data",
+      "rights_from": "data/crop-identification/expansion/round2/root-challenge-v2/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "crop-identification-B-unknown",
@@ -174,7 +198,9 @@
       "split": "test",
       "manifest": "data/crop-identification/expansion/round2/unsupported-stress/manifest.csv",
       "data_root": "data",
-      "truth": "unknown"
+      "truth": "unknown",
+      "rights_from": "data/crop-identification/expansion/round2/unsupported-stress/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "crop-identification-T",
@@ -182,7 +208,19 @@
       "pool": "T",
       "split": "test",
       "manifest": "data/crop-identification/expansion/round2/prepared/frozen-final779.csv",
-      "data_root": "data"
+      "data_root": "data",
+      "rights_from": "data/crop-identification/expansion/round2/prepared/sources.csv",
+      "group_identity": "unverified"
+    },
+    {
+      "id": "crop-identification-manifest-T",
+      "model": "crop-identification",
+      "pool": "T",
+      "split": "test",
+      "manifest": "data/crop-identification/expansion/round2/prepared/manifest.csv",
+      "data_root": "data",
+      "rights_from": "data/crop-identification/expansion/round2/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "wheat-A-unknown-maize",
@@ -192,7 +230,9 @@
       "manifest": "data/maize/prepared/manifest.csv",
       "data_root": "data/maize/prepared/images",
       "truth": "unknown",
-      "limit": 300
+      "limit": 300,
+      "rights_from": "data/maize/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "wheat-A-unknown-tomato",
@@ -202,7 +242,9 @@
       "manifest": "data/tomato/prepared/manifest.csv",
       "data_root": "data/tomato/prepared/images",
       "truth": "unknown",
-      "limit": 300
+      "limit": 300,
+      "rights_from": "data/tomato/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "peanut-A-unknown-maize",
@@ -212,7 +254,9 @@
       "manifest": "data/maize/prepared/manifest.csv",
       "data_root": "data/maize/prepared/images",
       "truth": "unknown",
-      "limit": 300
+      "limit": 300,
+      "rights_from": "data/maize/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "peanut-A-unknown-tomato",
@@ -222,7 +266,9 @@
       "manifest": "data/tomato/prepared/manifest.csv",
       "data_root": "data/tomato/prepared/images",
       "truth": "unknown",
-      "limit": 300
+      "limit": 300,
+      "rights_from": "data/tomato/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "peanut-A-unknown-wheat-leaf",
@@ -239,7 +285,9 @@
       "strata_from": "data/wheat/prepared/sources.csv",
       "where": {
         "part": "叶片"
-      }
+      },
+      "rights_from": "data/wheat/prepared/sources.csv",
+      "group_identity": "unverified"
     },
     {
       "id": "maize-A-pretoria-seen",
@@ -256,7 +304,8 @@
         "source": "pretoria-field-20237613-v1"
       },
       "group_identity": "capture_identity_not_published",
-      "basis": "Pretoria field images that were already used for model selection. Evaluation use is recorded in the local licence review; the rest of the source is in the train split of a development manifest and is not measured."
+      "basis": "Pretoria field images that were already used for model selection. Evaluation use is recorded in the local licence review; the rest of the source is in the train split of a development manifest and is not measured.",
+      "rights_from": "data/maize/prepared-field/sources-admitted.csv"
     },
     {
       "id": "peanut-A-agml",
@@ -266,56 +315,25 @@
       "data_root": "data/peanut",
       "group_identity": "unverified",
       "basis": "AGML leaf images with supported labels. Evaluation use is recorded in the local licence review; the manifest marks the capture groups as unknown."
-    },
-    {
-      "id": "crop-identification-A-disease-wheat",
-      "model": "crop-identification",
-      "pool": "A",
-      "split": "val",
-      "manifest": "data/wheat/prepared/manifest.csv",
-      "data_root": "data/wheat/prepared/images",
-      "limit": 150,
-      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
-    },
-    {
-      "id": "crop-identification-A-disease-maize",
-      "model": "crop-identification",
-      "pool": "A",
-      "split": "val",
-      "manifest": "data/maize/prepared/manifest.csv",
-      "data_root": "data/maize/prepared/images",
-      "limit": 150,
-      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
-    },
-    {
-      "id": "crop-identification-A-disease-peanut",
-      "model": "crop-identification",
-      "pool": "A",
-      "split": "val",
-      "manifest": "data/peanut/prepared/manifest.csv",
-      "data_root": "data/peanut/prepared/images",
-      "limit": 150,
-      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
-    },
-    {
-      "id": "crop-identification-A-disease-tomato",
-      "model": "crop-identification",
-      "pool": "A",
-      "split": "val",
-      "manifest": "data/tomato/prepared/manifest.csv",
-      "data_root": "data/tomato/prepared/images",
-      "limit": 150,
-      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
-    },
-    {
-      "id": "crop-identification-A-disease-cucumber",
-      "model": "crop-identification",
-      "pool": "A",
-      "split": "val",
-      "manifest": "data/cucumber/prepared/manifest.csv",
-      "data_root": "data/cucumber/prepared/images",
-      "limit": 150,
-      "basis": "Disease-expert val images, limited by image hash, run through the crop model. Delivery counts derived from them are an offline simulation under one assumed rule, not a measured production route."
     }
+  ],
+  "evaluation_licenses": [
+    "CC BY 4.0",
+    "CC BY 4.0（发布包）",
+    "CC-BY-4.0",
+    "CC BY-SA 3.0",
+    "Apache-2.0 (publisher metadata)",
+    "http://creativecommons.org/licenses/by/4.0/",
+    "http://creativecommons.org/licenses/by-sa/4.0/",
+    "http://creativecommons.org/publicdomain/zero/1.0/",
+    "http://creativecommons.org/publicdomain/zero/1.0/legalcode",
+    "https://creativecommons.org/licenses/by/4.0/",
+    "https://creativecommons.org/licenses/by-sa/4.0/",
+    "https://creativecommons.org/publicdomain/zero/1.0/",
+    "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+  ],
+  "evaluation_evidence": [
+    "docs/local/reviews/maize/licences/pretoria-field-20237613-v1.md",
+    "docs/local/reviews/peanut/licences/mendeley-22p2vcbxfk-v3-agml-raw.md"
   ]
 }

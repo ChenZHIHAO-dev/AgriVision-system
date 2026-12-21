@@ -96,6 +96,65 @@ def test_measured_pool_refuses_a_sealed_run():
         baseline.measure_run({"runs": [{"id": "c", "pool": "C"}]}, {}, "c", Path("unused"))
 
 
+def test_crop_truth_validation_refuses_disease_labels_before_measurement():
+    with pytest.raises(ValueError, match="Task labels"):
+        baseline.validate_truth({"id": "crop"}, [{"label": "wheat_stripe_rust"}], ["wheat", "maize"])
+    baseline.validate_truth({"id": "unknown", "truth": "unknown"}, [{"label": "potato"}], ["wheat", "maize"])
+
+
+def test_input_identity_includes_rights_and_exposure_source_tables(tmp_path):
+    (tmp_path / "manifest.csv").write_text("path,label,group,sha256,split\n")
+    (tmp_path / "sources.csv").write_text("path,license\na.jpg,CC BY 4.0\n")
+    config = {"assets_root": tmp_path, "exposure_manifests": {"x": "manifest.csv"},
+              "runs": [{"manifest": "manifest.csv", "rights_from": "sources.csv"}]}
+    before = baseline.input_hashes(config)
+    assert "sources.csv" in before
+    (tmp_path / "sources.csv").write_text("path,license\na.jpg,pending\n")
+    assert baseline.input_hashes(config) != before
+
+
+def test_warmup_keeps_all_scores_and_pending_rights_never_open_images(tmp_path, monkeypatch):
+    from app import imaging
+
+    calls = []
+
+    class FakePredictor:
+        labels = ["crop_spot", "healthy"]
+        metadata = disease_metadata()
+
+        def __init__(self, *args):
+            pass
+
+        def probabilities(self, image):
+            calls.append(image.getvalue())
+            return [.9, .1]
+
+    monkeypatch.setattr(inference, "Predictor", FakePredictor)
+    monkeypatch.setattr(imaging, "prepare_image", lambda raw: (raw, {"issues": []}))
+    fields = "path,label,group,sha256,split,license\n"
+    rows = []
+    for name in ("first", "second"):
+        image = tmp_path / name
+        image.write_bytes(name.encode())
+        rows.append(f"{name},crop_spot,g,{baseline.digest(image)},val,CC BY 4.0\n")
+    # The pending row points outside the root and cannot be opened even as warmup.
+    rows.append("../never-open,crop_spot,g,unavailable,val,pending\n")
+    (tmp_path / "manifest.csv").write_text(fields + "".join(rows))
+    run = {"id": "a", "pool": "A", "model": "x", "manifest": "manifest.csv", "data_root": ".",
+           "manifest_sha256": baseline.digest(tmp_path / "manifest.csv")}
+    config = {"assets_root": tmp_path, "threads": 2, "warmup": 5, "exposure_manifests": {},
+              "packages": {"x": {"bundle": "."}}, "evaluation_licenses": ["CC BY 4.0"]}
+    package = {"version": "test", "weights_sha256": "test", "labels": FakePredictor.labels}
+    result = baseline.measure_run({"runs": [run], "packages": {"x": package}, "scoring_commit": "test"},
+                                  config, "a", tmp_path / "output")
+    saved = [json.loads(line) for line in (tmp_path / "output/a/predictions.jsonl").read_text().splitlines()]
+    assert len(calls) == 7 and len(saved) == 3
+    assert result["measured_images"] == 2 and result["statuses"]["rights_not_authorized"] == 1
+    assert all(len(row["scores"]) == 2 for row in saved[:2])
+    assert result["score"]["groups"] is None
+    assert "total_ms" in result["latency_ms"]
+
+
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):
     import torch
     from torch import nn
