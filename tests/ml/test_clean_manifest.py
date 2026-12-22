@@ -846,7 +846,7 @@ def test_derived_original_requires_an_explicit_source_root_even_when_paths_would
 
 
 CLI_ROOT_CASES = ("missing", "null", "unknown", "blank", "tab", "empty", "valid",
-                  "missing-original", "wrong-original", "wrong-evidence")
+                  "missing-original", "wrong-original", "wrong-evidence", "legacy-evidence-path", "conflicting-evidence-path")
 
 
 def cli_root_fixture(root, case):
@@ -870,6 +870,19 @@ def cli_root_fixture(root, case):
         config["source_root"] = context["source_root"]
     # The receiver's source table and mapping are fixed before CLI output exists.
     records = [json.loads(line) for line in (root / "catalog.jsonl").read_text(encoding="utf-8").splitlines()]
+    if case == "legacy-evidence-path":
+        for record in records:
+            for item in record.get("allowed_uses", {}).values():
+                if "evidence_file" in item:
+                    item["evidence_path"] = item.pop("evidence_file")
+    elif case == "conflicting-evidence-path":
+        (root / "licenses/different.txt").write_bytes(b"another synthetic source claim")
+        next(record for record in records if record["dataset_id"] == WHEAT_CATALOG["henan-yuanyang-15621359"])[
+            "allowed_uses"]["training"]["evidence_path"] = "licenses/different.txt"
+    if case in {"legacy-evidence-path", "conflicting-evidence-path"}:
+        by_id = {record["dataset_id"]: record for record in records}
+        for rule in config["sources"].values():
+            rule["catalog_record_sha256"] = canonical_sha256(by_id[rule["catalog_id"]])
     write_jsonl(root / "data/catalog/sources.jsonl", records)
     config["catalog"] = "data/catalog/sources.jsonl"
     entries = []
@@ -894,7 +907,8 @@ def cli_root_fixture(root, case):
     (root / "cli.stdout.log").write_bytes(completed.stdout)
     (root / "cli.stderr.log").write_bytes(completed.stderr)
     write_json(root / "cli-command.json", {"argv": command, "cwd": str(REPO), "returncode": completed.returncode})
-    assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
+    expected_exit = 2 if case == "conflicting-evidence-path" else 0
+    assert completed.returncode == expected_exit, completed.stderr.decode("utf-8", errors="replace")
     directory = root / builder.DIAGNOSTIC_FOLDER / "wheat" / VERSION
     return {"root": root, "directory": directory, "config": config, "records": records,
             "mapping": entries, "command": command, "returncode": completed.returncode}
@@ -904,6 +918,11 @@ def cli_root_fixture(root, case):
 def test_cli_source_root_survives_written_provenance_without_inventing_original_locations(tmp_path, case):
     fixture = cli_root_fixture(tmp_path, case)
     directory = fixture["directory"]
+    if case == "conflicting-evidence-path":
+        assert fixture["returncode"] == 2 and not directory.exists()
+        assert "conflicting" in (tmp_path / "cli.stderr.log").read_text(encoding="utf-8")
+        assert not (tmp_path / "data/datasets").exists()
+        return
     provenance = json.loads((directory / "provenance.json").read_text(encoding="utf-8"))
     rows = [json.loads(line) for line in (directory / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
     invalid_root = case in {"missing", "null", "unknown", "blank", "tab"}
