@@ -21,6 +21,7 @@ import hashlib
 from importlib.metadata import PackageNotFoundError, version
 from io import BytesIO, StringIO
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -362,6 +363,20 @@ def train_exposure(config):
     return exposed
 
 
+def population_identity(config, rows, exposed):
+    """Bind the selected development rows and pre-image denominators, not a result's claims."""
+    selected = [{key: row[key] for key in ("path", "label", "group", "sha256")} | {
+        "split": row.get("split"), "strata": row["strata"],
+        "authorization": row["evaluation_authorization"], "exposed_to": sorted(exposed.get(row["sha256"], ()))}
+        for row in rows]
+    allowed = [row for row in rows if evaluation_authorized(config, row)]
+    training = sum(bool(exposed.get(row["sha256"])) for row in allowed)
+    return {"selection_sha256": hashlib.sha256(json.dumps(selected, sort_keys=True).encode("utf-8")).hexdigest(),
+            "development_denominators": {"listed_images": len(rows), "rights_eligible_images": len(allowed),
+                "rights_not_authorized": len(rows) - len(allowed), "training_exposed": training,
+                "scoring_eligible_images": len(allowed) - training}}
+
+
 def decide(scores, labels, metadata):
     """The API acceptance rule of the production build: threshold, margin and rejection labels."""
     from ml.agrivision_ml.inference import candidates_from_probabilities, rejection_indices
@@ -459,6 +474,7 @@ def score(records, labels, truth_kind):
 
 def protocol_content(config):
     identities = check_packages(config)
+    exposed = train_exposure(config)
     runs = []
     for run in config["runs"]:
         path, rows = select_rows(config, run)
@@ -467,11 +483,12 @@ def protocol_content(config):
         eligible = [row for row in rows if evaluation_authorized(config, row)]
         runs.append({**run, "manifest_sha256": digest(path), "images": len(rows),
                      "rights_eligible_images": len(eligible), "classes": class_counts(rows),
-                     "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows))})
+                     "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows)),
+                     **population_identity(config, rows, exposed)})
     config_name = config["config_path"].resolve().relative_to(ROOT).as_posix()
     scoring = {name: digest(ROOT / name) for name in [*SCORING_FILES, config_name]}
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "scope": ("Local proxy diagnostic on a CPU. It is not a production measurement, not a formal acceptance "
                   "and not a release decision. Sealed pools are counted only."),
         "assets_root": str(config["assets_root"]), "threads": config["threads"], "warmup": config["warmup"],
@@ -510,7 +527,7 @@ def load_protocol(path):
     if protocol.get("config") is None or protocol.get("assets_root") is None:
         raise ValueError("Protocol is missing its configuration or assets root")
     config = load_config(ROOT / protocol["config"], protocol["assets_root"])
-    if protocol.get("schema_version") != 3:
+    if protocol.get("schema_version") != 4:
         raise ValueError("Legacy protocol is audit-only; freeze a new protocol before measuring")
     for name, expected in protocol["scoring_files_sha256"].items():
         if digest(ROOT / name) != expected:
@@ -536,6 +553,10 @@ def measure_run(protocol, config, run_id, output):
     if not any(evaluation_authorized(config, row) for row in rows):
         raise ValueError("No explicitly authorized evaluation rows; this pool is count-only")
     validate_truth(run, rows, protocol["packages"][run["model"]]["labels"])
+    exposed = train_exposure(config)
+    population = population_identity(config, rows, exposed)
+    if any(run.get(key) != value for key, value in population.items()):
+        raise ValueError("The frozen development population or denominator changed")
     import torch
 
     from ml.agrivision_ml.inference import Predictor
@@ -549,7 +570,6 @@ def measure_run(protocol, config, run_id, output):
     rss_before = peak_rss_bytes()
     predictor = Predictor(package_folder(config, run["model"]), "cpu")
     rss_loaded = peak_rss_bytes()
-    exposed = train_exposure(config)
     data_root = (config["assets_root"] / run["data_root"]).resolve()
     records, failed, retaken, warmed = [], 0, 0, 0
     started = perf_counter()
@@ -557,6 +577,8 @@ def measure_run(protocol, config, run_id, output):
         source = (data_root / row["path"]).resolve()
         identity = row.get(run.get("identity", "sha256"), "")
         record = {"identity": identity, "path": row["path"], "group": row["group"], "label": row["label"],
+                  "run": run_id, "model": run["model"], "scoring_commit": protocol["scoring_commit"],
+                  "protocol_fingerprint": protocol_fingerprint(protocol),
                   "truth": UNKNOWN if run.get("truth") == UNKNOWN else row["label"], "strata": row["strata"],
                   "exposed_to": sorted(exposed.get(identity, ()))}
         if not evaluation_authorized(config, row):
@@ -605,10 +627,11 @@ def measure_run(protocol, config, run_id, output):
     for record in independent:
         slices[record["strata"].get(run["strata"][0], "") if run.get("strata") else "all"].append(record)
     summary = {
+        "output_schema_version": 1, "protocol_fingerprint": protocol_fingerprint(protocol), **population,
         "run": run["id"], "model": run["model"], "pool": run["pool"], "truth": run.get("truth", "known"),
         "basis": run.get("basis"),
         "group_identity": run.get("group_identity", "unverified"),
-        "package": {key: protocol["packages"][run["model"]][key] for key in ("version", "weights_sha256", "labels")},
+        "package": protocol["packages"][run["model"]],
         "manifest": run["manifest"], "manifest_sha256": run["manifest_sha256"],
         "scoring_commit": protocol["scoring_commit"], "threads": torch.get_num_threads(),
         "torch_interop_threads": torch.get_num_interop_threads(),
@@ -691,6 +714,9 @@ def measure(protocol_path, run_id):
                 raise
             else:
                 item["status"] = "completed"
+                item["outputs"] = {name: digest(output / run["id"] / name)
+                                   if (output / run["id"] / name).is_file() else None
+                                   for name in ("summary.json", "predictions.jsonl")}
             finally:
                 state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False))
@@ -706,8 +732,117 @@ def measure(protocol_path, run_id):
     return summary
 
 
+def validate_completed_outputs(protocol, config, run, folder, execution):
+    """Validate result bytes against execution evidence and the frozen input population."""
+    payloads = {name: (folder / name).read_bytes() for name in ("summary.json", "predictions.jsonl")}
+    hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in payloads.items()}
+    if execution.get("outputs") != hashes:
+        raise ValueError("Output hashes are missing or differ from the completed execution record")
+    summary = json.loads(payloads["summary.json"].decode("utf-8-sig"))
+    records = [json.loads(line) for line in payloads["predictions.jsonl"].decode("utf-8-sig").splitlines()]
+    bound_content(config["assets_root"], {"path": run["manifest"], "sha256": run["manifest_sha256"]})
+    _, rows = select_rows(config, run)
+    exposed = train_exposure(config)
+    population = population_identity(config, rows, exposed)
+    if (any(run.get(key) != value for key, value in population.items())
+            or len(rows) != run["images"] or class_counts(rows) != run["classes"]
+            or population["development_denominators"]["rights_eligible_images"] != frozen_authorization_count(run)):
+        raise ValueError("Frozen development population or denominator does not match its inputs")
+    package = protocol["packages"][run["model"]]
+    context = {"run": run["id"], "model": run["model"], "scoring_commit": protocol["scoring_commit"],
+               "protocol_fingerprint": protocol_fingerprint(protocol)}
+    identity = {**context, **population, "output_schema_version": 1, "package": package,
+                "pool": run["pool"], "truth": run.get("truth", "known"), "manifest": run["manifest"],
+                "manifest_sha256": run["manifest_sha256"], "threads": protocol["threads"],
+                "torch_interop_threads": protocol["environment"]["torch_interop_threads"],
+                "device": "cpu", "torch": protocol["environment"]["torch"]}
+    for key, value in identity.items():
+        if key not in summary or json.dumps(summary[key], sort_keys=True) != json.dumps(value, sort_keys=True):
+            raise ValueError(f"Missing or foreign result identity: {key}")
+    expected = {(row["path"], row["sha256"]): row for row in rows}
+    if len(expected) != len(rows) or len(records) != len(rows):
+        raise ValueError("Output row count or unique sample identities do not match the frozen population")
+    metadata_record = {"path": config["packages"][run["model"]]["bundle"] + "/metadata.json",
+                       "sha256": package["metadata_sha256"]}
+    metadata = json.loads(bound_content(config["assets_root"], metadata_record))
+    seen = set()
+    for record in records:
+        key = (record["path"], record["identity"])
+        if key not in expected or key in seen:
+            raise ValueError("Foreign or duplicate prediction sample")
+        seen.add(key)
+        row = expected[key]
+        expected_record = {**context, "label": row["label"], "group": row["group"], "strata": row["strata"],
+                           "truth": UNKNOWN if run.get("truth") == UNKNOWN else row["label"],
+                           "exposed_to": sorted(exposed.get(row["sha256"], ()))}
+        if any(record.get(name) != value for name, value in expected_record.items()):
+            raise ValueError("Prediction identity differs from the frozen run/sample")
+        if not evaluation_authorized(config, row):
+            valid_status = record["status"] == "rights_not_authorized" and (
+                record.get("authorization_reason") == row["evaluation_authorization"])
+        elif expected_record["exposed_to"]:
+            valid_status = record["status"] == "training_exposed"
+        else:
+            valid_status = record["status"] in {"scored", "needs_retake", "unreadable", "model_error"}
+        if not valid_status:
+            raise ValueError("Prediction status contradicts the frozen authorization/exposure population")
+        if record["status"] == "scored":
+            scores = record["scores"]
+            if (len(scores) != len(package["labels"])
+                    or any(type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1 for value in scores)
+                    or not math.isclose(sum(scores), 1, abs_tol=1e-5)):
+                raise ValueError("Incomplete or invalid class score vector")
+            decision = decide(scores, package["labels"], metadata)
+            correct = not decision["accepted"] if record["truth"] == UNKNOWN else decision["predicted"] == row["label"]
+            if any(name not in record or json.dumps(record[name], sort_keys=True) != json.dumps(value, sort_keys=True)
+                   for name, value in {**decision, "correct": correct}.items()):
+                raise ValueError("Prediction decision differs from the saved raw vector")
+            if (any(type(record.get(name)) not in (int, float) or not math.isfinite(record[name]) or record[name] < 0
+                    for name in ("entry_ms", "model_ms", "total_ms"))
+                    or record["total_ms"] != record["entry_ms"] + record["model_ms"]):
+                raise ValueError("Prediction timing fields are missing or inconsistent")
+    scored = [record for record in records if record["status"] == "scored"]
+    statuses = dict(Counter(record["status"] for record in records))
+    counts = {"listed_images": len(rows), "measured_images": len(scored),
+              "excluded_in_train_split": statuses.get("training_exposed", 0),
+              "needs_retake": statuses.get("needs_retake", 0),
+              "failed_requests": statuses.get("unreadable", 0) + statuses.get("model_error", 0)}
+    if any(type(summary.get(key)) is not int or summary[key] != value for key, value in counts.items()):
+        raise ValueError("Output counts/denominators disagree with the prediction rows")
+    slices = defaultdict(list)
+    for record in scored:
+        slices[record["strata"].get(run["strata"][0], "") if run.get("strata") else "all"].append(record)
+    statistics = {"statuses": statuses, "all_measured": slice_summary(scored),
+                  "score": score(scored, package["labels"], run.get("truth", "known")),
+                  "slices": {name: slice_summary(items) for name, items in sorted(slices.items())},
+                  "latency_ms": {name: {"p50": quantile([record[name] for record in scored], .5),
+                                        "p95": quantile([record[name] for record in scored], .95)}
+                                 for name in ("entry_ms", "model_ms", "total_ms")}}
+    if any(key not in summary or json.dumps(summary[key], sort_keys=True) != json.dumps(value, sort_keys=True)
+           for key, value in statistics.items()):
+        raise ValueError("Output counts/denominators, slices or metrics disagree with the prediction rows")
+    return summary
+
+
+def report_execution_status(protocol, config, run, folder, execution):
+    """Execution state takes precedence over files; only verified completed results get metrics."""
+    known = {"not_started": "未启动（批次记录）", "failed": "失败（批次记录）",
+             "interrupted": "中断（批次记录）", "running": "已调度，完成状态未知"}
+    status = execution.get("status") if isinstance(execution, dict) else None
+    if status in known:
+        return known[status], None
+    if status != "completed":
+        present = any((folder / name).is_file() for name in ("summary.json", "predictions.jsonl"))
+        return ("输出存在，执行状态未知（仅审计）" if present else
+                "状态未知（无运行记录；不根据目录推定未启动、失败或中断）"), None
+    try:
+        return "完成", validate_completed_outputs(protocol, config, run, folder, execution)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return f"输出校验未通过（仅审计）：{exc}", None
+
+
 def report(protocol_path):
-    protocol, _ = load_protocol(protocol_path)
+    protocol, config = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
     try:
         execution = load_json(output / "execution-state.json")
@@ -727,16 +862,10 @@ def report(protocol_path):
             lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 0 | "
                          f"只计数：{count_only_reason(run)} | - | - | - |")
             continue
-        path = output / run["id"] / "summary.json"
-        if not path.is_file() or not (path.parent / "predictions.jsonl").is_file():
-            known = {"not_started": "未启动（批次记录）", "failed": "失败（批次记录）",
-                     "interrupted": "中断（批次记录）", "running": "已调度，完成状态未知",
-                     "completed": "批次已退出，但输出不完整"}
-            state = known.get(states.get(run["id"], {}).get("status"),
-                              "状态未知（无运行记录；不根据目录推定未启动、失败或中断）")
+        state, summary = report_execution_status(protocol, config, run, output / run["id"], states.get(run["id"]))
+        if summary is None:
             lines.append(f"| {run['id']} | {run['model']} | - | {run['pool']} | {run['images']} | 未测 | {state} | - | - | - |")
             continue
-        summary = load_json(path)
         lines.append(f"| {run['id']} | {run['model']} | {summary['package']['version']} | {run['pool']} | "
                      f"{summary['listed_images']} | {summary['measured_images']} | 完成 | {summary['excluded_in_train_split']} | "
                      f"{summary['needs_retake']} | {summary['failed_requests']} |")

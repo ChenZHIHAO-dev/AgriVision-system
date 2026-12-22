@@ -316,7 +316,7 @@ def test_dependency_identity_change_refuses_protocol_without_loading_models(tmp_
     monkeypatch.setattr(baseline, "version", lambda name: versions[name])
     environment = baseline.environment_identity()
     assert environment[dependency] == versions[dependency]
-    protocol = {"schema_version": 3, "assets_root": str(tmp_path), "config": "synthetic",
+    protocol = {"schema_version": 4, "assets_root": str(tmp_path), "config": "synthetic",
                 "scoring_files_sha256": {}, "packages": {}, "runs": [], "input_files_sha256": {},
                 "environment": environment}
     path = tmp_path/"protocol.json"
@@ -506,6 +506,160 @@ def test_report_uses_bound_execution_record_for_failure_and_interruption(tmp_pat
     state["protocol_fingerprint"] = "unrelated-protocol"
     (tmp_path/"execution-state.json").write_text(json.dumps(state), encoding="utf-8")
     assert display not in baseline.report(path)
+
+
+def completed_output_fixture(tmp_path, monkeypatch):
+    config, run = authorization_fixture(tmp_path)
+    config.update(exposure_manifests={}, packages={"x": {"bundle": "."}})
+    metadata = {**disease_metadata(), "version": "synthetic"}
+    (tmp_path/"metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+    package = {"version": "synthetic", "weights_sha256": "synthetic-weights", "labels": metadata["labels"],
+               "metadata_sha256": baseline.digest(tmp_path/"metadata.json")}
+    _, rows = baseline.select_rows(config, run)
+    population = baseline.population_identity(config, rows, {})
+    run.update(images=1, rights_eligible_images=1, classes=baseline.class_counts(rows),
+               manifest_sha256=baseline.digest(tmp_path/"manifest.csv"), **population)
+    protocol = {"schema_version": 4, "scoring_commit": "synthetic-commit", "runs": [run], "packages": {"x": package},
+                "threads": 2, "environment": {"torch": "synthetic-torch", "torch_interop_threads": 1}}
+    path = tmp_path/"protocol.json"
+    path.write_text(json.dumps(protocol), encoding="utf-8")
+    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, config))
+    context = {"run": "a", "model": "x", "scoring_commit": protocol["scoring_commit"],
+               "protocol_fingerprint": baseline.protocol_fingerprint(protocol)}
+    decision = baseline.decide([.9, .1], package["labels"], metadata)
+    prediction = {**context, "path": rows[0]["path"], "identity": rows[0]["sha256"],
+                  "group": rows[0]["group"], "label": rows[0]["label"], "truth": rows[0]["label"],
+                  "strata": {}, "exposed_to": [], "status": "scored", "scores": [.9, .1], "correct": True,
+                  "entry_ms": 1.0, "model_ms": 2.0, "total_ms": 3.0, **decision}
+    summary = {**context, **population, "output_schema_version": 1, "package": package,
+               "pool": "A", "truth": "known", "manifest": "manifest.csv", "manifest_sha256": run["manifest_sha256"],
+               "threads": 2, "torch_interop_threads": 1, "device": "cpu", "torch": "synthetic-torch",
+               "listed_images": 1, "measured_images": 1, "excluded_in_train_split": 0,
+               "needs_retake": 0, "failed_requests": 0, "statuses": {"scored": 1},
+               "all_measured": baseline.slice_summary([prediction]),
+               "score": baseline.score([prediction], package["labels"], "known"),
+               "slices": {"all": baseline.slice_summary([prediction])},
+               "latency_ms": {name: {"p50": prediction[name], "p95": prediction[name]}
+                              for name in ("entry_ms", "model_ms", "total_ms")}}
+    folder = tmp_path/"a"
+    folder.mkdir()
+    execution = {"protocol_fingerprint": baseline.protocol_fingerprint(protocol),
+                 "runs": {"a": {"status": "completed"}}}
+
+    def save(summary_value=summary, predictions=None, update_hashes=True):
+        records = [prediction] if predictions is None else predictions
+        (folder/"summary.json").write_text(json.dumps(summary_value), encoding="utf-8")
+        (folder/"predictions.jsonl").write_text("".join(json.dumps(row)+"\n" for row in records), encoding="utf-8")
+        if update_hashes:
+            execution["runs"]["a"]["outputs"] = {name: baseline.digest(folder/name)
+                                                    for name in ("summary.json", "predictions.jsonl")}
+        (tmp_path/"execution-state.json").write_text(json.dumps(execution), encoding="utf-8")
+
+    save()
+    return path, protocol, config, summary, prediction, execution, save
+
+
+def test_only_valid_complete_bound_outputs_are_completed(tmp_path, monkeypatch):
+    path, *_ = completed_output_fixture(tmp_path, monkeypatch)
+    result = baseline.report(path)
+    assert "| 完成 |" in result and "| 1 | 1 | 完成 |" in result
+
+
+@pytest.mark.parametrize("status,display", [("failed", "失败（批次记录）"),
+                                         ("interrupted", "中断（批次记录）"),
+                                         ("running", "已调度，完成状态未知"),
+                                         ("not_started", "未启动（批次记录）")])
+@pytest.mark.parametrize("placeholders", [False, True])
+def test_two_outputs_never_override_matching_noncompleted_execution(tmp_path, monkeypatch, status, display, placeholders):
+    path, _, _, _, _, execution, save = completed_output_fixture(tmp_path, monkeypatch)
+    execution["runs"]["a"]["status"] = status
+    # Even malformed placeholders must not displace a known failure/interruption/running state.
+    if placeholders:
+        save({}, predictions=[{}])
+    else:
+        save()
+    result = baseline.report(path)
+    assert display in result and "| 完成 |" not in result
+
+
+def test_two_outputs_without_matching_execution_remain_audit_only(tmp_path, monkeypatch):
+    path, _, _, _, _, execution, save = completed_output_fixture(tmp_path, monkeypatch)
+    execution["protocol_fingerprint"] = "unrelated"
+    save()
+    assert "输出存在，执行状态未知（仅审计）" in baseline.report(path)
+    (tmp_path/"execution-state.json").unlink()
+    assert "| 完成 |" not in baseline.report(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("run", "foreign"), ("scoring_commit", "foreign"), ("model", "foreign"), ("pool", "B"),
+    ("manifest", "foreign.csv"), ("manifest_sha256", "foreign"), ("protocol_fingerprint", "foreign"),
+    ("package", {}), ("selection_sha256", "foreign"), ("development_denominators", {}),
+    ("listed_images", 2), ("measured_images", 2),
+])
+def test_foreign_summary_identity_or_denominator_is_not_completed(tmp_path, monkeypatch, field, value):
+    path, _, _, summary, _, _, save = completed_output_fixture(tmp_path, monkeypatch)
+    summary[field] = value
+    save()
+    result = baseline.report(path)
+    assert "输出校验未通过（仅审计）" in result and "| 完成 |" not in result
+
+
+@pytest.mark.parametrize("field", ["run", "scoring_commit", "manifest_sha256", "package", "development_denominators"])
+def test_missing_legacy_identity_is_audit_only_without_backfill(tmp_path, monkeypatch, field):
+    path, _, _, summary, _, _, save = completed_output_fixture(tmp_path, monkeypatch)
+    del summary[field]
+    save()
+    before = (tmp_path/"a/summary.json").read_bytes()
+    assert "| 完成 |" not in baseline.report(path)
+    assert (tmp_path/"a/summary.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("case", ["missing_row", "duplicate_row", "foreign_sample", "foreign_context",
+                                 "short_vector", "wrong_decision", "wrong_score_denominator", "wrong_status_counts",
+                                 "wrong_slice_denominator", "wrong_total_timing", "wrong_decision_type"])
+def test_prediction_quantity_population_and_scored_denominators_are_checked(tmp_path, monkeypatch, case):
+    path, _, _, summary, prediction, _, save = completed_output_fixture(tmp_path, monkeypatch)
+    predictions = [prediction]
+    if case == "missing_row":
+        predictions = []
+    elif case == "duplicate_row":
+        predictions *= 2
+    elif case == "foreign_sample":
+        prediction["identity"] = "b"*64
+    elif case == "foreign_context":
+        prediction["run"] = "foreign"
+    elif case == "short_vector":
+        prediction["scores"] = [.9]
+    elif case == "wrong_decision":
+        prediction["accepted"] = False
+    elif case == "wrong_decision_type":
+        prediction["accepted"] = 1
+    elif case == "wrong_score_denominator":
+        summary["score"]["images"] = 2
+    elif case == "wrong_status_counts":
+        summary["statuses"] = {"scored": 2}
+    elif case == "wrong_slice_denominator":
+        summary["slices"]["all"]["images"] = 2
+    else:
+        prediction["total_ms"] = 4.0
+    save(predictions=predictions)
+    assert "| 完成 |" not in baseline.report(path)
+
+
+def test_output_bytes_must_match_completed_execution_hashes(tmp_path, monkeypatch):
+    path, _, _, summary, _, _, save = completed_output_fixture(tmp_path, monkeypatch)
+    summary["measured_images"] = 10
+    save(update_hashes=False)
+    result = baseline.report(path)
+    assert "Output hashes" in result and "| 完成 |" not in result
+
+
+def test_frozen_population_must_match_current_input_rows_without_reading_images(tmp_path, monkeypatch):
+    path, _, _, _, _, _, _ = completed_output_fixture(tmp_path, monkeypatch)
+    with (tmp_path/"manifest.csv").open("a", encoding="utf-8") as stream:
+        stream.write("\n")
+    assert "| 完成 |" not in baseline.report(path)
 
 
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):
