@@ -38,6 +38,8 @@ from scripts.prepare_archive_cohorts import (  # noqa: E402
 )
 
 CROP = "maize"
+# Training admission records of a frozen version, appended by the admission step; never written here.
+ADMISSION_RECORD = "admission.jsonl"
 # The code keeps task-specific disease adapters in ml/agrivision_ml/tasks/disease/<crop>.
 TASK = "disease"
 UNKNOWN = "unknown"
@@ -749,7 +751,7 @@ def sample_tokens(sample) -> tuple:
                                      ("sha", sample["sha256"]), ("parent", sample["parent_token"])) if token[1])
 
 
-def protect_training(samples, protected, proposal, report) -> None:
+def protect_training(samples, protected, proposal, report, excluded=EXCLUDED_SOURCES) -> None:
     """Protective holds spread over every training-side row before candidates are filtered.
 
     The relations are built first, over all training-side rows that are not excluded by their
@@ -758,9 +760,10 @@ def protect_training(samples, protected, proposal, report) -> None:
     near duplicate of a protected image, or that the frozen proposal holds, is a seed, and every
     row connected to a seed is held with it. A training row is not held for the registered alias
     pair it belongs to, a copy of it in an external evaluation list; it is recorded as exposed.
-    Every other image it hits there is a protected hit that holds it.
+    Every other image it hits there is a protected hit that holds it. ``excluded`` names the
+    sources removed wholesale; its rows take no part in the relations.
     """
-    side = [s for s in samples if s["split"] == "train" and s["source"] not in EXCLUDED_SOURCES]
+    side = [s for s in samples if s["split"] == "train" and s["source"] not in excluded]
     index = {sample["sample_id"]: n for n, sample in enumerate(side)}
     union, tokens = Components(len(side)), {}
     for n, sample in enumerate(side):
@@ -854,11 +857,11 @@ def unmerged_near_pairs(samples, proposal) -> tuple[list[dict], list[dict]]:
     return unmerged, exempted
 
 
-def without_fingerprints(samples, protected) -> dict:
+def without_fingerprints(samples, protected, excluded=EXCLUDED_SOURCES) -> dict:
     """Images on either side that no fingerprint store covers; a formal build cannot pass with any."""
     return {
         "training_side": [s["sample_id"] for s in samples if s["split"] == "train"
-                          and s["source"] not in EXCLUDED_SOURCES and not s["fingerprint"]["variants"]],
+                          and s["source"] not in excluded and not s["fingerprint"]["variants"]],
         "development": [s["sample_id"] for s in samples if s["usage"] == "dev" and not s["fingerprint"]["variants"]],
         "protected": {name: sum(not item["variants"] for item in right) for name, right in protected
                       if name != "development_validation" and any(not item["variants"] for item in right)},
@@ -938,7 +941,7 @@ def expected_draws(train) -> dict:
             "mean_draws_of_one_image": round(sum(per_image) / len(per_image), 4) if per_image else 0}
 
 
-def compute_stats(samples, report) -> dict:
+def compute_stats(samples, report, automatic=AUTOMATIC_SOURCES) -> dict:
     def counted(rows, *keys):
         return {"|".join(values): count for values, count in sorted(
             Counter(tuple(sample[key] for key in keys) for sample in rows).items())}
@@ -981,7 +984,7 @@ def compute_stats(samples, report) -> dict:
         "protection_holds": dict(Counter(entry["kind"] for entry in report["protection_holds"])),
         "registered_aliases_in_training": sorted(sample["sample_id"] for sample in usage["train"] if sample["registered_alias"]),
         "automatic_checks": {"note": AUTOMATIC_NOTE, **counted(
-            [sample for sample in samples if sample["source"] in AUTOMATIC_SOURCES], "split", "status")},
+            [sample for sample in samples if sample["source"] in automatic], "split", "status")},
     }
 
 
@@ -1232,6 +1235,12 @@ def main(argv=None) -> int:
         review_path = root / "data/reviews" / CROP / f"{options.version}.jsonl"
         quarantine_path = root / "data/quarantine" / f"{CROP}-{options.version}.jsonl"
         previous = folder / "provenance.json"
+        rebuilt_with_other_inputs = previous.is_file() and read_json(previous).get("identity") != identity
+        if (folder / ADMISSION_RECORD).exists() and (rebuilt_with_other_inputs or options.force):
+            # Signed admission records bind the content of this version; rebuilding it would leave
+            # records that no longer describe the files next to them.
+            raise BuildError(f"{folder / ADMISSION_RECORD} holds signed admission records; a version with "
+                             "admission records cannot be rebuilt, choose a new --version")
         if previous.is_file() and read_json(previous).get("identity") != identity and not options.force:
             raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
     context = {

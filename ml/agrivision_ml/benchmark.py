@@ -17,7 +17,10 @@ from time import perf_counter
 import numpy as np
 import torch
 
+from PIL import Image
+
 from .inference import Predictor
+from .preprocessing.image_sources import ImageSourceReader
 from .preprocessing.images import decode_rgb
 from .train import read_manifest
 
@@ -66,6 +69,26 @@ def process_memory():
             "peak_scope": "OS process lifetime including imports/model loading/earlier work"}
 
 
+def _derived(row):
+    """A row read from an archive member or with a crop box goes through the shared image source reader."""
+    return bool(row.get("archive") or row.get("crop_box"))
+
+
+def _check_image(reader, row):
+    """Check one selected image against the manifest without decoding pixels."""
+    if _derived(row):
+        # The reader checks the member length, CRC and the original image SHA256; the crop box
+        # is checked against the real frame when the image is read.
+        reader.read_bytes(row)
+        return
+    root = reader.root
+    path = (root / row["path"]).resolve()
+    if Path(row["path"]).is_absolute() or not path.is_relative_to(root):
+        raise ValueError("Benchmark image escapes dataset root")
+    if digest(path) != row["sha256"]:
+        raise ValueError("Benchmark image SHA256 differs from manifest")
+
+
 def select_images(data_root, manifest, labels, *, split, images_per_class=2):
     """Select deterministically and check hashes without opening image pixels."""
     if split not in {"train", "val"}:
@@ -73,7 +96,6 @@ def select_images(data_root, manifest, labels, *, split, images_per_class=2):
     if (isinstance(images_per_class, bool) or not isinstance(images_per_class, int)
             or images_per_class < 0):
         raise ValueError("images_per_class must be a nonnegative integer (0 = all)")
-    root = Path(data_root).resolve()
     rows = [row for row in read_manifest(Path(manifest)) if row["split"] == split]
     selected = []
     for label in labels:
@@ -81,12 +103,9 @@ def select_images(data_root, manifest, labels, *, split, images_per_class=2):
         selected.extend(matching[:images_per_class] if images_per_class else matching)
     if not selected:
         raise ValueError("No supported photos in selected split")
-    for row in selected:
-        path = (root / row["path"]).resolve()
-        if Path(row["path"]).is_absolute() or not path.is_relative_to(root):
-            raise ValueError("Benchmark image escapes dataset root")
-        if digest(path) != row["sha256"]:
-            raise ValueError("Benchmark image SHA256 differs from manifest")
+    with ImageSourceReader(data_root) as reader:
+        for row in selected:
+            _check_image(reader, row)
     return selected
 
 
@@ -180,18 +199,25 @@ def benchmark(bundle, data_root, manifest, *, device="cpu", threads=2, repeats=8
     load_seconds = perf_counter() - started
     memory_after_load = process_memory()
 
-    def predict(row):
-        result = (predictor.predict_with_ood if include_ood else predictor.predict)(data_root / row["path"])
-        if predictor.device.type == "cuda":
-            torch.cuda.synchronize(predictor.device)
-        return result
+    # Archive members and cropped rows are read and cropped inside the timed call through the
+    # same reader training uses, so the measurement keeps the decode/crop cost of the real input.
+    with ImageSourceReader(data_root) as reader:
+        def predict(row):
+            item = reader.image(row) if _derived(row) else data_root / row["path"]
+            try:
+                result = (predictor.predict_with_ood if include_ood else predictor.predict)(item)
+            finally:
+                if isinstance(item, Image.Image):
+                    item.close()
+            if predictor.device.type == "cuda":
+                torch.cuda.synchronize(predictor.device)
+            return result
 
-    timings = time_predictions(predict, selected, warmup=warmup, repeats=repeats)
-    if bundle_identity(bundle) != identity or digest(manifest) != manifest_sha or source_identity() != source:
-        raise ValueError("Bundle, source or manifest changed during benchmark")
-    for row in selected:
-        if digest(data_root / row["path"]) != row["sha256"]:
-            raise ValueError("Benchmark input changed during measurement")
+        timings = time_predictions(predict, selected, warmup=warmup, repeats=repeats)
+        if bundle_identity(bundle) != identity or digest(manifest) != manifest_sha or source_identity() != source:
+            raise ValueError("Bundle, source or manifest changed during benchmark")
+        for row in selected:
+            _check_image(reader, row)
     return {
         "architecture": predictor.metadata["architecture"], "input_size": predictor.metadata["input_size"],
         "model_version": predictor.metadata["version"],

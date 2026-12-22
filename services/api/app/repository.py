@@ -158,6 +158,14 @@ class CaseRepository:
                 return deepcopy(self.temporary[case_id]["messages"])
         return self.persistent.messages(case_id)
 
+    def update_messages(self, case_id, change):
+        with self.lock:
+            if case_id in self.temporary:
+                for message in self.temporary[case_id]["messages"]:
+                    change(message)
+                return
+        self.persistent.update_messages(case_id, change)
+
     def add_message(self, case_id, message):
         with self.lock:
             if case_id in self.temporary:

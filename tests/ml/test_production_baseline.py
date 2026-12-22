@@ -1106,6 +1106,83 @@ def test_public_cli_first_failed_or_interrupted_run_does_not_own_other_run(tmp_p
     assert calls == [first, second] and standalone_run_bytes(tmp_path, first) == before
 
 
+def test_integrated_image_object_forward_keeps_upstream_input_support_without_decoding_or_model(monkeypatch):
+    from types import SimpleNamespace
+
+    class SyntheticImage:
+        pass
+
+    class SyntheticTensor:
+        def unsqueeze(self, dimension):
+            assert dimension == 0
+            return self
+
+        def to(self, device):
+            assert device == "cpu"
+            return self
+
+    image, tensor, logits, seen = SyntheticImage(), SyntheticTensor(), object(), []
+    monkeypatch.setattr(inference.Image, "Image", SyntheticImage)
+    monkeypatch.setattr(inference, "decode_rgb", lambda *args: pytest.fail("image object must not be decoded again"))
+
+    def transform(actual):
+        assert actual is image
+        seen.append("transform")
+        return tensor
+
+    def model_stub(actual):
+        assert actual is tensor
+        seen.append("model-stub")
+        return logits
+
+    instance = SimpleNamespace(transform=transform, device="cpu", model=model_stub)
+    assert Predictor._forward(instance, image) == (logits, None)
+    assert seen == ["transform", "model-stub"]
+
+
+def test_integrated_full_vector_and_api_candidates_share_synthetic_logits_without_a_model():
+    from types import SimpleNamespace
+
+    scores = [.4000001, .4000002, .15, .0499997]
+    labels = ["first", "second", "third", "fourth"]
+    calls = []
+
+    class SyntheticLogits:
+        def __truediv__(self, value):
+            calls.append(("temperature", value))
+            return self
+
+        def softmax(self, dimension):
+            assert dimension == 1
+            return self
+
+        def __getitem__(self, index):
+            assert index == 0
+            return self
+
+        def cpu(self):
+            return self
+
+        def tolist(self):
+            return list(scores)
+
+    token, logits = object(), SyntheticLogits()
+
+    def forward(actual):
+        assert actual is token
+        calls.append("forward-stub")
+        return logits, None
+
+    instance = SimpleNamespace(_forward=forward, labels=labels,
+                               metadata={"temperature": .9, "label_names": {label: label for label in labels}})
+    raw = Predictor.probabilities(instance, token)
+    candidates = Predictor._candidates(instance, logits)
+    assert raw == scores and len(raw) == 4 and raw[0] != raw[1]
+    assert [row["id"] for row in candidates] == labels[:3]
+    assert [row["score"] for row in candidates] == [.4, .4, .15]
+    assert calls == ["forward-stub", ("temperature", .9), ("temperature", .9)]
+
+
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):
     import torch
     from torch import nn

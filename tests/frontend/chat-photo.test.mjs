@@ -156,7 +156,7 @@ test('automatic photo entry has no crop or organ choices and uses explicit camer
   }
 })
 
-test('crop confirmation appears after a photo, offers two candidates and keeps correction collapsed', async () => {
+test('crop confirmation appears after a photo, offers two candidates and an open searchable list', async () => {
   const window = new Window(),
     originals = new Map()
   for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
@@ -230,22 +230,22 @@ test('crop confirmation appears after a photo, offers two candidates and keeps c
         receipt,
         busy: busy.value,
         cropOptions: [{ id: 'maize', name: '玉米' }],
-        onConfirmCrop: (image, crop) => calls.push([image, crop]),
+        onConfirmCrop: (...args) => calls.push(args),
       }),
   })
   try {
     app.mount(host)
     const candidates = host.querySelectorAll('.crop-confirmation button')
-    assert.equal(candidates.length, 2)
-    assert.equal(host.querySelector('[aria-label="更正照片中的作物"]'), null)
+    // Two model candidates, one searchable crop and "不确定/其他"; nothing is submitted by default.
+    assert.equal(candidates.length, 4)
+    assert.deepEqual(calls, [])
+    const choices = host.querySelector('[aria-label="更正照片中的作物"]')
+    assert.ok(choices && choices.querySelector('input'))
+    assert.equal(choices.querySelector('.crop-search').getAttribute('aria-label'), '搜索作物')
+    assert.equal(choices.lastElementChild.textContent.includes('不确定/其他'), true)
     candidates[0].click()
-    assert.deepEqual(calls, [['photo-one', 'radish']])
-    host.querySelector('.crop-correction button').click()
-    await nextTick()
-    assert.equal(
-      host.querySelector('[aria-label="更正照片中的作物"] button').textContent.trim(),
-      '玉米',
-    )
+    assert.deepEqual(calls, [['photo-one', 'radish', undefined, false]])
+    assert.equal(choices.querySelector('.crop-search').value, '')
     busy.value = true
     await nextTick()
     assert.equal(candidates[0].disabled, true)

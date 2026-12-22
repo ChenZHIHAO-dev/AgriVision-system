@@ -122,12 +122,15 @@ def classification_loss(logits, targets, class_weights):
 # 验证只做前向计算，并使用评估模式下的归一化层和随机失活层。测试评估也复用此函数。
 @torch.inference_mode()
 def evaluate_loader(model, loader, device, classes, *, class_weights=None, progress=None,
-                    validation_rows=None, label_names=None):
+                    validation_rows=None, label_names=None, per_image=False):
+    """per_image 为真时另外返回逐张预测结果（按验证行顺序），供分开报告开发集子集和做配对检验。"""
     model.eval()
     matrix = np.zeros((classes, classes), dtype=int)
     loss_sum = torch.zeros((), device=device)
     weight_sum = torch.zeros_like(loss_sum)
-    source_truth, source_predicted = [], []
+    source_truth, source_predicted, image_rows = [], [], []
+    if per_image and (validation_rows is None or any(not isinstance(row.get('sample_id'), str) for row in validation_rows)):
+        raise ValueError('Per-image validation predictions need validation rows that carry a sample_id')
     batches = loader
     if progress:
         batches = tqdm(loader, desc=progress, unit="batch", disable=None, leave=False, dynamic_ncols=True)
@@ -142,6 +145,13 @@ def evaluate_loader(model, loader, device, classes, *, class_weights=None, progr
         if validation_rows is not None:
             source_truth.extend(labels.tolist())
             source_predicted.extend(predictions.tolist())
+            if per_image:
+                probabilities = torch.softmax(logits.float(), dim=1).cpu().numpy()
+                offset = len(image_rows)
+                image_rows.extend({'sample_id': row['sample_id'], 'truth': int(row_label),
+                                   'predicted': int(predicted), 'probabilities': probability.tolist()}
+                                  for row, row_label, predicted, probability in zip(
+                                      validation_rows[offset:], labels.tolist(), predictions.tolist(), probabilities))
         for true, predicted in zip(labels.numpy(), predictions):
             matrix[int(true), int(predicted)] += 1
     report = metrics(matrix)
@@ -157,6 +167,8 @@ def evaluate_loader(model, loader, device, classes, *, class_weights=None, progr
         report['per_source'] = source_report['per_source']
         if 'per_role' in source_report:
             report['per_role'] = source_report['per_role']
+    if per_image:
+        report['per_image'] = {'labels': list(label_names), 'rows': image_rows}
     return report
 
 
@@ -339,8 +351,6 @@ def _advanced_epoch(model, loader, optimizer, scaler, device, args, class_weight
 
 def distillation_inputs(args, rows, labels):
     """Read immutable train targets; source-aware sampling uses the same reviewed recipe."""
-    from .distillation_data import TeacherCache, file_sha256
-
     path = getattr(args, 'distillation', None)
     if path is None:
         source_path = getattr(args, 'source_plan', None)
@@ -349,6 +359,7 @@ def distillation_inputs(args, rows, labels):
         if not args.development_only or getattr(args, 'class_weight_power', None) not in (None, 0):
             raise ValueError('Standalone source plans require development-only uniform class loss')
         from .teacher_features import rows_for_plan
+        from .distillation_data import file_sha256
 
         source_path = Path(source_path).resolve()
         source_plan = json.loads(source_path.read_text(encoding='utf-8-sig'))
@@ -366,6 +377,9 @@ def distillation_inputs(args, rows, labels):
         raise ValueError('Use the bound KD source recipe instead of a second standalone source plan')
     if not args.development_only or getattr(args, 'train_loss', 'ce') != 'ce' or getattr(args, 'sam_rho', 0.):
         raise ValueError('Cached KD requires development-only CE without SAM or another loss ablation')
+    # 蒸馏数据模块只在蒸馏训练时导入，不进入普通交叉熵训练的执行身份。
+    from .distillation_data import TeacherCache, file_sha256
+
     path = Path(path).resolve()
     recipe_sha = file_sha256(path)
     recipe = json.loads(path.read_text(encoding='utf-8-sig'))
@@ -415,6 +429,12 @@ def distillation_inputs(args, rows, labels):
     return rows, teachers, source_plan, record
 
 
+def _sampling_exposure(args):
+    """读取显式给出的曝光上限配置；未给出时为 None，旧配方保持原采样行为。"""
+    path = getattr(args, 'sampling_exposure', None)
+    return None if path is None else json.loads(Path(path).read_text(encoding='utf-8-sig'))
+
+
 def train(args):
     from .training_curves import save_training_curves
 
@@ -460,7 +480,7 @@ def train(args):
     else:
         sampling_weights, sampling = sampling_plan(
             train_rows, labels, getattr(args, 'sampling', 'shuffle'),
-            getattr(args, 'class_weight_power', None),
+            getattr(args, 'class_weight_power', None), exposure=_sampling_exposure(args),
         )
     if teachers and any(weight != 1. for weight in sampling['class_loss_weights'].values()):
         raise ValueError('Cached KD uses uniform per-image loss; express class/source balancing in the sampler')
@@ -487,7 +507,14 @@ def train(args):
             dataset = IndexedTrainingImages(dataset, teachers)
         workers = getattr(args,'workers',0)
         sampler = None
-        if split == 'train' and sampling['replacement']:
+        if split == 'train' and sampling.get('sampler') == 'capped-exposure':
+            from .sampling import ExposureSampler
+
+            limits = sampling['exposure']
+            sampler = ExposureSampler(sampling_weights, [row for row in rows if row['split'] == 'train'],
+                max_image_draws=limits['max_image_draws_per_epoch'],
+                max_group_draws=limits['max_group_draws_per_epoch'], seed=args.seed)
+        elif split == 'train' and sampling['replacement']:
             sampler = WeightedRandomSampler(
                 sampling_weights, len(train_rows), replacement=True,
                 generator=torch.Generator().manual_seed(args.seed),
@@ -674,12 +701,18 @@ def train(args):
                     correct += (logits.detach().argmax(1) == target).sum()
                     samples += target.numel()
         # 训练批次结束后在验证集上跑一遍。报告同时记录训练与验证指标、当轮学习率和实际更新次数。
+        by_source = source_plan is not None or bool(getattr(args, 'validation_sources', False))
         report = evaluate_loader(
             model, loaders["val"], device, len(labels), class_weights=class_weights,
             progress=f"{epoch_progress} validation",
-            validation_rows=[row for row in rows if row['split'] == 'val'] if source_plan is not None else None,
-            label_names=labels if source_plan is not None else None,
+            # 配方显式要求时按来源分别报告开发集指标；旧配方保持只报总体指标。
+            validation_rows=[row for row in rows if row['split'] == 'val'] if by_source else None,
+            label_names=labels if by_source else None,
+            # 配方显式要求按来源报告、且验证行带有 sample_id 时，另外保留逐张预测结果，
+            # 写入模型包后供分开报告开发集子集；旧清单没有 sample_id，保持原来的行为。
+            per_image=by_source and all(isinstance(row.get('sample_id'), str) for row in rows if row['split'] == 'val'),
         )
+        image_predictions = report.pop('per_image', None)
         report.update({
             "epoch": epoch + 1,
             "loss": (loss_sum / weight_sum).item() if samples else None,
@@ -734,6 +767,10 @@ def train(args):
                     'deployed': False,
                 }
             metadata["validation"] = report
+            if image_predictions is not None:
+                # 最佳轮次的逐张开发集预测结果，顺序与验证行一致；不进入元数据，避免逐轮记录重复。
+                (args.output / "validation-predictions.json").write_text(json.dumps(
+                    {"epoch": report["epoch"], **image_predictions}, ensure_ascii=False), encoding="utf-8")
             (args.output / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         else:
             stale += 1
@@ -800,6 +837,11 @@ def parser():
                         help='Advanced CE control; default preserves original training behavior')
     result.add_argument('--distillation', type=Path,
                         help='Reviewed JSON recipe with immutable train-only teacher caches; requires --development-only')
+    result.add_argument('--sampling-exposure', type=Path,
+                        help='Explicit JSON with power, max_ratio, max_image_draws_per_epoch and '
+                             'max_group_draws_per_epoch; caps per-image/group draws with --sampling class-group')
+    result.add_argument('--validation-sources', action='store_true',
+                        help='Also report validation metrics per source for rows that carry a source column')
     result.add_argument('--source-plan', type=Path,
                         help='Reviewed source weighting/field validation plan without requiring cached distillation')
     result.add_argument('--workers',type=int,default=2)
