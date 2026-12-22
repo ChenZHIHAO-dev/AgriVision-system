@@ -1,6 +1,8 @@
 import csv
 import hashlib
 import json
+import shutil
+import zipfile
 
 import pytest
 
@@ -771,3 +773,143 @@ def test_a_kept_row_needs_review_evidence_that_carries_the_decision(world):
     assert rows["pw_no_vote"]["votes"] == [] and rows["pw_no_vote"]["votes_abstain"] == 0
     assert rows["pw_keep"]["usage"] == "train"  # one support and one explicit abstention
     assert rows["m_one"]["usage"] == "train"  # the staged field review: one supporting round carries a photo
+
+
+# ---------------------------------------------------------------- 正式训练准入（与训练入口的往返）
+def admission_world(world):
+    """A formal build whose train and dev rows share one label set, ready for the training entry."""
+    world.field_photo("n_dev", NBL, "val", "accepted_proxy", ["northern_blight"])
+    world.field_photo("g_dev", GLS, "val", "accepted_proxy", ["gray_leaf_spot"])
+    world.field_photo("h_dev", "healthy", "val", "accepted_proxy", ["healthy"])
+    return world.freeze()
+
+
+def entry_config(world):
+    config = json.loads((build.ROOT / "configs/experiments/maize-c0-clean-baseline.json").read_text(encoding="utf-8"))
+    config.update(label_file="labels.json", labels=[NBL, GLS, "healthy"], data_root=".", line="research")
+    config["dataset"] = {"task": "disease", "crop": "maize", "version": VERSION, "path": FORMAL}
+    (world.root / "weights.pth").write_bytes(b"initialization")
+    config["pretrained"] = {**config["pretrained"], "path": "weights.pth",
+                            "sha256": build.file_digest(world.root / "weights.pth")}
+    config["train"].update(input_size=64, batch_size=2, accumulation_steps=2, device="cpu", epochs=1, fallbacks=[])
+    config["report"]["recall_label"] = NBL
+    write_json(world.root / "configs/experiments/entry.json", config)
+    return "configs/experiments/entry.json"
+
+
+def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, monkeypatch):
+    from ml.agrivision_ml import controlled_experiment as experiments, dataset_admission as admissions
+    from ml.agrivision_ml.source_rights import SOURCE_MAPPING, MAPPING_SCHEMA
+    from ml.agrivision_ml.source_rights import original_sample
+    from admission_source_fixtures import bind_fixture_sources
+
+    monkeypatch.setenv("AGRIVISION_REVIEWER_IDS", "maize-manifest-test-reviewer")
+    arguments = admission_world(world)
+    assert run(arguments) == 0
+    root = world.root
+    # Training admission rests on usage-verified source rights: give every source of the built manifest a record
+    # that allows each use for research, with a complete evidence reference.
+    use = {"value": "allowed", "scope": "research_only", "evidence_path": "rights.json", "clause_location": "clause 1",
+           "rights_holder": "fixture", "conditions": "research", "evidence_date": "2026-12-22", "note": ""}
+    write_json(root / "rights.json", {"licence": "fixture"})
+    use["evidence_sha256"] = {"rights.json": build.file_digest(root / "rights.json")}
+    (root / "data/catalog").mkdir(parents=True, exist_ok=True)
+    sources = [
+        {"dataset_id": source, "allowed_uses": {name: use for name in (
+            "local_analysis", "training", "distribution", "deployment")}}
+        for source in sorted({row["source_version"] for row in manifest(world).values() if row["usage"] in ("train", "dev")})]
+    # The entry hashes the modules it executes; point them at a copy of the package inside this repository.
+    shutil.copytree(build.ROOT / "ml/agrivision_ml", root / "ml/agrivision_ml", ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(experiments, "executed_sources", lambda: {name: (root / name).resolve() for name in experiments.CODE})
+    (root / "artifacts/experiments").mkdir(parents=True)
+    with zipfile.ZipFile(root / "artifacts/history.zip", "w"):
+        pass
+    for name in ("data/p.zip", "data/f.zip"):  # archive members the manifest rows name
+        with zipfile.ZipFile(root / name, "w"):
+            pass
+    records = list(manifest(world).values())
+    for row in records:
+        if row["archive"] not in ("", "unknown"):
+            row["archive_sha256"] = build.file_digest(root / row["archive"])
+        if row.get("parent_image_id") not in (None, "", "unknown", row["sha256"]):
+            # Legacy parent tokens alone do not identify original bytes. This temporary test
+            # supplies an explicitly distinct synthetic parent and a fixed reviewed inventory.
+            with pytest.raises(ValueError, match="distinct parent"):
+                original_sample({**row, "source": row["source_version"]})
+            row["source_path"] = row["path"]
+            row["source_sha256"] = sha("synthetic-original-" + row["sample_id"])
+    write_jsonl(root / FORMAL / "manifest.jsonl", records)
+    provenance = load(world, "provenance.json")
+    provenance["source_root"] = ""  # explicit repository root, not a guessed working-image root
+    write_json(root / FORMAL / "provenance.json", provenance)
+    frozen = load(world, "freeze.json")
+    frozen["files_sha256"]["manifest.jsonl"] = build.file_digest(root / FORMAL / "manifest.jsonl")
+    frozen["files_sha256"]["provenance.json"] = build.file_digest(root / FORMAL / "provenance.json")
+    write_json(root / FORMAL / "freeze.json", frozen)
+    samples = [original_sample({**row, "source": row["source_version"], "source_root": ""}) for row in records if row["usage"] in ("train", "dev")]
+    entries = bind_fixture_sources(root, sources, samples, {"path": "rights.json", "sha256": build.file_digest(root / "rights.json")})
+    write_jsonl(root / "data/catalog/sources.jsonl", sources)
+    write_json(root / SOURCE_MAPPING, {"schema": MAPPING_SCHEMA, "version": "fixture-v1", "entries": entries})
+    config = entry_config(world)
+    folder = root / FORMAL
+    freeze = (folder / "freeze.json").read_bytes()
+    assert build.ADMISSION_RECORD == admissions.ADMISSION_RECORD == "admission.jsonl"
+    assert not (folder / build.ADMISSION_RECORD).exists()
+
+    # 1. The frozen candidate: the read-only check reports the class draws and refuses to execute.
+    plan = experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-0", root=root)
+    assert plan["train_images"] == 9 and plan["admission"]["admitted"] is False
+    assert set(plan["class_draws"]) == {NBL, GLS, "healthy"}
+    with pytest.raises(experiments.ExperimentRejected, match="清单未获准训练：.*没有训练准入记录"):
+        experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-0", root=root, execute=True)
+
+    # 2. Export, sign by an accepted reviewer, append the record: nothing frozen is rewritten.
+    document = admissions.export([root / config], root=root)
+    exported, receipt = root / "export.json", root / "receipt.json"
+    write_json(exported, document)
+    write_json(receipt, {"decision": "approved", "reviewer": "maize-manifest-test-reviewer", "conditions_satisfied": True,
+                         "identity": document["identity"]})
+    record = admissions.sign(exported, receipt, root=root)
+    assert (folder / "freeze.json").read_bytes() == freeze
+    assert load(world, "provenance.json")["training_admission"] is False
+    assert load(world, "splits.json")["training_allowed"] is False
+    assert json.loads((folder / build.ADMISSION_RECORD).read_text(encoding="utf-8")) == record
+    assert record["export"]["dataset"]["version"] == VERSION
+    assert set(record["export"]["dataset"]["content_sha256"]) == {path.name for path in folder.iterdir()} - {build.ADMISSION_RECORD}
+    plan = experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-0", root=root)
+    assert plan["admission"] == {**plan["admission"], "admitted": True, "record": 1}
+
+    # 3. Execution reaches the shared trainer with the admitted manifest.
+    reached = []
+
+    def train_attempts(checked, output, attempts):
+        reached.append(checked["verified"]["path"])
+        attempts.append({"attempt": 1, "bundle": "attempt-1", "input_size": 64, "batch_size": 2,
+                         "accumulation_steps": 2, "outcome": "trained"})
+        (output / "attempt-1").mkdir()
+        (output / "attempt-1/training.json").write_text("[]", encoding="utf-8")
+        (output / "attempt-1/validation-predictions.json").write_text("{}", encoding="utf-8")
+        (output / "attempt-1/metadata.json").write_text("{}", encoding="utf-8")
+        return {"validation": {}}
+
+    monkeypatch.setattr(experiments, "train_attempts", train_attempts)
+    monkeypatch.setattr(experiments, "measure_latency", lambda *_args: None)
+    monkeypatch.setattr(experiments, "build_report", lambda *_args, **keywords: keywords)
+    experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-1", root=root, execute=True)
+    assert reached == [folder]
+
+    # 4. A version with signed records is not rebuilt: neither from other inputs with --force nor through --force
+    #    with the same inputs; a new version is signed instead.
+    with pytest.raises(build.BuildError, match="admission records"):
+        run(arguments, "--force")
+    world.field[0]["why"] = "改过的结论"
+    write_json(world.root / "field.json", world.field)
+    with pytest.raises(build.BuildError, match="admission records"):
+        run(arguments, "--force")
+    assert (folder / "freeze.json").read_bytes() == freeze
+    assert len((folder / build.ADMISSION_RECORD).read_text(encoding="utf-8").splitlines()) == 1
+    # 5. Changed content is refused by the read-only check even though a record exists.
+    with (folder / "manifest.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"usage": "reference", "path": "images/extra.png", "sample_id": "extra"}) + "\n")
+    with pytest.raises(PermissionError, match="哈希不一致"):
+        experiments.run(root / config, root / "artifacts/experiments/disease_classification/maize/run-0", root=root)

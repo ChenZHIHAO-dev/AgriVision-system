@@ -38,6 +38,8 @@ from scripts.prepare_archive_cohorts import (  # noqa: E402
 )
 
 CROP = "maize"
+# Training admission records of a frozen version, appended by the admission step; never written here.
+ADMISSION_RECORD = "admission.jsonl"
 # The code keeps task-specific disease adapters in ml/agrivision_ml/tasks/disease/<crop>.
 TASK = "disease"
 UNKNOWN = "unknown"
@@ -1233,6 +1235,12 @@ def main(argv=None) -> int:
         review_path = root / "data/reviews" / CROP / f"{options.version}.jsonl"
         quarantine_path = root / "data/quarantine" / f"{CROP}-{options.version}.jsonl"
         previous = folder / "provenance.json"
+        rebuilt_with_other_inputs = previous.is_file() and read_json(previous).get("identity") != identity
+        if (folder / ADMISSION_RECORD).exists() and (rebuilt_with_other_inputs or options.force):
+            # Signed admission records bind the content of this version; rebuilding it would leave
+            # records that no longer describe the files next to them.
+            raise BuildError(f"{folder / ADMISSION_RECORD} holds signed admission records; a version with "
+                             "admission records cannot be rebuilt, choose a new --version")
         if previous.is_file() and read_json(previous).get("identity") != identity and not options.force:
             raise BuildError(f"{previous} was built from other inputs; choose a new --version or pass --force")
     context = {
