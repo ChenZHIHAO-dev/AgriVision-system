@@ -460,16 +460,20 @@ npm run build:app
 
 上述历史入口绑定各自固定配方，不能直接换数据当通用训练器。实际执行参数、精确批准、资源边界及失败尝试记录随配方和本地执行证据保存；源码/输入变化后旧批准失效。GPU阶段串行，不重置已有实验或下载预算。诊断不构造编码器、不回放图像；无未知队列的任务保持未测，已见病例不恢复独立验收身份。
 
-现网版本的本机代理基线由 `scripts/production_baseline.py` 按顺序执行，配置在 `configs/models/production-baseline.json`。它只读取模型包和清单，在 CPU 上做推理，结果写入被忽略的 `artifacts/`；不训练、不上传、不部署，也不改动任何模型包。测量前先固定协议（配置、评分代码、清单、训练暴露表、来源证据与适用范围的哈希、模型包身份及 CPU/软件环境，含 torchvision/timm 版本），测量时发现其中任何一项变化就拒绝执行。评估授权通过配置的 `evaluation_authorizations` 逐来源绑定既有允许记录、源版本及记录哈希、证据哈希、具体运行/模型/池/划分/标签/数据根和两份清单的哈希，并要求来源表行的 `rights_status` 明确为 `allowed` 或 `evaluation_allowed`；许可证字符串不授予评估权限。来源关联缺失、重复、冲突、范围不符或状态未明确允许的行在读图前排除，只计数；没有授权行时在加载模型前停止，不回退使用清单行的许可字段。这些绑定不签发新的数据或执行批准。封存测试集只计数。病害标签不能用于作物种类评分，路由模拟另立协议。每张合格图只读取并校验一次，预处理、预热及正式调用复用该字节快照；保留全部原始类别得分，但接受结果与 API 共用六位小数候选及稳定排序。缺类和零样本指标写 NA，声明组数不作为独立采集组数。协议版本 1/2/3 的历史输出只供审计；修正源码后固定版本 4 的新协议，不能续写旧协议的结果。CPU 的 intra-op 线程数由配置固定，实际 intra-op/interop 线程数写入运行摘要，interop 数纳入环境校验；这不是云端 HTTP 性能或路由验收。结果是本机代理诊断，不是线上实测，也不是验收或发布依据：
+现网版本的本机代理基线入口是 `scripts/production_baseline.py`，配置在 `configs/models/production-baseline.json`。真实输入访问与运行继续暂停，须由 owner/数据保管者另行明确输入、字段、用途和固定身份并审核。本机脚本不签发授权；配置、许可证字符串和收据里的署名文字都不证明真实批准。操作者须在配置之外显式提供已获独立批准的收据路径及固定 SHA256；`scripts/production_baseline_access.py` 才据此核对配置路径/摘要、输入根、输出根、用途、版本和逐角色访问范围。代码只检查绑定和范围，不认证保管者本人，不能自行生成收据补齐准入。
+
+T 池在任何行选择、解析、原表摘要、许可、暴露或类别统计前分流，只引用已批准聚合收据中的池、版本、划分、批准总数、来源身份和既有收据摘要。缺失、重复、失配或用途不明时显示 unknown，完整协议阻断，不填0或回扫原表。A/B 及其 rights/strata/许可证据、模型包和训练血缘须先整体通过收据准入；混合或保护来源只能引用当前独立获准的开放投影，不能先读全表再筛。暴露表只允许 train-only 投影及明确声明的 train-only 来源物料，不自动寻找邻接 sources.csv。旧混合训练清单的血缘摘要只能引用既有批准身份，不重新计算原表摘要。输入/模型/图像访问均按角色检查固定身份，数据读取权限和逐行评估许可分别校验。
+
+评估许可仍由 `evaluation_authorizations` 绑定来源、版本、证据和具体运行范围，并要求行状态明确允许；缺失、歧义、冲突或待核行不能送入模型，零授权在加载前停止。合格图的预处理、预热和正式调用复用同一份校验字节；保留完整原始向量，候选与 API 共用六位小数及稳定排序。病害标签不能用于作物种类评分，缺类/零样本指标写 NA，声明组数不作为独立采集数。协议版本1至4只保留历史审计，装载时先拒绝，不重开其配置或输入；版本5绑定外部访问收据，旧输出不补身份。真实合规版本5协议尚未交付；此前 j 是越界尝试审计，原位隔离保留，不能用于训练、选型或评估。脚本仅用于已授权本机 CPU 代理诊断，不训练、上传、部署或更改现用包，不作为线上实测、验收或发布依据。CPU intra-op 由配置固定，实际 intra-op/interop 写入摘要，interop 和 torchvision/timm 等版本纳入身份检查。
 
 ```powershell
-# 只读：列出每次测量用的清单、图片数和各类组数
-.\.venv\Scripts\python.exe scripts/production_baseline.py plan --assets-root <存放 artifacts 和 data 的检出>
+# 以下仅说明获准后接口；当前真实命令暂停。收据和摘要须来自独立授权，不能从本配置生成。
+.\.venv\Scripts\python.exe scripts/production_baseline.py plan --assets-root <获准输入检出> --access-approval <获准收据> --access-approval-sha256 <固定摘要>
 # 固定协议到新目录；评分代码有未提交改动时拒绝
-.\.venv\Scripts\python.exe scripts/production_baseline.py freeze --assets-root <同上> --output artifacts/experiments/production-baseline/<新目录>
+.\.venv\Scripts\python.exe scripts/production_baseline.py freeze --assets-root <同上> --access-approval <同上> --access-approval-sha256 <同上> --output artifacts/experiments/production-baseline/<新目录>
 # 默认仅调度冻结授权计数大于0的A/B项；全零时只计数，不启动模型进程
-.\.venv\Scripts\python.exe scripts/production_baseline.py measure --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
-.\.venv\Scripts\python.exe scripts/production_baseline.py report --protocol artifacts/experiments/production-baseline/<目录>/protocol.json
+.\.venv\Scripts\python.exe scripts/production_baseline.py measure --protocol artifacts/experiments/production-baseline/<目录>/protocol.json --access-approval <同上> --access-approval-sha256 <同上>
+.\.venv\Scripts\python.exe scripts/production_baseline.py report --protocol artifacts/experiments/production-baseline/<目录>/protocol.json --access-approval <同上> --access-approval-sha256 <同上>
 ```
 
 默认批次跳过零授权 A/B 项后继续调度有授权项，封存池始终只计数；显式 `--run` 的零授权项仍在加载模型前拒绝，实际执行也保留逐行权限检查。全零批次返回 `count_only`，不创建测量目录或执行记录。含有授权项的批次将状态记入绑定协议身份的 `execution-state.json`，已有记录不覆盖；报告据冻结协议展示零授权的具体原因，据匹配的批次记录区分未启动、失败与中断，没有记录时标为未知，不凭空目录推断。
@@ -478,7 +482,7 @@ npm run build:app
 
 默认批次为子进程显式传入绑定协议路径/指纹、run 与父方归属的一次性 `--parent-token`；子进程只读父执行记录，排他领取后执行，不竞争写父记录。该标记不授予样本评估权限；领取文件保留以阻止重放。没有父标记的单项不会自动变成子进程。独立单项与批次均受同一结果完整性校验，模型前的零授权拒绝不生成执行记录或领取文件。
 
-批次正常退出不等于结果已经核验。报告先采用匹配的失败、中断或运行中记录；双输出文件不能覆盖这些状态。只有执行记录绑定当前协议且正常退出、两份输出哈希与记录相符，且 run/评分提交/完整模型包/清单/样本选择身份与冻结开发分母一致，并逐行核对数量、权限与暴露状态、全类别向量、决策、分层指标及时延后，才显示“完成”。版本 4 协议固定样本选择指纹及授权/暴露/可评分分母，未来新输出保存协议与逐图身份。无匹配执行记录或缺字段的旧输出只作审计，不补写身份，也不只凭文件名或 summary 自述判完成。
+批次正常退出不等于结果已经核验。报告先采用匹配的失败、中断或运行中记录；双输出文件不能覆盖这些状态。只有执行记录绑定当前协议且正常退出、两份输出哈希与记录相符，且 run/评分提交/完整模型包/开放投影/样本选择身份与冻结开发分母一致，并逐行核对数量、权限与暴露状态、全类别向量、决策、分层指标及时延后，才显示“完成”。这些校验也受相同访问收据约束，不能借报告或摘要核验重开保护表。无匹配执行记录或缺字段的旧输出只作审计，不补写身份，也不只凭文件名或 summary 自述判完成。
 
 大Teacher入口用`--phase profile`、`extract`、`fit`分别生成精确身份；未加`--execute --approval <收据>`时只读取元数据与校验值。DINO-L使用本地timm权重，BioCLIP 2只加载视觉塔；两者不导出重复骨干。`fit`只在train拟合并由固定val选C，最终图像不参与。可选BioCLIP、ONNX依赖放隔离训练环境，普通API不依赖它们。前景掩码是单份可再生缓存；通用saliency不能直接当作已经验证的叶片分割或器官真值。
 

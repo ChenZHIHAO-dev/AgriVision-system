@@ -17,6 +17,26 @@ baseline = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(baseline)
 
 
+@pytest.fixture(autouse=True)
+def synthetic_open_input_boundary(tmp_path, monkeypatch):
+    """Legacy rule/lifecycle tests isolate the new access gate; full gate tests are separate.
+
+    Only this test's temp tree is readable. This is an explicit mock, not a custodian receipt.
+    """
+    from types import SimpleNamespace
+
+    def content(config, name, role):
+        path = (config["assets_root"] / name).resolve()
+        assert path.is_relative_to(tmp_path.resolve()), "legacy fixture must never read real inputs"
+        return path.read_bytes()
+
+    monkeypatch.setattr(baseline, "input_content", content)
+    monkeypatch.setattr(baseline, "input_entry", lambda *args: {})
+    monkeypatch.setattr(baseline, "preflight_inputs", lambda *args: None)
+    monkeypatch.setattr(baseline, "approval", lambda *args: SimpleNamespace(sha256="synthetic"))
+    monkeypatch.setattr(baseline, "measured_models", lambda config: set(config.get("exposure_manifests", {})))
+
+
 def disease_metadata():
     return {"labels": ["crop_spot", "healthy"], "threshold": .6, "margin": .2, "temperature": 1.}
 
@@ -69,11 +89,11 @@ def test_unknown_input_is_correct_only_when_rejected():
 def test_rows_are_selected_by_split_stratum_and_hash_order(tmp_path):
     fields = ["path", "label", "group", "sha256", "split"]
     rows = [["a.jpg", "crop", "g1", "3", "val"], ["b.jpg", "crop", "g2", "1", "val"],
-            ["c.jpg", "crop", "g3", "2", "test"], ["d.jpg", "crop", "g4", "4", "val"]]
+            ["c.jpg", "crop", "g3", "2", "train"], ["d.jpg", "crop", "g4", "4", "val"]]
     (tmp_path / "manifest.csv").write_text(",".join(fields) + "\n" + "\n".join(",".join(r) for r in rows))
     (tmp_path / "sources.csv").write_text("path,part\na.jpg,leaf\nb.jpg,spike\nc.jpg,leaf\nd.jpg,leaf\n")
     config = {"assets_root": tmp_path, "exposure_manifests": {}}
-    run = {"manifest": "manifest.csv", "split": "val", "strata": ["part"], "strata_from": "sources.csv"}
+    run = {"pool": "A", "manifest": "manifest.csv", "split": "val", "strata": ["part"], "strata_from": "sources.csv"}
     _, selected = baseline.select_rows(config, run)
     assert [row["path"] for row in selected] == ["a.jpg", "b.jpg", "d.jpg"]
     assert selected[0]["strata"] == {"part": "leaf"}
@@ -86,7 +106,7 @@ def test_rows_are_selected_by_split_stratum_and_hash_order(tmp_path):
 
 def test_train_exposure_lists_every_model_that_saw_the_image(tmp_path):
     fields = ["path", "label", "group", "sha256", "split"]
-    (tmp_path / "a.csv").write_text(",".join(fields) + "\na.jpg,c,g,1,train\nb.jpg,c,g,2,val\n")
+    (tmp_path / "a.csv").write_text(",".join(fields) + "\na.jpg,c,g,1,train\n")
     (tmp_path / "b.csv").write_text(",".join(fields) + "\nb.jpg,c,g,2,train\n")
     config = {"assets_root": tmp_path, "exposure_manifests": {"a": "a.csv", "b": "b.csv"}}
     assert dict(baseline.train_exposure(config)) == {"1": {"a"}, "2": {"b"}}
@@ -105,13 +125,14 @@ def test_crop_truth_validation_refuses_disease_labels_before_measurement():
     baseline.validate_truth({"id": "unknown", "truth": "unknown"}, [{"label": "potato"}], ["wheat", "maize"])
 
 
-def test_input_identity_includes_rights_and_exposure_source_tables(tmp_path):
+def test_input_identity_includes_rights_and_exposure_source_tables(tmp_path, monkeypatch):
     (tmp_path / "manifest.csv").write_text("path,label,group,sha256,split\n")
     (tmp_path / "sources.csv").write_text("path,license\na.jpg,CC BY 4.0\n")
-    config = {"assets_root": tmp_path, "exposure_manifests": {"x": "manifest.csv"},
-              "runs": [{"manifest": "manifest.csv", "rights_from": "sources.csv"}]}
+    config = {"assets_root": tmp_path, "exposure_manifests": {"x": "manifest.csv"}, "packages": {},
+              "runs": [{"id": "a", "pool": "A", "model": "x", "manifest": "manifest.csv", "rights_from": "sources.csv"}]}
+    monkeypatch.setattr(baseline, "measured_models", lambda config: set())  # Isolate table/evidence hashes.
     before = baseline.input_hashes(config)
-    assert "sources.csv" in before
+    assert "rights:sources.csv" in before
     (tmp_path / "sources.csv").write_text("path,license\na.jpg,pending\n")
     assert baseline.input_hashes(config) != before
 
@@ -168,7 +189,8 @@ def test_explicit_source_decision_and_matching_scope_allow_without_opening_image
 def test_missing_and_ambiguous_association_never_fall_back_to_licensed_manifest_row(tmp_path):
     config, run = authorization_fixture(tmp_path)
     (tmp_path/"rights.csv").unlink()
-    assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "missing_rights_association"
+    with pytest.raises(FileNotFoundError):
+        baseline.select_rows(config, run)
     rights = {"path": "never-open.jpg", "source": "synthetic-v1", "rights_status": "allowed"}
     write_table(tmp_path/"rights.csv", [rights, rights])
     assert baseline.select_rows(config, run)[1][0]["evaluation_authorization"] == "ambiguous_rights_association"
@@ -281,7 +303,7 @@ def test_verified_snapshot_is_reused_when_file_changes_after_validation_and_duri
         return value
 
     monkeypatch.setattr(Path, "read_bytes", changing_read)
-    snapshot = baseline.read_verified_image(source, tmp_path, hashlib.sha256(raw).hexdigest())
+    snapshot = baseline.read_verified_image(source, tmp_path, hashlib.sha256(raw).hexdigest(), {"assets_root": tmp_path})
     prepared = b"prepared:" + snapshot
 
     def synthetic_callback(buffer):
@@ -299,7 +321,7 @@ def test_changed_image_identity_rejects_before_any_processing(tmp_path):
     source = tmp_path/"synthetic-bytes"
     source.write_bytes(b"replacement")
     with pytest.raises(ValueError, match="manifest SHA256"):
-        baseline.read_verified_image(source, tmp_path, hashlib.sha256(b"original").hexdigest())
+        baseline.read_verified_image(source, tmp_path, hashlib.sha256(b"original").hexdigest(), {"assets_root": tmp_path})
 
 
 def test_count_only_rows_stop_before_model_loading_or_output_creation(tmp_path, monkeypatch):
@@ -316,17 +338,20 @@ def test_dependency_identity_change_refuses_protocol_without_loading_models(tmp_
     monkeypatch.setattr(baseline, "version", lambda name: versions[name])
     environment = baseline.environment_identity()
     assert environment[dependency] == versions[dependency]
-    protocol = {"schema_version": 4, "assets_root": str(tmp_path), "config": "synthetic",
-                "scoring_files_sha256": {}, "packages": {}, "runs": [], "input_files_sha256": {},
+    protocol = {"schema_version": 5, "assets_root": str(tmp_path), "config": "synthetic", "access_receipt_sha256": "synthetic",
+                "scoring_files_sha256": {"synthetic": "synthetic"}, "packages": {}, "runs": [], "input_files_sha256": {},
                 "environment": environment}
     path = tmp_path/"protocol.json"
     path.write_text(json.dumps(protocol))
-    monkeypatch.setattr(baseline, "load_config", lambda *args: {})
+    monkeypatch.setattr(baseline, "load_config", lambda *args: {"runs": []})
+    monkeypatch.setattr(baseline, "read_access_reference", lambda *args: {"output_root": str(tmp_path)})
+    monkeypatch.setattr(baseline, "SCORING_FILES", [])
+    monkeypatch.setattr(baseline, "digest", lambda *args: "synthetic")
     monkeypatch.setattr(baseline, "check_packages", lambda *args: {})
     monkeypatch.setattr(baseline, "input_hashes", lambda *args: {})
     versions[dependency] = "synthetic-new-version"
     with pytest.raises(ValueError, match="environment changed"):
-        baseline.load_protocol(path)
+        baseline.load_protocol(path, (tmp_path/"synthetic-receipt", "not-read-mocked-load-config"))
 
 
 @pytest.mark.parametrize("scores,threshold,margin,expected", [

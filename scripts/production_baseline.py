@@ -37,8 +37,13 @@ for folder in (ROOT, ROOT / "services/api"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
+from scripts.production_baseline_access import (
+    AccessApproval, AccessBoundaryError, approval, counted_run, input_content, input_entry, read_access_reference, valid_sha,
+)
+
 SCORING_FILES = [
     "scripts/production_baseline.py",
+    "scripts/production_baseline_access.py",
     "ml/agrivision_ml/inference.py",
     "ml/agrivision_ml/augmentation.py",
     "ml/agrivision_ml/model.py",
@@ -111,27 +116,102 @@ def peak_rss_bytes():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
 
 
-def package_identity(folder):
-    metadata = load_json(folder / "metadata.json")
+def package_identity(config, name):
+    bundle = config["packages"][name]["bundle"]
+    raw = input_content(config, bundle + "/metadata.json", "metadata")
+    metadata = json.loads(raw)
     return {
         "version": metadata["version"], "labels": metadata["labels"], "architecture": metadata["architecture"],
         "input_size": metadata["input_size"], "resize": metadata.get("resize", "stretch"),
         "temperature": metadata.get("temperature", 1.0), "threshold": metadata["threshold"],
         "margin": metadata["margin"], "validated": metadata.get("validated"),
         "development_only": metadata.get("development_only"),
-        "weights_sha256": digest(folder / "weights.pt"),
-        "metadata_sha256": digest(folder / "metadata.json"),
+        "weights_sha256": hashlib.sha256(input_content(config, bundle + "/weights.pt", "weights")).hexdigest(),
+        "metadata_sha256": hashlib.sha256(raw).hexdigest(),
     }
 
 
-def load_config(path, assets_root):
+def load_config(path, assets_root, access_reference=None):
+    path = Path(path).resolve()
+    if access_reference is not None:
+        receipt = read_access_reference(access_reference)
+        if receipt.get("config_path") != str(path) or receipt.get("assets_root") != str(Path(assets_root).resolve()):
+            raise AccessBoundaryError("unknown: configuration path/root is not independently approved")
+    elif not path.is_relative_to(ROOT) or path.relative_to(ROOT).parts[0] in {"data", "artifacts"}:
+        raise AccessBoundaryError("unknown: an unapproved input cannot be opened as configuration")
     config = load_json(path)
     if config.get("schema_version") != 2:
         raise ValueError("Unsupported production-baseline configuration")
     config["config_path"] = Path(path)
     config["config_sha256"] = digest(path)
     config["assets_root"] = Path(assets_root).resolve()
+    if access_reference is not None:
+        config["_access_approval"] = AccessApproval(access_reference, config["config_sha256"], config["assets_root"])
     return config
+
+
+def measured_models(config):
+    return {run["model"] for run in config["runs"] if run["pool"] in MEASURED_POOLS}
+
+
+def input_dependencies(config):
+    """Declared roles only; never discover neighbouring tables or inspect a protected source."""
+    runs = [run for run in config["runs"] if run["pool"] in MEASURED_POOLS]
+    ids = {run["id"] for run in runs}
+    for run in runs:
+        if run.get("split") in {"test", "sealed"}:
+            raise AccessBoundaryError("unknown: A/B cannot select a protected split")
+        yield run["manifest"], "manifest"
+        for key, role in (("rights_from", "rights"), ("strata_from", "strata")):
+            if run.get(key):
+                yield run[key], role
+    for model in measured_models(config):
+        bundle = config["packages"][model]["bundle"]
+        yield bundle + "/metadata.json", "metadata"
+        yield bundle + "/weights.pt", "weights"
+        if model not in config.get("exposure_manifests", {}):
+            raise AccessBoundaryError("unknown: missing approved train-only model-lineage projection")
+        yield config["exposure_manifests"][model], "exposure"
+        if model in config.get("exposure_sources", {}):
+            yield config["exposure_sources"][model], "exposure_sources"
+    for binding in config.get("evaluation_authorizations", []):
+        if not ids.intersection(binding.get("scope", {}).get("run_ids", [])):
+            continue
+        for record in [binding.get("source", {}).get("record", {}), *binding.get("evidence", [])]:
+            if record.get("path"):
+                yield record["path"], "evidence"
+        for key, role in (("manifest", "manifest"), ("rights_table", "rights")):
+            record = binding.get("scope", {}).get(key, {})
+            if record.get("path"):
+                yield record["path"], role
+
+
+def preflight_inputs(config):
+    """All-or-nothing role admission before package, table, lineage or evidence content reads."""
+    approval(config)
+    if len({run["id"] for run in config["runs"]}) != len(config["runs"]):
+        raise AccessBoundaryError("unknown: duplicate run identities")
+    for run in config["runs"]:
+        if run["pool"] in COUNTED_POOLS:
+            counted_run(config, run)
+        elif run["pool"] not in MEASURED_POOLS:
+            raise AccessBoundaryError("unknown: unsupported input pool")
+    for name, role in input_dependencies(config):
+        entry = input_entry(config, name, role)
+        protected = {item[key] for item in config["runs"] if item["pool"] in COUNTED_POOLS
+                     for key in ("manifest", "rights_from", "strata_from") if item.get(key)}
+        if entry["path"] in protected or (role == "exposure" and not valid_sha(entry.get("lineage_sha256"))):
+            raise AccessBoundaryError("unknown: protected source or missing prior model-lineage identity")
+
+
+def approved_table(config, name, role):
+    raw = input_content(config, name, role)
+    rows = list(csv.DictReader(StringIO(raw.decode("utf-8-sig"))))
+    if role in {"manifest", "rights", "strata"} and any(row.get("split") in {"test", "sealed"} for row in rows):
+        raise AccessBoundaryError("unknown: approved open projection contradicts its scope")
+    if role in {"exposure", "exposure_sources"} and any(row.get("split") != "train" for row in rows):
+        raise AccessBoundaryError("unknown: exposure projection must contain train rows only")
+    return rows, hashlib.sha256(raw).hexdigest()
 
 
 def package_folder(config, name):
@@ -141,15 +221,18 @@ def package_folder(config, name):
 def check_packages(config):
     """Refuse a package whose version or weights differ from the recorded production-matched package."""
     identities = {}
-    for name, package in config["packages"].items():
-        identity = package_identity(package_folder(config, name))
+    preflight_inputs(config)
+    for name in sorted(measured_models(config)):
+        package = config["packages"][name]
+        identity = package_identity(config, name)
         expected = package["matched_package"]
         if (identity["version"] != expected["version"]
                 or identity["weights_sha256"] != expected["weights_sha256"]):
             raise ValueError(f"Package {name} does not match the recorded production-matched package")
-        metadata = load_json(package_folder(config, name) / "metadata.json")
+        metadata = json.loads(input_content(config, package["bundle"] + "/metadata.json", "metadata"))
         manifest = config.get("exposure_manifests", {}).get(name)
-        if manifest and metadata.get("manifest_sha256") != digest(config["assets_root"] / manifest):
+        # The lineage of an old mixed manifest is a pre-existing approved identity, never freshly hashed.
+        if manifest and metadata.get("manifest_sha256") != input_entry(config, manifest, "exposure").get("lineage_sha256"):
             raise ValueError(f"Training manifest does not match the package metadata: {name}")
         identities[name] = identity
     return identities
@@ -157,20 +240,25 @@ def check_packages(config):
 
 def select_rows(config, run):
     """Choose the manifest rows of one run and carry the declared strata columns, without opening images."""
+    if run["pool"] not in MEASURED_POOLS or run.get("split") in {"test", "sealed"}:
+        raise AccessBoundaryError("unknown: counted/protected pools have no row-selection path")
+    preflight_inputs(config)
+    # Admit every dependency of this row operation before opening even an otherwise permitted table.
+    refs = [(run["manifest"], "manifest")]
+    refs += [(run[key], role) for key, role in (("strata_from", "strata"), ("rights_from", "rights")) if run.get(key)]
+    for name, role in refs:
+        input_entry(config, name, role)
     path = config["assets_root"] / run["manifest"]
     strata = {}
     if run.get("strata_from"):
-        with (config["assets_root"] / run["strata_from"]).open(encoding="utf-8-sig", newline="") as stream:
-            for extra in csv.DictReader(stream):
-                strata.setdefault(extra["path"], {key: extra.get(key, "") for key in run["strata"]})
-    manifest_rows, manifest_sha = read_table_identity(path)
+        for extra in approved_table(config, run["strata_from"], "strata")[0]:
+            strata.setdefault(extra["path"], {key: extra.get(key, "") for key in run["strata"]})
+    manifest_rows, manifest_sha = approved_table(config, run["manifest"], "manifest")
     rights, rights_sha = defaultdict(list), None
     if run.get("rights_from"):
-        rights_path = config["assets_root"] / run["rights_from"]
-        if rights_path.is_file():
-            rights_rows, rights_sha = read_table_identity(rights_path)
-            for row in rights_rows:
-                rights[row.get("path")].append(row)
+        rights_rows, rights_sha = approved_table(config, run["rights_from"], "rights")
+        for row in rights_rows:
+            rights[row.get("path")].append(row)
     bindings = load_evaluation_bindings(config)
     rows = []
     for row in manifest_rows:
@@ -192,19 +280,9 @@ def select_rows(config, run):
 
 
 def input_hashes(config):
-    paths = set(config["exposure_manifests"].values())
-    for manifest in config["exposure_manifests"].values():
-        sources = Path(manifest).with_name("sources.csv").as_posix()
-        if (config["assets_root"] / sources).is_file():
-            paths.add(sources)
-    for run in config["runs"]:
-        paths.add(run["manifest"])
-        paths.update(run[key] for key in ("strata_from", "rights_from") if run.get(key))
-    for binding in config.get("evaluation_authorizations", []):
-        records = [binding.get("source", {}).get("record", {}), *binding.get("evidence", [])]
-        paths.update(record["path"] for record in records if record.get("path"))
-    return {name: digest(config["assets_root"] / name) if (config["assets_root"] / name).is_file() else None
-            for name in sorted(paths)}
+    preflight_inputs(config)
+    return {role + ":" + name: hashlib.sha256(input_content(config, name, role)).hexdigest()
+            for name, role in sorted(set(input_dependencies(config)))}
 
 
 def validate_truth(run, rows, labels):
@@ -214,12 +292,9 @@ def validate_truth(run, rows, labels):
             raise ValueError(f"Task labels do not match {run['id']}: {missing}")
 
 
-def bound_content(root, record):
+def bound_content(config, record, role="evidence"):
     """A declared file is evidence only when its exact bytes match the binding."""
-    path = (root / record["path"]).resolve()
-    if not path.is_relative_to(root.resolve()):
-        raise ValueError("Evidence outside assets root")
-    raw = path.read_bytes()
+    raw = input_content(config, record["path"], role)
     if hashlib.sha256(raw).hexdigest() != record["sha256"]:
         raise ValueError("Evidence identity changed")
     return raw
@@ -230,6 +305,10 @@ def load_evaluation_bindings(config):
     bindings = []
     ids = Counter(item.get("id") for item in config.get("evaluation_authorizations", []))
     for item in config.get("evaluation_authorizations", []):
+        scope_ids = item.get("scope", {}).get("run_ids", [])
+        if "runs" in config and scope_ids and not set(scope_ids).intersection(
+                run["id"] for run in config["runs"] if run["pool"] in MEASURED_POOLS):
+            continue
         verified = False
         try:
             source = item["source"]
@@ -240,7 +319,7 @@ def load_evaluation_bindings(config):
                     or not scope["run_ids"] or not scope["labels"]
                     or scope["pool"] not in MEASURED_POOLS):
                 raise ValueError("Missing affirmative evaluation decision or scope")
-            record = json.loads(bound_content(config["assets_root"], source["record"]))
+            record = json.loads(bound_content(config, source["record"]))
             if ("rights_status" in record
                     and str(record["rights_status"]).strip().lower() not in {"allowed", "evaluation_allowed"}):
                 raise ValueError("Source record does not affirm evaluation rights")
@@ -249,10 +328,10 @@ def load_evaluation_bindings(config):
             if any(record.get(key) != value for key, value in source["identity"].items()):
                 raise ValueError("Source version identity does not match")
             for evidence in item["evidence"]:
-                bound_content(config["assets_root"], evidence)
+                bound_content(config, evidence)
             # Scope files must also exist and retain their bound identities.
-            for key in ("manifest", "rights_table"):
-                bound_content(config["assets_root"], scope[key])
+            for key, role in (("manifest", "manifest"), ("rights_table", "rights")):
+                bound_content(config, scope[key], role)
             verified = True
         except (AttributeError, KeyError, TypeError, ValueError, OSError):
             pass
@@ -302,13 +381,15 @@ def evaluation_authorized(config, row):
     return row.get("evaluation_authorization") == "allowed"
 
 
-def read_verified_image(source, data_root, identity):
+def read_verified_image(source, data_root, identity, config=None):
     """Read once, verify those bytes, and retain them for preprocessing and warmup."""
     source, data_root = source.resolve(), data_root.resolve()
     if (not source.is_relative_to(data_root) or len(identity) != 64
             or any(char not in "0123456789abcdef" for char in identity)):
         raise ValueError("Image path or SHA256 identity is invalid")
-    raw = source.read_bytes()
+    if config is None:
+        raise AccessBoundaryError("unknown: image access requires an approved input context")
+    raw = input_content(config, source.relative_to(config["assets_root"]).as_posix(), "image")
     if hashlib.sha256(raw).hexdigest() != identity:
         raise ValueError("Image bytes do not match the manifest SHA256")
     return raw
@@ -353,15 +434,17 @@ def class_counts(rows):
 def train_exposure(config):
     """Image hashes that appear in the train split of any measured model's training manifest."""
     exposed = defaultdict(set)
-    for model, manifest in config["exposure_manifests"].items():
-        sources_path = (config["assets_root"] / manifest).with_name("sources.csv")
-        sources = {row["path"]: row for row in read_rows(sources_path)} if sources_path.is_file() else {}
-        for row in read_rows(config["assets_root"] / manifest):
-            if row["split"] == "train":
-                for value in (row["sha256"], row.get("source_sha256"),
-                              sources.get(row["path"], {}).get("source_sha256")):
-                    if value:
-                        exposed[value].add(model)
+    preflight_inputs(config)
+    for model, manifest in config.get("exposure_manifests", {}).items():
+        if model not in measured_models(config):
+            continue
+        source_name = config.get("exposure_sources", {}).get(model)
+        sources = ({row["path"]: row for row in approved_table(config, source_name, "exposure_sources")[0]}
+                   if source_name else {})
+        for row in approved_table(config, manifest, "exposure")[0]:
+            for value in (row["sha256"], row.get("source_sha256"), sources.get(row["path"], {}).get("source_sha256")):
+                if value:
+                    exposed[value].add(model)
     return exposed
 
 
@@ -475,22 +558,28 @@ def score(records, labels, truth_kind):
 
 
 def protocol_content(config):
+    preflight_inputs(config)
     identities = check_packages(config)
     exposed = train_exposure(config)
     runs = []
     for run in config["runs"]:
+        if run["pool"] in COUNTED_POOLS:
+            runs.append(counted_run(config, run))
+            continue
         path, rows = select_rows(config, run)
         if run["pool"] in MEASURED_POOLS:
             validate_truth(run, rows, identities[run["model"]]["labels"])
         eligible = [row for row in rows if evaluation_authorized(config, row)]
-        runs.append({**run, "manifest_sha256": digest(path), "images": len(rows),
+        runs.append({**run, "manifest_sha256": hashlib.sha256(input_content(config, run["manifest"], "manifest")).hexdigest(),
+                     "images": len(rows),
                      "rights_eligible_images": len(eligible), "classes": class_counts(rows),
                      "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows)),
                      **population_identity(config, rows, exposed)})
     config_name = config["config_path"].resolve().relative_to(ROOT).as_posix()
     scoring = {name: digest(ROOT / name) for name in [*SCORING_FILES, config_name]}
     return {
-        "schema_version": 4,
+        "schema_version": 5,
+        "access_receipt_sha256": approval(config).sha256,
         "scope": ("Local proxy diagnostic on a CPU. It is not a production measurement, not a formal acceptance "
                   "and not a release decision. Sealed pools are counted only."),
         "assets_root": str(config["assets_root"]), "threads": config["threads"], "warmup": config["warmup"],
@@ -510,7 +599,10 @@ def protocol_content(config):
 
 
 def freeze(config, output):
+    preflight_inputs(config)
     output = Path(output)
+    if not output.resolve().is_relative_to(approval(config).output_root):
+        raise AccessBoundaryError("unknown: output directory is outside the independently approved root")
     if output.exists() and any(output.iterdir()):
         raise ValueError("Refusing to write a protocol into a non-empty directory")
     state = subprocess.run(["git", "status", "--porcelain", "--", *SCORING_FILES, str(config["config_path"])],
@@ -524,19 +616,39 @@ def freeze(config, output):
     return protocol
 
 
-def load_protocol(path):
+def load_protocol(path, access_reference=None):
+    if access_reference is None:
+        raise AccessBoundaryError("unknown: explicit owner-authorized access-receipt reference required")
+    receipt = read_access_reference(access_reference)
+    if (Path(path).name != "protocol.json" or not receipt.get("output_root")
+            or not Path(path).resolve().is_relative_to(Path(receipt["output_root"]).resolve())):
+        raise AccessBoundaryError("unknown: an input cannot be reopened as a protocol")
     protocol = load_json(path)
+    if protocol.get("schema_version") != 5:
+        raise AccessBoundaryError("Legacy protocol is audit-only; never reopen its inputs")
     if protocol.get("config") is None or protocol.get("assets_root") is None:
         raise ValueError("Protocol is missing its configuration or assets root")
-    config = load_config(ROOT / protocol["config"], protocol["assets_root"])
-    if protocol.get("schema_version") != 4:
-        raise ValueError("Legacy protocol is audit-only; freeze a new protocol before measuring")
+    config = load_config(ROOT / protocol["config"], protocol["assets_root"], access_reference)
+    preflight_inputs(config)
+    if approval(config).sha256 != protocol.get("access_receipt_sha256"):
+        raise AccessBoundaryError("unknown: access receipt changed since freezing")
+    declared = {run["id"]: run for run in config["runs"]}
+    if {run["id"] for run in protocol["runs"]} != set(declared):
+        raise AccessBoundaryError("unknown: frozen run scope changed")
+    if set(protocol["scoring_files_sha256"]) != {*SCORING_FILES, protocol["config"]}:
+        raise AccessBoundaryError("unknown: protocol scoring paths are not the fixed source-code set")
     for name, expected in protocol["scoring_files_sha256"].items():
         if digest(ROOT / name) != expected:
             raise ValueError(f"Scoring file changed since the protocol was frozen: {name}")
     identities = check_packages(config)
     for run in protocol["runs"]:
-        if digest(config["assets_root"] / run["manifest"]) != run["manifest_sha256"]:
+        if declared[run["id"]]["pool"] != run["pool"]:
+            raise AccessBoundaryError("unknown: frozen pool changed")
+        if run["pool"] in COUNTED_POOLS:
+            if run != counted_run(config, declared[run["id"]]):
+                raise AccessBoundaryError("unknown: aggregate receipt identity changed")
+            continue
+        if hashlib.sha256(input_content(config, run["manifest"], "manifest")).hexdigest() != run["manifest_sha256"]:
             raise ValueError(f"Manifest changed since the protocol was frozen: {run['id']}")
     if identities != protocol["packages"]:
         raise ValueError("A model package changed since the protocol was frozen")
@@ -559,6 +671,10 @@ def preflight_run(protocol, config, run):
     population = population_identity(config, rows, exposed)
     if any(run.get(key) != value for key, value in population.items()):
         raise ValueError("The frozen development population or denominator changed")
+    for row in rows:
+        if evaluation_authorized(config, row) and not exposed.get(row["sha256"]):
+            source = (config["assets_root"] / run["data_root"] / row["path"]).resolve()
+            input_entry(config, source.relative_to(config["assets_root"]).as_posix(), "image")
     return rows, exposed, population
 
 
@@ -600,7 +716,7 @@ def measure_run(protocol, config, run_id, output):
             continue
         entry = perf_counter()
         try:
-            raw_content = read_verified_image(source, data_root, identity)
+            raw_content = read_verified_image(source, data_root, identity, config)
             content, quality = prepare_image(raw_content)
         except (ValueError, OSError):
             failed += 1
@@ -786,8 +902,9 @@ def verify_parent_ownership(protocol_path, protocol, run_id, token):
     return owner["id"]
 
 
-def measure(protocol_path, run_id, parent_token=None):
-    protocol, config = load_protocol(protocol_path)
+def measure(protocol_path, run_id, parent_token=None, access_reference=None):
+    protocol, config = (load_protocol(protocol_path) if access_reference is None else
+                        load_protocol(protocol_path, access_reference))
     output = Path(protocol_path).resolve().parent
     if parent_token is not None and run_id is None:
         raise ValueError("Parent-managed mode requires one explicit run")
@@ -810,7 +927,7 @@ def measure(protocol_path, run_id, parent_token=None):
             state["runs"][run["id"]]["parent_token"] = token
             execute_owned_run(state_path, state, run, lambda: subprocess.run(
                 [sys.executable, __file__, "measure", "--protocol", str(protocol_path),
-                 "--parent-token", token, "--run", run["id"]], check=True))
+                 "--parent-token", token, "--run", run["id"], *access_arguments(config)], check=True))
         print(json.dumps(result, ensure_ascii=False))
         return result
     selected = [run for run in protocol["runs"] if run["pool"] in MEASURED_POOLS and run["id"] == run_id]
@@ -844,13 +961,16 @@ def measure(protocol_path, run_id, parent_token=None):
 
 def validate_completed_outputs(protocol, config, run, folder, execution):
     """Validate result bytes against execution evidence and the frozen input population."""
+    preflight_inputs(config)
+    if run["pool"] not in MEASURED_POOLS:
+        raise AccessBoundaryError("unknown: counted pools cannot have per-image output validation")
     payloads = {name: (folder / name).read_bytes() for name in ("summary.json", "predictions.jsonl")}
     hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in payloads.items()}
     if execution.get("outputs") != hashes:
         raise ValueError("Output hashes are missing or differ from the completed execution record")
     summary = json.loads(payloads["summary.json"].decode("utf-8-sig"))
     records = [json.loads(line) for line in payloads["predictions.jsonl"].decode("utf-8-sig").splitlines()]
-    bound_content(config["assets_root"], {"path": run["manifest"], "sha256": run["manifest_sha256"]})
+    bound_content(config, {"path": run["manifest"], "sha256": run["manifest_sha256"]}, "manifest")
     _, rows = select_rows(config, run)
     exposed = train_exposure(config)
     population = population_identity(config, rows, exposed)
@@ -874,7 +994,7 @@ def validate_completed_outputs(protocol, config, run, folder, execution):
         raise ValueError("Output row count or unique sample identities do not match the frozen population")
     metadata_record = {"path": config["packages"][run["model"]]["bundle"] + "/metadata.json",
                        "sha256": package["metadata_sha256"]}
-    metadata = json.loads(bound_content(config["assets_root"], metadata_record))
+    metadata = json.loads(bound_content(config, metadata_record, "metadata"))
     seen = set()
     for record in records:
         key = (record["path"], record["identity"])
@@ -991,8 +1111,9 @@ def execution_states_for_report(protocol_path, protocol):
     return states
 
 
-def report(protocol_path):
-    protocol, config = load_protocol(protocol_path)
+def report(protocol_path, access_reference=None):
+    protocol, config = (load_protocol(protocol_path) if access_reference is None else
+                        load_protocol(protocol_path, access_reference))
     output = Path(protocol_path).resolve().parent
     states = execution_states_for_report(protocol_path, protocol)
     lines = ["# 代理基线测量输出", "", f"评分提交：`{protocol['scoring_commit']}`", "",
@@ -1014,15 +1135,33 @@ def report(protocol_path):
         lines.append(f"| {run['id']} | {run['model']} | {summary['package']['version']} | {run['pool']} | "
                      f"{summary['listed_images']} | {summary['measured_images']} | 完成 | {summary['excluded_in_train_split']} | "
                      f"{summary['needs_retake']} | {summary['failed_requests']} |")
-    lines += ["", "## 只计数的池", "", "| 运行 | 清单 | 图片 | 类别数 |", "| --- | --- | --- | --- |"]
-    lines += [f"| {run['id']} | {run['manifest']} | {run['images']} | {len(run['classes'])} |" for run in counted]
+    lines += ["", "## 只引用批准聚合身份的池", "", "| 运行 | 批准总数 | 聚合收据版本 |", "| --- | --- | --- |"]
+    lines += [f"| {run['id']} | {run['images']} | {run.get('aggregate_identity', {}).get('version', UNKNOWN)} |"
+              for run in counted]
     (output / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return "\n".join(lines)
 
 
 def plan(config):
+    try:
+        preflight_inputs(config)
+    except (AccessBoundaryError, KeyError, TypeError) as exc:
+        planned = []
+        for run in config["runs"]:
+            if run["pool"] in COUNTED_POOLS:
+                try:
+                    planned.append(counted_run(config, run))
+                    continue
+                except (AccessBoundaryError, KeyError, TypeError):
+                    pass
+            planned.append({"id": run["id"], "pool": run["pool"], "images": None,
+                            "status": UNKNOWN, "reason": str(exc)})
+        return planned
     planned = []
     for run in config["runs"]:
+        if run["pool"] in COUNTED_POOLS:
+            planned.append(counted_run(config, run))
+            continue
         rows = select_rows(config, run)[1]
         planned.append({key: run[key] for key in ("id", "model", "pool")} | {
             "images": len(rows), "classes": class_counts(rows),
@@ -1030,6 +1169,11 @@ def plan(config):
             "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows)),
         })
     return planned
+
+
+def access_arguments(config):
+    reference = getattr(config.get("_access_approval"), "reference", None)
+    return ["--access-approval", reference[0], "--access-approval-sha256", reference[1]] if reference else []
 
 
 def main(argv=None):
@@ -1041,13 +1185,18 @@ def main(argv=None):
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--run", help="One authorized run; omitted, dispatch only frozen A/B runs with a positive authorized count")
     parser.add_argument("--parent-token", help="Internal batch child ownership token; requires measure and --run")
+    parser.add_argument("--access-approval", type=Path, help="Receipt explicitly authorized by owner/custodian, not by this config")
+    parser.add_argument("--access-approval-sha256", help="Previously approved fixed receipt digest; never discovered or refreshed")
     args = parser.parse_args(argv)
+    if (args.access_approval is None) != (args.access_approval_sha256 is None):
+        parser.error("--access-approval and --access-approval-sha256 must be supplied together")
+    reference = (args.access_approval, args.access_approval_sha256) if args.access_approval is not None else None
     if args.parent_token is not None and (args.stage != "measure" or args.run is None):
         parser.error("--parent-token requires measure with --run")
     if args.stage in ("plan", "freeze"):
         if not args.assets_root:
             parser.error("--assets-root is required")
-        config = load_config(args.config, args.assets_root)
+        config = load_config(args.config, args.assets_root, reference)
         if args.stage == "plan":
             print(json.dumps(plan(config), ensure_ascii=False, indent=2))
         else:
@@ -1056,9 +1205,12 @@ def main(argv=None):
             protocol = freeze(config, args.output)
             print(json.dumps({"scoring_commit": protocol["scoring_commit"], "runs": len(protocol["runs"])}, ensure_ascii=False))
     elif args.stage == "measure":
-        measure(args.protocol, args.run, args.parent_token)
+        if reference is None:
+            measure(args.protocol, args.run, args.parent_token)
+        else:
+            measure(args.protocol, args.run, args.parent_token, reference)
     else:
-        print(report(args.protocol))
+        print(report(args.protocol) if reference is None else report(args.protocol, reference))
 
 
 if __name__ == "__main__":
