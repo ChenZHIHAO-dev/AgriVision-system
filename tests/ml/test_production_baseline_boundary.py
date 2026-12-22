@@ -63,6 +63,9 @@ def boundary(tmp_path, monkeypatch):
     receipt = {"schema_version": 1, "decision": "allowed", "purpose": "production_baseline_local",
                "custodian": "SYNTHETIC TEST FIXTURE ONLY", "version": "fixture-v1",
                "config_path": str(config_path.resolve()), "output_root": str(project.resolve()),
+               "protocol_access": {"purpose": "current_baseline_protocol",
+                                   "new_directory": str((project/"new-synthetic-protocol").resolve()),
+                                   "read_path": str((project/"new-synthetic-protocol/protocol.json").resolve())},
                "config_sha256": sha(config_path.read_bytes()), "assets_root": str(assets.resolve()), "files": files,
                "aggregates": [{"run_id": "t", "pool": "T", "version": "aggregate-fixture-v1", "split": "test",
                                "approved_count": 7, "source_identity": "synthetic-source-version", "purpose": "aggregate_count_only"}]}
@@ -165,9 +168,13 @@ def test_unknown_aggregate_blocks_complete_protocol_before_any_asset_read(bounda
                       "missing_count": ("approved_count", None), "labels": ("labels", ["forbidden"]),
                       "wrong_purpose": ("purpose", "training")}[fault]
         aggregate[key] = value
-    baseline.main(["plan", "--config", str(case.config_path), "--assets-root", str(case.assets), *case.pin()])
-    result = json.loads(capsys.readouterr().out)
-    assert result[-1]["status"] == "unknown" and result[-1]["images"] is None
+    if fault == "missing":
+        baseline.main(["plan", "--config", str(case.config_path), "--assets-root", str(case.assets), *case.pin()])
+        result = json.loads(capsys.readouterr().out)
+        assert result[-1]["status"] == "unknown" and result[-1]["images"] is None
+    else:
+        with pytest.raises(ValueError, match="unknown"):
+            baseline.main(["plan", "--config", str(case.config_path), "--assets-root", str(case.assets), *case.pin()])
     with pytest.raises(ValueError, match="unknown"):
         freeze_cli(case)
     assert not case.reads and not case.git_calls and not case.output.exists()
@@ -222,9 +229,10 @@ def test_legacy_load_measure_report_never_reopens_old_configuration_or_source(bo
     path = case.project/"legacy/protocol.json"
     path.write_text(json.dumps({"schema_version": schema, "config": str(case.assets/"protected-mixed.csv"),
                                 "assets_root": str(case.assets)}))
+    case.blocked.add(path.resolve())
     flags = case.pin()
     for stage in ("load", "measure", "report"):
-        with pytest.raises(ValueError, match="audit-only"):
+        with pytest.raises(ValueError, match="not explicitly admitted"):
             if stage == "load":
                 baseline.load_protocol(path, (case.receipt_path, flags[-1]))
             else:
@@ -386,3 +394,328 @@ def test_declared_protected_source_cannot_be_relabelled_as_an_open_projection(bo
     with pytest.raises(ValueError, match="protected"):
         freeze_cli(case)
     assert not case.reads and not case.output.exists()
+
+
+@pytest.mark.parametrize("stage", ["load", "measure", "report"])
+@pytest.mark.parametrize("schema", [4, 5])
+def test_same_parent_neighbour_protocol_is_denied_before_any_open(boundary, stage, schema):
+    case = boundary
+    current = freeze_cli(case)
+    neighbour = case.project/"history/protocol.json"
+    neighbour.parent.mkdir()
+    neighbour.write_text(json.dumps({"schema_version": schema}))
+    case.blocked.add(neighbour.resolve())
+    case.reads.clear()
+    flags = case.pin()
+    with pytest.raises(ValueError, match="not explicitly admitted"):
+        if stage == "load":
+            baseline.load_protocol(neighbour, (case.receipt_path, flags[-1]))
+        else:
+            baseline.main([stage, "--protocol", str(neighbour), *flags])
+    assert not case.reads
+    # The one explicitly admitted new protocol still works under exactly the same parent root.
+    if stage == "load":
+        assert baseline.load_protocol(current, (case.receipt_path, flags[-1]))[0]["schema_version"] == 5
+    else:
+        baseline.main([stage, "--protocol", str(current), *flags])
+
+
+@pytest.mark.parametrize("fault", ["missing", "purpose", "directory", "read_path", "relative"])
+@pytest.mark.parametrize("stage", ["load", "measure", "report"])
+def test_exact_protocol_declaration_must_agree_before_open(boundary, fault, stage):
+    case = boundary
+    path = freeze_cli(case)
+    case.blocked.add(path.resolve())
+    scope = case.receipt["protocol_access"]
+    if fault == "missing":
+        case.receipt.pop("protocol_access")
+    elif fault == "purpose":
+        scope["purpose"] = "historical_audit"
+    elif fault == "directory":
+        scope["new_directory"] = str(case.project/"another")
+    elif fault == "read_path":
+        scope["read_path"] = str(case.project/"another/protocol.json")
+    else:
+        scope["read_path"] = "protocol.json"
+    flags = case.pin()
+    case.reads.clear()
+    with pytest.raises(ValueError, match="unknown"):
+        if stage == "load":
+            baseline.load_protocol(path, (case.receipt_path, flags[-1]))
+        else:
+            baseline.main([stage, "--protocol", str(path), *flags])
+    assert not case.reads
+
+
+@pytest.mark.parametrize("populated", [False, True])
+def test_freeze_never_claims_an_existing_exact_directory(boundary, populated, monkeypatch):
+    case = boundary
+    case.output.mkdir()
+    if populated:
+        (case.output/"protocol.json").write_text("old synthetic protocol must stay unopened")
+    original = Path.open
+
+    def no_protocol_open(path, *args, **kwargs):
+        assert path.resolve() != (case.output/"protocol.json").resolve(), "existing protocol must not be touched"
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", no_protocol_open)
+    with pytest.raises(ValueError, match="existing protocol directory"):
+        freeze_cli(case)
+    assert not case.reads and not case.git_calls
+
+
+def test_freeze_requires_exact_new_directory_not_just_parent_root(boundary):
+    case = boundary
+    flags = case.pin()
+    with pytest.raises(ValueError, match="exact new protocol directory"):
+        baseline.main(["freeze", "--config", str(case.config_path), "--assets-root", str(case.assets),
+                       "--output", str(case.project/"unlisted"), *flags])
+    assert not case.reads and not case.git_calls
+
+
+def test_explicit_read_only_protocol_scope_cannot_freeze_a_directory(boundary):
+    case = boundary
+    path = freeze_cli(case)
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    case.receipt["protocol_access"]["new_directory"] = None
+    flags = case.pin()
+    protocol["access_receipt_sha256"] = flags[-1]
+    protocol["runs"][-1]["aggregate_identity"]["receipt_sha256"] = flags[-1]
+    path.write_text(json.dumps(protocol), encoding="utf-8")  # Current synthetic protocol only, not historical material.
+    assert baseline.load_protocol(path, (case.receipt_path, flags[-1]))[0]["schema_version"] == 5
+    case.reads.clear()
+    with pytest.raises(ValueError, match="exact new protocol directory"):
+        freeze_cli(case)
+    assert not case.reads
+
+
+@pytest.fixture
+def fake_predictor_runtime(monkeypatch):
+    import ml.agrivision_ml.inference as inference
+
+    calls = []
+    state = {"synthetic": "state-only-no-tensors"}
+
+    class FakeModel:
+        def load_state_dict(self, actual):
+            assert actual is state
+            calls.append("state")
+
+        def to(self, device):
+            calls.append(("to", device))
+            return self
+
+        def eval(self):
+            calls.append("eval")
+            return self
+
+    def build(architecture, classes, **kwargs):
+        calls.append(("build-stub", architecture, classes, kwargs))
+        return FakeModel()
+
+    def load(source, **kwargs):
+        assert kwargs == {"map_location": "cpu", "weights_only": True}
+        if isinstance(source, io.BytesIO):
+            calls.append(("memory-load-stub", source.getvalue()))
+        else:
+            calls.append(("path-load-stub", source, source.read_bytes()))
+        return state
+
+    monkeypatch.setattr(inference, "build_model", build)
+    monkeypatch.setattr(inference.torch, "load", load)
+    monkeypatch.setattr(inference, "select_device", lambda value: value)
+    monkeypatch.setattr(inference, "load_organ_head", lambda *args: None)
+    monkeypatch.setattr(inference, "preprocessing", lambda *args, **kwargs: "transform-stub")
+    return inference, calls
+
+
+def loaded_snapshot_case(case):
+    path = freeze_cli(case)
+    case.reads.clear()
+    return baseline.load_protocol(path, (case.receipt_path, case.pin()[-1]))
+
+
+@pytest.mark.parametrize("change", ["replace", "deny_reads"])
+def test_predictor_consumes_the_verified_package_snapshot_without_reopening_files(boundary, fake_predictor_runtime, change):
+    case = boundary
+    protocol, config = loaded_snapshot_case(case)
+    inference, calls = fake_predictor_runtime
+    snapshot = config["_package_snapshots"]["x"]
+    paths = [case.assets/"bundle/metadata.json", case.assets/"bundle/weights.pt"]
+    assert all(path in case.reads for path in paths)
+    if change == "replace":
+        paths[0].write_bytes(b'{"version":"unapproved-new-bytes"}')
+        paths[1].write_bytes(b"unapproved-new-weights")
+    case.blocked.update(path.resolve() for path in paths)
+    before = list(case.reads)
+    model = baseline.predictor_from_snapshot(protocol, config, "x")
+    assert model.bundle is None and model.metadata == json.loads(snapshot.metadata)
+    assert ("memory-load-stub", snapshot.weights) in calls
+    assert not any(isinstance(call, tuple) and call[0] == "path-load-stub" for call in calls)
+    assert case.reads == before
+    # Hash and report metadata validation share those already admitted immutable bytes too.
+    baseline.input_hashes(config)
+    assert baseline.bound_content(config, {"path": "bundle/metadata.json", "sha256": protocol["packages"]["x"]["metadata_sha256"]},
+                                  "metadata") is snapshot.metadata
+
+
+@pytest.mark.parametrize("fault", ["metadata_bytes", "weights_bytes", "protocol", "package", "missing_snapshot", "mutable_snapshot"])
+def test_snapshot_or_protocol_identity_mismatch_refuses_before_model_construction(boundary, fake_predictor_runtime, fault):
+    case = boundary
+    protocol, config = loaded_snapshot_case(case)
+    _, calls = fake_predictor_runtime
+    snapshot = config["_package_snapshots"]["x"]
+    case.blocked.update((case.assets/"bundle"/name).resolve() for name in ("metadata.json", "weights.pt"))
+    if fault == "metadata_bytes":
+        config["_package_snapshots"]["x"] = snapshot._replace(metadata=snapshot.metadata+b" ")
+    elif fault == "weights_bytes":
+        config["_package_snapshots"]["x"] = snapshot._replace(weights=b"different")
+    elif fault == "protocol":
+        protocol["scoring_commit"] = "foreign"
+    elif fault == "package":
+        config["packages"]["x"]["matched_package"]["version"] = "foreign"
+    elif fault == "missing_snapshot":
+        config["_package_snapshots"].clear()
+    else:
+        config["_package_snapshots"]["x"] = snapshot._replace(weights=bytearray(snapshot.weights))
+    with pytest.raises(ValueError, match="unknown"):
+        baseline.predictor_from_snapshot(protocol, config, "x")
+    assert not calls
+
+
+def test_default_predictor_path_entry_keeps_its_call_shape_without_a_real_model(boundary, fake_predictor_runtime):
+    case = boundary
+    inference, calls = fake_predictor_runtime
+    instance = inference.Predictor(case.assets/"bundle")
+    assert instance.bundle == (case.assets/"bundle").resolve()
+    assert instance.metadata["version"] == "synthetic" and instance.transform == "transform-stub"
+    assert ("path-load-stub", case.assets/"bundle/weights.pt", b"fake") in calls
+    assert ("to", "auto") in calls
+
+
+@pytest.mark.parametrize("fault", ["metadata_mutable", "weights_mutable", "ood"])
+def test_byte_predictor_rejects_non_snapshot_or_external_inputs_before_build(boundary, fake_predictor_runtime, fault):
+    case = boundary
+    inference, calls = fake_predictor_runtime
+    metadata = (case.assets/"bundle/metadata.json").read_bytes()
+    weights = b"fake"
+    if fault == "metadata_mutable":
+        metadata = bytearray(metadata)
+    elif fault == "weights_mutable":
+        weights = bytearray(weights)
+    else:
+        metadata = json.dumps({**json.loads(metadata), "ood": {"method": "knn"}}).encode()
+    with pytest.raises(ValueError):
+        inference.Predictor.from_package_bytes(metadata, weights)
+    assert not calls
+
+
+@pytest.mark.parametrize("stage", ["config", "protocol"])
+@pytest.mark.parametrize("fault", ["denied", "purpose", "schema", "custodian", "config_path", "file_scope", "aggregate"])
+def test_entire_receipt_is_admitted_before_any_config_or_protocol_open(boundary, monkeypatch, stage, fault):
+    case = boundary
+    path = freeze_cli(case)
+    if fault == "denied":
+        case.receipt["decision"] = "denied"
+    elif fault == "purpose":
+        case.receipt["purpose"] = "unapproved_other_use"
+    elif fault == "schema":
+        case.receipt["schema_version"] = 999
+    elif fault == "custodian":
+        case.receipt["custodian"] = ""
+    elif fault == "config_path":
+        case.receipt["config_path"] = "relative-config.json"
+    elif fault == "file_scope":
+        case.receipt["files"][0]["content_scope"] = "mixed_protected"
+    else:
+        case.receipt["aggregates"][0]["approved_count"] = None
+    flags = case.pin()
+    real_builtin, real_io = builtins.open, io.open
+    seen = []
+
+    def allowed(file, mode):
+        if isinstance(file, (str, Path)):
+            assert Path(file).resolve() == case.receipt_path.resolve(), "bad receipt followed another metadata/input pointer"
+            seen.append(Path(file).resolve())
+
+    def builtin_guard(file, mode="r", *args, **kwargs):
+        allowed(file, mode)
+        return real_builtin(file, mode, *args, **kwargs)
+
+    def io_guard(file, mode="r", *args, **kwargs):
+        allowed(file, mode)
+        return real_io(file, mode, *args, **kwargs)
+
+    with monkeypatch.context() as strict:
+        strict.setattr(builtins, "open", builtin_guard)
+        strict.setattr(io, "open", io_guard)
+        with pytest.raises(ValueError, match="unknown"):
+            if stage == "config":
+                baseline.load_config(case.config_path, case.assets, (case.receipt_path, flags[-1]))
+            else:
+                baseline.load_protocol(path, (case.receipt_path, flags[-1]))
+    assert seen and set(seen) == {case.receipt_path.resolve()}
+
+
+@pytest.mark.parametrize("stage", ["config", "plan", "freeze", "load", "measure", "report"])
+def test_configuration_and_receipt_are_read_once_and_config_parse_uses_the_approved_bytes(boundary, monkeypatch, stage):
+    case = boundary
+    path = freeze_cli(case) if stage in {"load", "measure", "report"} else case.output/"protocol.json"
+    approved = case.config_path.read_bytes()
+    flags = case.pin()
+    original_read = Path.read_bytes
+    original_load = baseline.load_config
+    reads = {case.config_path.resolve(): 0, case.receipt_path.resolve(): 0}
+    loaded = []
+
+    def read_once(file):
+        actual = file.resolve()
+        if actual in reads:
+            reads[actual] += 1
+            assert reads[actual] == 1, "configuration or receipt was reopened"
+        raw = original_read(file)
+        if actual == case.config_path.resolve():
+            changed = json.loads(raw)
+            changed["threads"] = 99
+            file.write_text(json.dumps(changed), encoding="utf-8")
+        return raw
+
+    def observe(*args, **kwargs):
+        config = original_load(*args, **kwargs)
+        loaded.append(config)
+        return config
+
+    monkeypatch.setattr(Path, "read_bytes", read_once)
+    monkeypatch.setattr(baseline, "load_config", observe)
+    if stage == "config":
+        baseline.load_config(case.config_path, case.assets, (case.receipt_path, flags[-1]))
+    elif stage in {"plan", "freeze"}:
+        argv = [stage, "--config", str(case.config_path), "--assets-root", str(case.assets), *flags]
+        if stage == "freeze":
+            argv += ["--output", str(case.output)]
+        baseline.main(argv)
+    elif stage == "load":
+        baseline.load_protocol(path, (case.receipt_path, flags[-1]))
+    else:
+        baseline.main([stage, "--protocol", str(path), *flags])
+    assert len(loaded) == 1 and loaded[0]["threads"] == 2
+    assert loaded[0]["config_sha256"] == sha(approved) and loaded[0]["_config_bytes"] == approved
+    assert set(reads.values()) == {1}
+
+
+def test_unapproved_configuration_bytes_are_rejected_before_parse_or_access_construction(boundary, monkeypatch):
+    case = boundary
+    flags = case.pin()
+    unapproved = b"not-json-and-not-the-approved-bytes"
+    case.config_path.write_bytes(unapproved)
+    original_parse = baseline.json.loads
+
+    def guarded_parse(raw, *args, **kwargs):
+        assert raw != unapproved, "unapproved configuration bytes must not reach JSON parsing"
+        return original_parse(raw, *args, **kwargs)
+
+    monkeypatch.setattr(baseline.json, "loads", guarded_parse)
+    monkeypatch.setattr(baseline, "AccessApproval", lambda *args: pytest.fail("unapproved config constructed access context"))
+    with pytest.raises(ValueError, match="configuration bytes"):
+        baseline.load_config(case.config_path, case.assets, (case.receipt_path, flags[-1]))

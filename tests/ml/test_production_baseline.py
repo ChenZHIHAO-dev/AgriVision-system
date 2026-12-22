@@ -31,6 +31,7 @@ def synthetic_open_input_boundary(tmp_path, monkeypatch):
         return path.read_bytes()
 
     monkeypatch.setattr(baseline, "input_content", content)
+    monkeypatch.setattr(baseline, "approved_input_bytes", content)
     monkeypatch.setattr(baseline, "input_entry", lambda *args: {})
     monkeypatch.setattr(baseline, "preflight_inputs", lambda *args: None)
     monkeypatch.setattr(baseline, "approval", lambda *args: SimpleNamespace(sha256="synthetic"))
@@ -343,8 +344,10 @@ def test_dependency_identity_change_refuses_protocol_without_loading_models(tmp_
                 "environment": environment}
     path = tmp_path/"protocol.json"
     path.write_text(json.dumps(protocol))
-    monkeypatch.setattr(baseline, "load_config", lambda *args: {"runs": []})
-    monkeypatch.setattr(baseline, "read_access_reference", lambda *args: {"output_root": str(tmp_path)})
+    monkeypatch.setattr(baseline, "load_config", lambda *args: {"runs": [], "config_sha256": "synthetic"})
+    monkeypatch.setattr(baseline, "read_access_reference", lambda *args: {
+        "output_root": str(tmp_path), "protocol_access": {"purpose": "current_baseline_protocol",
+        "new_directory": str(tmp_path), "read_path": str(path)}})
     monkeypatch.setattr(baseline, "SCORING_FILES", [])
     monkeypatch.setattr(baseline, "digest", lambda *args: "synthetic")
     monkeypatch.setattr(baseline, "check_packages", lambda *args: {})

@@ -5,17 +5,17 @@ image-entry processing as the API. Every class score of every image is kept. The
 trains, uploads, deploys, activates or modifies a model package, and it never opens a sealed
 test split: pools are fixed in the configuration and a sealed pool is only counted.
 
-Protocol -> measure -> report, each step explicit:
+Real input operations remain paused until separately approved. Authorized interface only:
 
-    python scripts/production_baseline.py plan --assets-root <checkout with artifacts/ and data/>
-    python scripts/production_baseline.py freeze --assets-root ... --output <new directory>
-    python scripts/production_baseline.py measure --protocol <directory>/protocol.json
-    python scripts/production_baseline.py report --protocol <directory>/protocol.json
+    python scripts/production_baseline.py plan --assets-root <approved checkout> --access-approval <approved receipt> --access-approval-sha256 <fixed digest>
+    python scripts/production_baseline.py freeze --assets-root ... --access-approval ... --access-approval-sha256 ... --output <exact approved new directory>
+    python scripts/production_baseline.py measure --protocol <exact approved protocol.json> --access-approval ... --access-approval-sha256 ...
+    python scripts/production_baseline.py report --protocol <exact approved protocol.json> --access-approval ... --access-approval-sha256 ...
 """
 from __future__ import annotations
 
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 import csv
 from contextlib import contextmanager
 import hashlib
@@ -38,7 +38,8 @@ for folder in (ROOT, ROOT / "services/api"):
         sys.path.insert(0, str(folder))
 
 from scripts.production_baseline_access import (
-    AccessApproval, AccessBoundaryError, approval, counted_run, input_content, input_entry, read_access_reference, valid_sha,
+    AccessApproval, AccessBoundaryError, ReceiptSnapshot, approval, counted_run, input_content, input_entry,
+    protocol_path_scope, read_access_reference, valid_sha,
 )
 
 SCORING_FILES = [
@@ -56,6 +57,7 @@ SCORING_FILES = [
 MEASURED_POOLS = {"A", "B"}
 COUNTED_POOLS = {"T"}
 UNKNOWN = "unknown"
+PackageSnapshot = namedtuple("PackageSnapshot", "metadata weights")
 
 
 def digest(path):
@@ -116,37 +118,105 @@ def peak_rss_bytes():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
 
 
-def package_identity(config, name):
-    bundle = config["packages"][name]["bundle"]
-    raw = input_content(config, bundle + "/metadata.json", "metadata")
-    metadata = json.loads(raw)
+def package_identity_from_bytes(snapshot):
+    metadata = json.loads(snapshot.metadata)
     return {
         "version": metadata["version"], "labels": metadata["labels"], "architecture": metadata["architecture"],
         "input_size": metadata["input_size"], "resize": metadata.get("resize", "stretch"),
         "temperature": metadata.get("temperature", 1.0), "threshold": metadata["threshold"],
         "margin": metadata["margin"], "validated": metadata.get("validated"),
         "development_only": metadata.get("development_only"),
-        "weights_sha256": hashlib.sha256(input_content(config, bundle + "/weights.pt", "weights")).hexdigest(),
-        "metadata_sha256": hashlib.sha256(raw).hexdigest(),
+        "weights_sha256": hashlib.sha256(snapshot.weights).hexdigest(),
+        "metadata_sha256": hashlib.sha256(snapshot.metadata).hexdigest(),
     }
 
 
-def load_config(path, assets_root, access_reference=None):
-    path = Path(path).resolve()
+def package_snapshot(config, name):
+    snapshots = config.setdefault("_package_snapshots", {})
+    if name not in snapshots:
+        if config.get("_snapshot_protocol_fingerprint"):
+            raise AccessBoundaryError("unknown: validated package snapshot is missing; reopening is forbidden")
+        bundle = config["packages"][name]["bundle"]
+        metadata = input_content(config, bundle + "/metadata.json", "metadata")
+        weights = input_content(config, bundle + "/weights.pt", "weights")
+        if type(metadata) is not bytes or type(weights) is not bytes:
+            raise AccessBoundaryError("unknown: immutable package bytes required")
+        snapshots[name] = PackageSnapshot(metadata, weights)
+    snapshot = snapshots[name]
+    if (type(snapshot) is not PackageSnapshot or type(snapshot.metadata) is not bytes
+            or type(snapshot.weights) is not bytes):
+        raise AccessBoundaryError("unknown: invalid package snapshot")
+    return snapshot
+
+
+def package_identity(config, name):
+    return package_identity_from_bytes(package_snapshot(config, name))
+
+
+def approved_input_bytes(config, path, role):
+    if role not in {"metadata", "weights"}:
+        return input_content(config, path, role)
+    matched = [name for name in measured_models(config)
+               if path == config["packages"][name]["bundle"] + ("/metadata.json" if role == "metadata" else "/weights.pt")]
+    if len(matched) != 1:
+        raise AccessBoundaryError("unknown: model input has no unique package binding")
+    entry = input_entry(config, path, role)
+    raw = getattr(package_snapshot(config, matched[0]), role)
+    if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+        raise AccessBoundaryError("unknown: package snapshot differs from the approved input identity")
+    return raw
+
+
+def validated_package_snapshot(protocol, config, name):
+    if config.get("_snapshot_protocol_fingerprint") != protocol_fingerprint(protocol):
+        raise AccessBoundaryError("unknown: package snapshot is not bound to this validated protocol")
+    snapshot = package_snapshot(config, name)
+    bundle = config["packages"][name]["bundle"]
+    for role, suffix in (("metadata", "/metadata.json"), ("weights", "/weights.pt")):
+        approved_input_bytes(config, bundle + suffix, role)
+    identity = package_identity_from_bytes(snapshot)
+    expected = config["packages"][name]["matched_package"]
+    if (identity != protocol.get("packages", {}).get(name) or identity["version"] != expected["version"]
+            or identity["weights_sha256"] != expected["weights_sha256"]):
+        raise AccessBoundaryError("unknown: protocol or package identity differs from the captured bytes")
+    return snapshot
+
+
+def predictor_from_snapshot(protocol, config, name):
+    snapshot = validated_package_snapshot(protocol, config, name)
+    from ml.agrivision_ml.inference import Predictor
+
+    return Predictor.from_package_bytes(snapshot.metadata, snapshot.weights, "cpu")
+
+
+def load_config(path, assets_root, access_reference=None, access_snapshot=None):
+    receipt = None
     if access_reference is not None:
-        receipt = read_access_reference(access_reference)
+        receipt = access_snapshot if access_snapshot is not None else read_access_reference(access_reference)
+        if (not isinstance(receipt, ReceiptSnapshot)
+                or receipt.reference != (str(Path(access_reference[0]).resolve()), access_reference[1])):
+            raise AccessBoundaryError("unknown: an admitted external receipt snapshot is required")
+    path = Path(path).resolve()
+    if receipt is not None:
         if receipt.get("config_path") != str(path) or receipt.get("assets_root") != str(Path(assets_root).resolve()):
             raise AccessBoundaryError("unknown: configuration path/root is not independently approved")
     elif not path.is_relative_to(ROOT) or path.relative_to(ROOT).parts[0] in {"data", "artifacts"}:
         raise AccessBoundaryError("unknown: an unapproved input cannot be opened as configuration")
-    config = load_json(path)
+    raw = path.read_bytes()
+    config_sha = hashlib.sha256(raw).hexdigest()
+    if receipt is not None and config_sha != receipt["config_sha256"]:
+        raise AccessBoundaryError("unknown: configuration bytes differ from the approved snapshot identity")
+    config = json.loads(raw)
     if config.get("schema_version") != 2:
         raise ValueError("Unsupported production-baseline configuration")
     config["config_path"] = Path(path)
-    config["config_sha256"] = digest(path)
+    config["config_sha256"] = config_sha
+    config["_config_bytes"] = raw
     config["assets_root"] = Path(assets_root).resolve()
+    config["_package_snapshots"] = {}
+    config.pop("_snapshot_protocol_fingerprint", None)
     if access_reference is not None:
-        config["_access_approval"] = AccessApproval(access_reference, config["config_sha256"], config["assets_root"])
+        config["_access_approval"] = AccessApproval(receipt, config_sha, config["assets_root"])
     return config
 
 
@@ -229,7 +299,7 @@ def check_packages(config):
         if (identity["version"] != expected["version"]
                 or identity["weights_sha256"] != expected["weights_sha256"]):
             raise ValueError(f"Package {name} does not match the recorded production-matched package")
-        metadata = json.loads(input_content(config, package["bundle"] + "/metadata.json", "metadata"))
+        metadata = json.loads(package_snapshot(config, name).metadata)
         manifest = config.get("exposure_manifests", {}).get(name)
         # The lineage of an old mixed manifest is a pre-existing approved identity, never freshly hashed.
         if manifest and metadata.get("manifest_sha256") != input_entry(config, manifest, "exposure").get("lineage_sha256"):
@@ -281,7 +351,7 @@ def select_rows(config, run):
 
 def input_hashes(config):
     preflight_inputs(config)
-    return {role + ":" + name: hashlib.sha256(input_content(config, name, role)).hexdigest()
+    return {role + ":" + name: hashlib.sha256(approved_input_bytes(config, name, role)).hexdigest()
             for name, role in sorted(set(input_dependencies(config)))}
 
 
@@ -294,7 +364,7 @@ def validate_truth(run, rows, labels):
 
 def bound_content(config, record, role="evidence"):
     """A declared file is evidence only when its exact bytes match the binding."""
-    raw = input_content(config, record["path"], role)
+    raw = approved_input_bytes(config, record["path"], role)
     if hashlib.sha256(raw).hexdigest() != record["sha256"]:
         raise ValueError("Evidence identity changed")
     return raw
@@ -576,7 +646,8 @@ def protocol_content(config):
                      "authorization_reasons": dict(Counter(row["evaluation_authorization"] for row in rows)),
                      **population_identity(config, rows, exposed)})
     config_name = config["config_path"].resolve().relative_to(ROOT).as_posix()
-    scoring = {name: digest(ROOT / name) for name in [*SCORING_FILES, config_name]}
+    scoring = {name: config["config_sha256"] if name == config_name else digest(ROOT / name)
+               for name in [*SCORING_FILES, config_name]}
     return {
         "schema_version": 5,
         "access_receipt_sha256": approval(config).sha256,
@@ -601,18 +672,19 @@ def protocol_content(config):
 def freeze(config, output):
     preflight_inputs(config)
     output = Path(output)
-    if not output.resolve().is_relative_to(approval(config).output_root):
-        raise AccessBoundaryError("unknown: output directory is outside the independently approved root")
-    if output.exists() and any(output.iterdir()):
-        raise ValueError("Refusing to write a protocol into a non-empty directory")
+    access = approval(config)
+    protocol_path_scope({"output_root": str(access.output_root), "protocol_access": access.protocol_access}, output, create=True)
+    if output.exists():
+        raise ValueError("Refusing to claim an existing protocol directory")
     state = subprocess.run(["git", "status", "--porcelain", "--", *SCORING_FILES, str(config["config_path"])],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     if state:
         raise ValueError("Commit the scoring files before freezing the protocol")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     protocol = {"scoring_commit": commit, **protocol_content(config)}
-    output.mkdir(parents=True, exist_ok=True)
-    (output / "protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
+    output.mkdir(parents=True, exist_ok=False)
+    with (output / "protocol.json").open("x", encoding="utf-8") as stream:
+        json.dump(protocol, stream, ensure_ascii=False, indent=2)
     return protocol
 
 
@@ -620,15 +692,13 @@ def load_protocol(path, access_reference=None):
     if access_reference is None:
         raise AccessBoundaryError("unknown: explicit owner-authorized access-receipt reference required")
     receipt = read_access_reference(access_reference)
-    if (Path(path).name != "protocol.json" or not receipt.get("output_root")
-            or not Path(path).resolve().is_relative_to(Path(receipt["output_root"]).resolve())):
-        raise AccessBoundaryError("unknown: an input cannot be reopened as a protocol")
+    protocol_path_scope(receipt, path)
     protocol = load_json(path)
     if protocol.get("schema_version") != 5:
         raise AccessBoundaryError("Legacy protocol is audit-only; never reopen its inputs")
     if protocol.get("config") is None or protocol.get("assets_root") is None:
         raise ValueError("Protocol is missing its configuration or assets root")
-    config = load_config(ROOT / protocol["config"], protocol["assets_root"], access_reference)
+    config = load_config(ROOT / protocol["config"], protocol["assets_root"], access_reference, receipt)
     preflight_inputs(config)
     if approval(config).sha256 != protocol.get("access_receipt_sha256"):
         raise AccessBoundaryError("unknown: access receipt changed since freezing")
@@ -638,7 +708,8 @@ def load_protocol(path, access_reference=None):
     if set(protocol["scoring_files_sha256"]) != {*SCORING_FILES, protocol["config"]}:
         raise AccessBoundaryError("unknown: protocol scoring paths are not the fixed source-code set")
     for name, expected in protocol["scoring_files_sha256"].items():
-        if digest(ROOT / name) != expected:
+        actual = config["config_sha256"] if name == protocol["config"] else digest(ROOT / name)
+        if actual != expected:
             raise ValueError(f"Scoring file changed since the protocol was frozen: {name}")
     identities = check_packages(config)
     for run in protocol["runs"]:
@@ -656,6 +727,7 @@ def load_protocol(path, access_reference=None):
         raise ValueError("An exposure, source, rights or evaluation evidence input changed")
     if environment_identity() != protocol["environment"]:
         raise ValueError("The CPU or software environment changed since freezing")
+    config["_snapshot_protocol_fingerprint"] = protocol_fingerprint(protocol)
     return protocol, config
 
 
@@ -683,8 +755,6 @@ def measure_run(protocol, config, run_id, output):
     rows, exposed, population = preflight_run(protocol, config, run)
     import torch
 
-    from ml.agrivision_ml.inference import Predictor
-
     from app.imaging import prepare_image
 
     torch.set_num_threads(config["threads"])
@@ -692,7 +762,7 @@ def measure_run(protocol, config, run_id, output):
     folder = output / run_id
     folder.mkdir(parents=True, exist_ok=False)
     rss_before = peak_rss_bytes()
-    predictor = Predictor(package_folder(config, run["model"]), "cpu")
+    predictor = predictor_from_snapshot(protocol, config, run["model"])
     rss_loaded = peak_rss_bytes()
     data_root = (config["assets_root"] / run["data_root"]).resolve()
     records, failed, retaken, warmed = [], 0, 0, 0
