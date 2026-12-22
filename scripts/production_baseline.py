@@ -6,6 +6,7 @@ trains, uploads, deploys, activates or modifies a model package, and it never op
 test split: pools are fixed in the configuration and a sealed pool is only counted.
 
 Real input operations remain paused until separately approved. Authorized interface only:
+No configuration read is permitted without the paired, admitted access receipt.
 
     python scripts/production_baseline.py plan --assets-root <approved checkout> --access-approval <approved receipt> --access-approval-sha256 <fixed digest>
     python scripts/production_baseline.py freeze --assets-root ... --access-approval ... --access-approval-sha256 ... --output <exact approved new directory>
@@ -38,7 +39,8 @@ for folder in (ROOT, ROOT / "services/api"):
         sys.path.insert(0, str(folder))
 
 from scripts.production_baseline_access import (
-    AccessApproval, AccessBoundaryError, ReceiptSnapshot, approval, counted_run, input_content, input_entry,
+    AccessApproval, AccessBoundaryError, ReceiptSnapshot, approval, bounded_input_content, counted_run,
+    input_content, input_entry, input_hash,
     protocol_path_scope, read_access_reference, valid_sha,
 )
 
@@ -58,6 +60,7 @@ MEASURED_POOLS = {"A", "B"}
 COUNTED_POOLS = {"T"}
 UNKNOWN = "unknown"
 PackageSnapshot = namedtuple("PackageSnapshot", "metadata weights")
+MODEL_METADATA_LIMIT_BYTES = 1024 * 1024
 
 
 def digest(path):
@@ -118,39 +121,70 @@ def peak_rss_bytes():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
 
 
-def package_identity_from_bytes(snapshot):
-    metadata = json.loads(snapshot.metadata)
+def package_identity_from_metadata(metadata, metadata_sha, weights_sha):
     return {
         "version": metadata["version"], "labels": metadata["labels"], "architecture": metadata["architecture"],
         "input_size": metadata["input_size"], "resize": metadata.get("resize", "stretch"),
         "temperature": metadata.get("temperature", 1.0), "threshold": metadata["threshold"],
         "margin": metadata["margin"], "validated": metadata.get("validated"),
         "development_only": metadata.get("development_only"),
-        "weights_sha256": hashlib.sha256(snapshot.weights).hexdigest(),
-        "metadata_sha256": hashlib.sha256(snapshot.metadata).hexdigest(),
+        "weights_sha256": weights_sha, "metadata_sha256": metadata_sha,
     }
 
 
-def package_snapshot(config, name):
-    snapshots = config.setdefault("_package_snapshots", {})
-    if name not in snapshots:
-        if config.get("_snapshot_protocol_fingerprint"):
-            raise AccessBoundaryError("unknown: validated package snapshot is missing; reopening is forbidden")
+def package_identity_from_bytes(snapshot):
+    return package_identity_from_metadata(json.loads(snapshot.metadata), hashlib.sha256(snapshot.metadata).hexdigest(),
+                                          hashlib.sha256(snapshot.weights).hexdigest())
+
+
+def checked_package(config, name):
+    """Bounded inspection only: no full weights buffer or raw metadata is retained in this cache."""
+    checks = config.setdefault("_package_checks", {})
+    if name not in checks:
         bundle = config["packages"][name]["bundle"]
-        metadata = input_content(config, bundle + "/metadata.json", "metadata")
-        weights = input_content(config, bundle + "/weights.pt", "weights")
-        if type(metadata) is not bytes or type(weights) is not bytes:
-            raise AccessBoundaryError("unknown: immutable package bytes required")
-        snapshots[name] = PackageSnapshot(metadata, weights)
-    snapshot = snapshots[name]
+        raw = bounded_input_content(config, bundle + "/metadata.json", "metadata", MODEL_METADATA_LIMIT_BYTES)
+        metadata = json.loads(raw)
+        weights_sha = input_hash(config, bundle + "/weights.pt", "weights")
+        checks[name] = {"identity": package_identity_from_metadata(metadata, hashlib.sha256(raw).hexdigest(), weights_sha),
+                        "lineage_sha256": metadata.get("manifest_sha256")}
+    return checks[name]
+
+
+def package_snapshot(config, name):
+    if config.get("_active_model") != name:
+        raise AccessBoundaryError("unknown: a non-active model cannot retain or reopen a full package snapshot")
+    snapshot = config.get("_active_package_snapshot")
     if (type(snapshot) is not PackageSnapshot or type(snapshot.metadata) is not bytes
             or type(snapshot.weights) is not bytes):
-        raise AccessBoundaryError("unknown: invalid package snapshot")
+        raise AccessBoundaryError("unknown: validated package snapshot is missing or invalid; reopening is forbidden")
     return snapshot
 
 
+def capture_run_snapshot(protocol, config, run_id):
+    """Explicitly capture only the admitted positive run after complete protocol validation/preflight."""
+    if (config.get("_snapshot_protocol_fingerprint") != protocol_fingerprint(protocol)
+            or config.get("_active_run_id") != run_id):
+        raise AccessBoundaryError("unknown: snapshot capture requires the active validated run")
+    run = next(item for item in protocol["runs"] if item["id"] == run_id)
+    if (run["pool"] not in MEASURED_POOLS or frozen_authorization_count(run) == 0
+            or config.get("_active_model") != run["model"]):
+        raise AccessBoundaryError("unknown: count-only or non-active run cannot capture a full package")
+    if config.get("_active_package_snapshot") is None:
+        bundle = config["packages"][run["model"]]["bundle"]
+        metadata = bounded_input_content(config, bundle + "/metadata.json", "metadata", MODEL_METADATA_LIMIT_BYTES)
+        weights = input_content(config, bundle + "/weights.pt", "weights")
+        if type(metadata) is not bytes or type(weights) is not bytes:
+            raise AccessBoundaryError("unknown: immutable package bytes required")
+        snapshot = PackageSnapshot(metadata, weights)
+        if (package_identity_from_bytes(snapshot) != protocol["packages"][run["model"]]
+                or package_identity_from_bytes(snapshot) != checked_package(config, run["model"])["identity"]):
+            raise AccessBoundaryError("unknown: captured bytes differ from the validated package identity")
+        config["_active_package_snapshot"] = snapshot
+    return validated_package_snapshot(protocol, config, run["model"])
+
+
 def package_identity(config, name):
-    return package_identity_from_bytes(package_snapshot(config, name))
+    return checked_package(config, name)["identity"]
 
 
 def approved_input_bytes(config, path, role):
@@ -161,10 +195,28 @@ def approved_input_bytes(config, path, role):
     if len(matched) != 1:
         raise AccessBoundaryError("unknown: model input has no unique package binding")
     entry = input_entry(config, path, role)
-    raw = getattr(package_snapshot(config, matched[0]), role)
+    if config.get("_active_model") == matched[0] and config.get("_active_package_snapshot") is not None:
+        raw = getattr(package_snapshot(config, matched[0]), role)
+    elif role == "metadata":
+        raw = bounded_input_content(config, path, role, MODEL_METADATA_LIMIT_BYTES)
+    else:
+        raise AccessBoundaryError("unknown: non-active weights may be streamed but not returned as full bytes")
     if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
         raise AccessBoundaryError("unknown: package snapshot differs from the approved input identity")
     return raw
+
+
+def approved_input_hash(config, path, role):
+    if role not in {"metadata", "weights"}:
+        return hashlib.sha256(input_content(config, path, role)).hexdigest()
+    matched = [name for name in measured_models(config)
+               if path == config["packages"][name]["bundle"] + ("/metadata.json" if role == "metadata" else "/weights.pt")]
+    if len(matched) != 1:
+        raise AccessBoundaryError("unknown: model input has no unique identity binding")
+    actual = checked_package(config, matched[0])["identity"][role + "_sha256"]
+    if actual != input_entry(config, path, role)["sha256"]:
+        raise AccessBoundaryError("unknown: cached streamed identity differs from the approved role")
+    return actual
 
 
 def validated_package_snapshot(protocol, config, name):
@@ -190,21 +242,18 @@ def predictor_from_snapshot(protocol, config, name):
 
 
 def load_config(path, assets_root, access_reference=None, access_snapshot=None):
-    receipt = None
-    if access_reference is not None:
-        receipt = access_snapshot if access_snapshot is not None else read_access_reference(access_reference)
-        if (not isinstance(receipt, ReceiptSnapshot)
-                or receipt.reference != (str(Path(access_reference[0]).resolve()), access_reference[1])):
-            raise AccessBoundaryError("unknown: an admitted external receipt snapshot is required")
+    if access_reference is None or (access_snapshot is not None and not isinstance(access_snapshot, ReceiptSnapshot)):
+        raise AccessBoundaryError("unknown: configuration requires an explicit admitted receipt before any read")
+    receipt = access_snapshot if access_snapshot is not None else read_access_reference(access_reference)
+    if (not isinstance(receipt, ReceiptSnapshot)
+            or receipt.reference != (str(Path(access_reference[0]).resolve()), access_reference[1])):
+        raise AccessBoundaryError("unknown: an admitted external receipt snapshot is required")
     path = Path(path).resolve()
-    if receipt is not None:
-        if receipt.get("config_path") != str(path) or receipt.get("assets_root") != str(Path(assets_root).resolve()):
-            raise AccessBoundaryError("unknown: configuration path/root is not independently approved")
-    elif not path.is_relative_to(ROOT) or path.relative_to(ROOT).parts[0] in {"data", "artifacts"}:
-        raise AccessBoundaryError("unknown: an unapproved input cannot be opened as configuration")
+    if receipt.get("config_path") != str(path) or receipt.get("assets_root") != str(Path(assets_root).resolve()):
+        raise AccessBoundaryError("unknown: configuration path/root is not independently approved")
     raw = path.read_bytes()
     config_sha = hashlib.sha256(raw).hexdigest()
-    if receipt is not None and config_sha != receipt["config_sha256"]:
+    if config_sha != receipt["config_sha256"]:
         raise AccessBoundaryError("unknown: configuration bytes differ from the approved snapshot identity")
     config = json.loads(raw)
     if config.get("schema_version") != 2:
@@ -213,10 +262,12 @@ def load_config(path, assets_root, access_reference=None, access_snapshot=None):
     config["config_sha256"] = config_sha
     config["_config_bytes"] = raw
     config["assets_root"] = Path(assets_root).resolve()
-    config["_package_snapshots"] = {}
+    config.pop("_package_snapshots", None)
+    config["_package_checks"] = {}
+    config["_active_package_snapshot"] = None
+    config["_active_run_id"] = config["_active_model"] = None
     config.pop("_snapshot_protocol_fingerprint", None)
-    if access_reference is not None:
-        config["_access_approval"] = AccessApproval(receipt, config_sha, config["assets_root"])
+    config["_access_approval"] = AccessApproval(receipt, config_sha, config["assets_root"])
     return config
 
 
@@ -299,10 +350,9 @@ def check_packages(config):
         if (identity["version"] != expected["version"]
                 or identity["weights_sha256"] != expected["weights_sha256"]):
             raise ValueError(f"Package {name} does not match the recorded production-matched package")
-        metadata = json.loads(package_snapshot(config, name).metadata)
         manifest = config.get("exposure_manifests", {}).get(name)
         # The lineage of an old mixed manifest is a pre-existing approved identity, never freshly hashed.
-        if manifest and metadata.get("manifest_sha256") != input_entry(config, manifest, "exposure").get("lineage_sha256"):
+        if manifest and checked_package(config, name)["lineage_sha256"] != input_entry(config, manifest, "exposure").get("lineage_sha256"):
             raise ValueError(f"Training manifest does not match the package metadata: {name}")
         identities[name] = identity
     return identities
@@ -351,7 +401,7 @@ def select_rows(config, run):
 
 def input_hashes(config):
     preflight_inputs(config)
-    return {role + ":" + name: hashlib.sha256(approved_input_bytes(config, name, role)).hexdigest()
+    return {role + ":" + name: approved_input_hash(config, name, role)
             for name, role in sorted(set(input_dependencies(config)))}
 
 
@@ -688,7 +738,7 @@ def freeze(config, output):
     return protocol
 
 
-def load_protocol(path, access_reference=None):
+def load_protocol(path, access_reference=None, active_run=None):
     if access_reference is None:
         raise AccessBoundaryError("unknown: explicit owner-authorized access-receipt reference required")
     receipt = read_access_reference(access_reference)
@@ -728,6 +778,10 @@ def load_protocol(path, access_reference=None):
     if environment_identity() != protocol["environment"]:
         raise ValueError("The CPU or software environment changed since freezing")
     config["_snapshot_protocol_fingerprint"] = protocol_fingerprint(protocol)
+    if active_run is not None:
+        selected = [run for run in protocol["runs"] if run["id"] == active_run and run["pool"] in MEASURED_POOLS]
+        if len(selected) == 1 and frozen_authorization_count(selected[0]) > 0:
+            config["_active_run_id"], config["_active_model"] = active_run, selected[0]["model"]
     return protocol, config
 
 
@@ -761,6 +815,9 @@ def measure_run(protocol, config, run_id, output):
     torch.manual_seed(0)
     folder = output / run_id
     folder.mkdir(parents=True, exist_ok=False)
+    rss_before_snapshot = peak_rss_bytes()
+    capture_run_snapshot(protocol, config, run_id)
+    rss_after_snapshot = peak_rss_bytes()
     rss_before = peak_rss_bytes()
     predictor = predictor_from_snapshot(protocol, config, run["model"])
     rss_loaded = peak_rss_bytes()
@@ -838,7 +895,8 @@ def measure_run(protocol, config, run_id, output):
         "latency_ms": {name: {"p50": quantile([record[name] for record in independent], .5),
                               "p95": quantile([record[name] for record in independent], .95)}
                        for name in ("entry_ms", "model_ms", "total_ms")},
-        "peak_rss_bytes": {"before_model_load": rss_before, "after_model_load": rss_loaded,
+        "peak_rss_bytes": {"before_package_snapshot": rss_before_snapshot, "after_package_snapshot": rss_after_snapshot,
+                           "before_model_load": rss_before, "after_model_load": rss_loaded,
                            "peak": peak_rss_bytes()},
         "all_measured": slice_summary(scored),
         "score": score(independent, predictor.labels, run.get("truth", "known")),
@@ -973,8 +1031,8 @@ def verify_parent_ownership(protocol_path, protocol, run_id, token):
 
 
 def measure(protocol_path, run_id, parent_token=None, access_reference=None):
-    protocol, config = (load_protocol(protocol_path) if access_reference is None else
-                        load_protocol(protocol_path, access_reference))
+    protocol, config = (load_protocol(protocol_path, active_run=run_id) if access_reference is None else
+                        load_protocol(protocol_path, access_reference, active_run=run_id))
     output = Path(protocol_path).resolve().parent
     if parent_token is not None and run_id is None:
         raise ValueError("Parent-managed mode requires one explicit run")
@@ -1255,12 +1313,14 @@ def main(argv=None):
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--run", help="One authorized run; omitted, dispatch only frozen A/B runs with a positive authorized count")
     parser.add_argument("--parent-token", help="Internal batch child ownership token; requires measure and --run")
-    parser.add_argument("--access-approval", type=Path, help="Receipt explicitly authorized by owner/custodian, not by this config")
+    parser.add_argument("--access-approval", type=Path, help="Owner/custodian receipt required before any configuration read; not granted by the config")
     parser.add_argument("--access-approval-sha256", help="Previously approved fixed receipt digest; never discovered or refreshed")
     args = parser.parse_args(argv)
     if (args.access_approval is None) != (args.access_approval_sha256 is None):
         parser.error("--access-approval and --access-approval-sha256 must be supplied together")
     reference = (args.access_approval, args.access_approval_sha256) if args.access_approval is not None else None
+    if args.stage in ("plan", "freeze") and reference is None:
+        parser.error("plan/freeze require the paired access receipt before reading any configuration")
     if args.parent_token is not None and (args.stage != "measure" or args.run is None):
         parser.error("--parent-token requires measure with --run")
     if args.stage in ("plan", "freeze"):

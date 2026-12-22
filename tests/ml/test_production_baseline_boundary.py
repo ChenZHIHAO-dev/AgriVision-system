@@ -208,15 +208,17 @@ def test_public_entries_do_not_treat_configuration_as_an_access_approval(boundar
     # An embedded claim is not a caller-pinned external receipt, even when it says allowed.
     case.config["_access_approval"] = {"decision": "allowed"}
     case.config_path.write_text(json.dumps(case.config))
-    if stage == "plan":
-        baseline.main(["plan", "--config", str(case.config_path), "--assets-root", str(case.assets)])
-        assert all(item["images"] is None for item in json.loads(capsys.readouterr().out))
+    if stage in {"plan", "freeze"}:
+        argv = [stage, "--config", str(case.config_path), "--assets-root", str(case.assets)]
+        if stage == "freeze":
+            argv += ["--output", str(case.output)]
+        with pytest.raises(SystemExit) as error:
+            baseline.main(argv)
+        assert error.value.code == 2
     else:
         with pytest.raises(ValueError, match="unknown"):
             if stage == "load":
                 baseline.load_protocol(case.assets/"protected-mixed.csv")
-            elif stage == "freeze":
-                baseline.main([stage, "--config", str(case.config_path), "--assets-root", str(case.assets), "--output", str(case.output)])
             else:
                 baseline.main([stage, "--protocol", str(case.assets/"protected-mixed.csv")])
     assert not case.reads and not case.output.exists()
@@ -282,8 +284,7 @@ def test_direct_row_selection_and_completed_validation_refuse_counted_pool_befor
     assert not case.reads
 
 
-def test_public_positive_batch_child_keeps_external_receipt_and_strict_report_gate(boundary, monkeypatch, capsys):
-    case = boundary
+def authorize_a(case):
     row = {"path": "open.jpg", "label": "open_label", "group": "g", "sha256": "a"*64, "split": "val",
            "source": "synthetic-source", "source_version": "1", "rights_status": "evaluation_allowed"}
     import csv
@@ -312,6 +313,11 @@ def test_public_positive_batch_child_keeps_external_receipt_and_strict_report_ga
                   "rights_table": {"path": "rights-a.csv", "sha256": sha(raw)}}}]
     case.config_path.write_text(json.dumps(case.config))
     case.receipt["config_sha256"] = sha(case.config_path.read_bytes())
+
+
+def test_public_positive_batch_child_keeps_external_receipt_and_strict_report_gate(boundary, monkeypatch, capsys):
+    case = boundary
+    authorize_a(case)
     path = freeze_cli(case)
     capsys.readouterr()
     invocations = []
@@ -322,7 +328,8 @@ def test_public_positive_batch_child_keeps_external_receipt_and_strict_report_ga
         rows, _, population = baseline.preflight_run(protocol, config, run)
         row = rows[0]
         package = protocol["packages"]["x"]
-        metadata = json.loads(baseline.input_content(config, "bundle/metadata.json", "metadata"))
+        baseline.capture_run_snapshot(protocol, config, run_id)
+        metadata = json.loads(baseline.approved_input_bytes(config, "bundle/metadata.json", "metadata"))
         context = {"run": run_id, "model": "x", "scoring_commit": protocol["scoring_commit"],
                    "protocol_fingerprint": baseline.protocol_fingerprint(protocol)}
         record = {**context, "identity": row["sha256"], "path": row["path"], "label": row["label"], "truth": row["label"],
@@ -531,9 +538,14 @@ def fake_predictor_runtime(monkeypatch):
 
 
 def loaded_snapshot_case(case):
+    authorize_a(case)
     path = freeze_cli(case)
     case.reads.clear()
-    return baseline.load_protocol(path, (case.receipt_path, case.pin()[-1]))
+    protocol, config = baseline.load_protocol(path, (case.receipt_path, case.pin()[-1]), active_run="a")
+    run = next(run for run in protocol["runs"] if run["id"] == "a")
+    baseline.preflight_run(protocol, config, run)
+    baseline.capture_run_snapshot(protocol, config, "a")
+    return protocol, config
 
 
 @pytest.mark.parametrize("change", ["replace", "deny_reads"])
@@ -541,7 +553,7 @@ def test_predictor_consumes_the_verified_package_snapshot_without_reopening_file
     case = boundary
     protocol, config = loaded_snapshot_case(case)
     inference, calls = fake_predictor_runtime
-    snapshot = config["_package_snapshots"]["x"]
+    snapshot = config["_active_package_snapshot"]
     paths = [case.assets/"bundle/metadata.json", case.assets/"bundle/weights.pt"]
     assert all(path in case.reads for path in paths)
     if change == "replace":
@@ -565,20 +577,20 @@ def test_snapshot_or_protocol_identity_mismatch_refuses_before_model_constructio
     case = boundary
     protocol, config = loaded_snapshot_case(case)
     _, calls = fake_predictor_runtime
-    snapshot = config["_package_snapshots"]["x"]
+    snapshot = config["_active_package_snapshot"]
     case.blocked.update((case.assets/"bundle"/name).resolve() for name in ("metadata.json", "weights.pt"))
     if fault == "metadata_bytes":
-        config["_package_snapshots"]["x"] = snapshot._replace(metadata=snapshot.metadata+b" ")
+        config["_active_package_snapshot"] = snapshot._replace(metadata=snapshot.metadata+b" ")
     elif fault == "weights_bytes":
-        config["_package_snapshots"]["x"] = snapshot._replace(weights=b"different")
+        config["_active_package_snapshot"] = snapshot._replace(weights=b"different")
     elif fault == "protocol":
         protocol["scoring_commit"] = "foreign"
     elif fault == "package":
         config["packages"]["x"]["matched_package"]["version"] = "foreign"
     elif fault == "missing_snapshot":
-        config["_package_snapshots"].clear()
+        config["_active_package_snapshot"] = None
     else:
-        config["_package_snapshots"]["x"] = snapshot._replace(weights=bytearray(snapshot.weights))
+        config["_active_package_snapshot"] = snapshot._replace(weights=bytearray(snapshot.weights))
     with pytest.raises(ValueError, match="unknown"):
         baseline.predictor_from_snapshot(protocol, config, "x")
     assert not calls

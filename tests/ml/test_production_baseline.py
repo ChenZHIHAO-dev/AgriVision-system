@@ -412,7 +412,7 @@ def test_report_does_not_guess_execution_state_from_empty_or_absent_directories(
     runs = [{"id": name, "model": "x", "pool": "A", "images": 2, "rights_eligible_images": 2}
             for name in ("empty", "absent")]
     protocol = {"runs": runs, "scoring_commit": "synthetic"}
-    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, {}))
+    monkeypatch.setattr(baseline, "load_protocol", lambda path, *args, **kwargs: (protocol, {}))
     (tmp_path/"empty").mkdir()
     result = baseline.report(tmp_path/"protocol.json")
     assert result.count("状态未知（无运行记录") == 2
@@ -433,7 +433,7 @@ def synthetic_batch(tmp_path, monkeypatch, order):
     protocol = {"scoring_commit": "synthetic", "runs": runs}
     path = tmp_path/"protocol.json"
     path.write_text(json.dumps(protocol))
-    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, {}))
+    monkeypatch.setattr(baseline, "load_protocol", lambda path, *args, **kwargs: (protocol, {}))
     return path, protocol
 
 
@@ -559,7 +559,7 @@ def completed_output_fixture(tmp_path, monkeypatch, positive_pool="A", count_onl
                 "threads": 2, "environment": {"torch": "synthetic-torch", "torch_interop_threads": 1}}
     path = tmp_path/"protocol.json"
     path.write_text(json.dumps(protocol), encoding="utf-8")
-    monkeypatch.setattr(baseline, "load_protocol", lambda path: (protocol, config))
+    monkeypatch.setattr(baseline, "load_protocol", lambda path, *args, **kwargs: (protocol, config))
     context = {"run": "a", "model": "x", "scoring_commit": protocol["scoring_commit"],
                "protocol_fingerprint": baseline.protocol_fingerprint(protocol)}
     decision = baseline.decide([.9, .1], package["labels"], metadata)

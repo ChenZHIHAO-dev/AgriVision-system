@@ -18,6 +18,7 @@ class AccessBoundaryError(ValueError):
 SCOPES = {"manifest": "open_development", "rights": "open_development", "strata": "open_development",
           "exposure": "train_only", "exposure_sources": "train_only", "evidence": "non_sample_evidence",
           "metadata": "model_metadata", "weights": "model_weights", "image": "open_evaluation_image"}
+STREAM_CHUNK_BYTES = 64 * 1024
 
 
 def valid_sha(value):
@@ -188,6 +189,31 @@ class AccessApproval:
             raise AccessBoundaryError("unknown: approved projection bytes changed")
         return raw
 
+    def content_hash(self, logical_path, role):
+        entry = self.entry(logical_path, role)
+        value = hashlib.sha256()
+        with inside(self.root, entry["path"]).open("rb") as stream:
+            while chunk := stream.read(STREAM_CHUNK_BYTES):
+                value.update(chunk)
+        actual = value.hexdigest()
+        if actual != entry["sha256"]:
+            raise AccessBoundaryError("unknown: approved streamed input identity changed")
+        return actual
+
+    def bounded_content(self, logical_path, role, limit):
+        entry = self.entry(logical_path, role)
+        value, chunks, total = hashlib.sha256(), [], 0
+        with inside(self.root, entry["path"]).open("rb") as stream:
+            while chunk := stream.read(STREAM_CHUNK_BYTES):
+                total += len(chunk)
+                if total > limit:
+                    raise AccessBoundaryError("unknown: model metadata exceeds its bounded inspection limit")
+                value.update(chunk)
+                chunks.append(chunk)
+        if value.hexdigest() != entry["sha256"]:
+            raise AccessBoundaryError("unknown: approved bounded input identity changed")
+        return b"".join(chunks)
+
     def aggregate(self, run):
         entries = [entry for entry in self.aggregates if entry.get("run_id") == run["id"]]
         fields = {"run_id", "pool", "version", "split", "approved_count", "source_identity", "purpose"}
@@ -215,6 +241,16 @@ def approval(config):
 def input_content(config, path, role):
     input_entry(config, path, role)
     return approval(config).content(path, role)
+
+
+def input_hash(config, path, role):
+    input_entry(config, path, role)
+    return approval(config).content_hash(path, role)
+
+
+def bounded_input_content(config, path, role, limit):
+    input_entry(config, path, role)
+    return approval(config).bounded_content(path, role, limit)
 
 
 def input_entry(config, path, role):
