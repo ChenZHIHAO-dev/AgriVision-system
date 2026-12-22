@@ -508,8 +508,10 @@ def test_report_uses_bound_execution_record_for_failure_and_interruption(tmp_pat
     assert display not in baseline.report(path)
 
 
-def completed_output_fixture(tmp_path, monkeypatch):
+def completed_output_fixture(tmp_path, monkeypatch, positive_pool="A", count_only_neighbors=False):
     config, run = authorization_fixture(tmp_path)
+    run["pool"] = positive_pool
+    config["evaluation_authorizations"][0]["scope"]["pool"] = positive_pool
     config.update(exposure_manifests={}, packages={"x": {"bundle": "."}})
     metadata = {**disease_metadata(), "version": "synthetic"}
     (tmp_path/"metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
@@ -519,7 +521,13 @@ def completed_output_fixture(tmp_path, monkeypatch):
     population = baseline.population_identity(config, rows, {})
     run.update(images=1, rights_eligible_images=1, classes=baseline.class_counts(rows),
                manifest_sha256=baseline.digest(tmp_path/"manifest.csv"), **population)
-    protocol = {"schema_version": 4, "scoring_commit": "synthetic-commit", "runs": [run], "packages": {"x": package},
+    runs = [run]
+    if count_only_neighbors:
+        runs = [{"id": "zero", "model": "x", "pool": "A", "manifest": "manifest.csv", "images": 1,
+                 "rights_eligible_images": 0, "authorization_reasons": {"missing_source_decision": 1}, "classes": []},
+                run, {"id": "sealed", "model": "x", "pool": "T", "manifest": "manifest.csv", "images": 0,
+                      "rights_eligible_images": 0, "classes": []}]
+    protocol = {"schema_version": 4, "scoring_commit": "synthetic-commit", "runs": runs, "packages": {"x": package},
                 "threads": 2, "environment": {"torch": "synthetic-torch", "torch_interop_threads": 1}}
     path = tmp_path/"protocol.json"
     path.write_text(json.dumps(protocol), encoding="utf-8")
@@ -532,7 +540,7 @@ def completed_output_fixture(tmp_path, monkeypatch):
                   "strata": {}, "exposed_to": [], "status": "scored", "scores": [.9, .1], "correct": True,
                   "entry_ms": 1.0, "model_ms": 2.0, "total_ms": 3.0, **decision}
     summary = {**context, **population, "output_schema_version": 1, "package": package,
-               "pool": "A", "truth": "known", "manifest": "manifest.csv", "manifest_sha256": run["manifest_sha256"],
+               "pool": run["pool"], "truth": "known", "manifest": "manifest.csv", "manifest_sha256": run["manifest_sha256"],
                "threads": 2, "torch_interop_threads": 1, "device": "cpu", "torch": "synthetic-torch",
                "listed_images": 1, "measured_images": 1, "excluded_in_train_split": 0,
                "needs_retake": 0, "failed_requests": 0, "statuses": {"scored": 1},
@@ -663,8 +671,9 @@ def test_frozen_population_must_match_current_input_rows_without_reading_images(
     assert "| 完成 |" not in baseline.report(path)
 
 
-def public_cli_fixture(tmp_path, monkeypatch, outcome=None):
-    path, protocol, config, summary, _, _, save = completed_output_fixture(tmp_path, monkeypatch)
+def public_cli_fixture(tmp_path, monkeypatch, outcome=None, positive_pool="A", count_only_neighbors=False):
+    path, protocol, config, summary, _, _, save = completed_output_fixture(
+        tmp_path, monkeypatch, positive_pool, count_only_neighbors)
     (tmp_path/"execution-state.json").unlink()
     for name in ("summary.json", "predictions.jsonl"):
         (tmp_path/"a"/name).unlink()
@@ -718,7 +727,7 @@ def test_public_cli_standalone_failure_or_interruption_wins_over_both_outputs(tm
                                           (KeyboardInterrupt(), "interrupted")])
 def test_public_cli_batch_child_is_parent_managed_without_state_double_write(tmp_path, monkeypatch, capsys,
                                                                            outcome, status):
-    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch, outcome)
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch, outcome, "B", True)
     original_open = Path.open
     child_active = False
     dispatches = []
@@ -751,6 +760,7 @@ def test_public_cli_batch_child_is_parent_managed_without_state_double_write(tmp
     assert len(dispatches) == 1 and calls == ["a"]
     state = baseline.load_json(tmp_path/"execution-state.json")
     assert state["owner"]["mode"] == "batch" and state["runs"]["a"]["status"] == status
+    assert state["runs"]["zero"]["status"] == "count_only" and state["runs"]["sealed"]["status"] == "count_only"
     assert len(list(tmp_path.glob("parent-claim-*.json"))) == 1
     capsys.readouterr()
     baseline.main(["report", "--protocol", str(path)])
