@@ -546,14 +546,15 @@ def completed_output_fixture(tmp_path, monkeypatch):
     execution = {"protocol_fingerprint": baseline.protocol_fingerprint(protocol),
                  "runs": {"a": {"status": "completed"}}}
 
-    def save(summary_value=summary, predictions=None, update_hashes=True):
+    def save(summary_value=summary, predictions=None, update_hashes=True, write_execution=True):
         records = [prediction] if predictions is None else predictions
         (folder/"summary.json").write_text(json.dumps(summary_value), encoding="utf-8")
         (folder/"predictions.jsonl").write_text("".join(json.dumps(row)+"\n" for row in records), encoding="utf-8")
         if update_hashes:
             execution["runs"]["a"]["outputs"] = {name: baseline.digest(folder/name)
                                                     for name in ("summary.json", "predictions.jsonl")}
-        (tmp_path/"execution-state.json").write_text(json.dumps(execution), encoding="utf-8")
+        if write_execution:
+            (tmp_path/"execution-state.json").write_text(json.dumps(execution), encoding="utf-8")
 
     save()
     return path, protocol, config, summary, prediction, execution, save
@@ -660,6 +661,255 @@ def test_frozen_population_must_match_current_input_rows_without_reading_images(
     with (tmp_path/"manifest.csv").open("a", encoding="utf-8") as stream:
         stream.write("\n")
     assert "| 完成 |" not in baseline.report(path)
+
+
+def public_cli_fixture(tmp_path, monkeypatch, outcome=None):
+    path, protocol, config, summary, _, _, save = completed_output_fixture(tmp_path, monkeypatch)
+    (tmp_path/"execution-state.json").unlink()
+    for name in ("summary.json", "predictions.jsonl"):
+        (tmp_path/"a"/name).unlink()
+    (tmp_path/"a").rmdir()
+    calls = []
+
+    def synthetic_measure(actual_protocol, actual_config, run_id, output):
+        assert actual_protocol is protocol and actual_config is config and run_id == "a" and output == tmp_path
+        calls.append(run_id)
+        (tmp_path/"a").mkdir(exist_ok=False)
+        save(update_hashes=False, write_execution=False)
+        if outcome is not None:
+            raise outcome
+        return summary
+
+    monkeypatch.setattr(baseline, "measure_run", synthetic_measure)
+    return path, protocol, config, calls
+
+
+def test_public_cli_standalone_success_creates_owned_exit_record_and_report_completes(tmp_path, monkeypatch, capsys):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert json.loads(capsys.readouterr().out)["measured_images"] == 1 and calls == ["a"]
+    state = baseline.load_json(tmp_path/"execution-state.json")
+    assert state["owner"]["mode"] == "standalone" and state["runs"]["a"]["status"] == "completed"
+    assert state["runs"]["a"]["owner_id"] == state["owner"]["id"]
+    assert state["runs"]["a"]["outputs"] == {name: baseline.digest(tmp_path/"a"/name)
+                                              for name in ("summary.json", "predictions.jsonl")}
+    baseline.main(["report", "--protocol", str(path)])
+    assert "| 完成 |" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("outcome,status,display", [
+    (RuntimeError("synthetic-failure"), "failed", "失败（批次记录）"),
+    (KeyboardInterrupt(), "interrupted", "中断（批次记录）"),
+])
+def test_public_cli_standalone_failure_or_interruption_wins_over_both_outputs(tmp_path, monkeypatch, capsys,
+                                                                            outcome, status, display):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch, outcome)
+    with pytest.raises(type(outcome)):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert calls == ["a"] and (tmp_path/"a/summary.json").is_file() and (tmp_path/"a/predictions.jsonl").is_file()
+    state = baseline.load_json(tmp_path/"execution-state.json")
+    assert state["owner"]["mode"] == "standalone" and state["runs"]["a"]["status"] == status
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert display in result and "| 完成 |" not in result
+
+
+@pytest.mark.parametrize("outcome,status", [(None, "completed"), (RuntimeError("synthetic"), "failed"),
+                                          (KeyboardInterrupt(), "interrupted")])
+def test_public_cli_batch_child_is_parent_managed_without_state_double_write(tmp_path, monkeypatch, capsys,
+                                                                           outcome, status):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch, outcome)
+    original_open = Path.open
+    child_active = False
+    dispatches = []
+
+    def guard_open(file, mode="r", *args, **kwargs):
+        if child_active and file == tmp_path/"execution-state.json" and any(flag in mode for flag in "xwa+"):
+            pytest.fail("child must not write the parent execution record")
+        return original_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guard_open)
+
+    def dispatch(command, **kwargs):
+        nonlocal child_active
+        assert kwargs == {"check": True} and "--parent-token" in command
+        dispatches.append(command)
+        before = (tmp_path/"execution-state.json").read_bytes()
+        child_active = True
+        try:
+            baseline.main(command[2:])
+        finally:
+            child_active = False
+            assert (tmp_path/"execution-state.json").read_bytes() == before
+
+    monkeypatch.setattr(baseline.subprocess, "run", dispatch)
+    if outcome is None:
+        baseline.main(["measure", "--protocol", str(path)])
+    else:
+        with pytest.raises(type(outcome)):
+            baseline.main(["measure", "--protocol", str(path)])
+    assert len(dispatches) == 1 and calls == ["a"]
+    state = baseline.load_json(tmp_path/"execution-state.json")
+    assert state["owner"]["mode"] == "batch" and state["runs"]["a"]["status"] == status
+    assert len(list(tmp_path.glob("parent-claim-*.json"))) == 1
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert ("| 完成 |" in result) is (outcome is None)
+
+
+@pytest.mark.parametrize("run_id", [None, "a-zero", "b-zero"])
+def test_public_cli_zero_authorization_never_creates_execution_or_outputs(tmp_path, monkeypatch, run_id):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-zero", "sealed"])
+    monkeypatch.setattr(baseline, "measure_run", lambda *args: pytest.fail("must not load a model"))
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not spawn a model"))
+    arguments = ["measure", "--protocol", str(path)] + (["--run", run_id] if run_id else [])
+    if run_id:
+        with pytest.raises(ValueError, match="count-only"):
+            baseline.main(arguments)
+    else:
+        baseline.main(arguments)
+    assert {entry.name for entry in tmp_path.iterdir()} == {"protocol.json"}
+
+
+def test_public_cli_live_zero_authorization_refuses_before_claiming_record(tmp_path, monkeypatch):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    rights = baseline.read_rows(tmp_path/"rights.csv")
+    rights[0]["rights_status"] = "not_allowed"
+    write_table(tmp_path/"rights.csv", rights)
+    with pytest.raises(ValueError, match="count-only"):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert not calls and not (tmp_path/"execution-state.json").exists() and not (tmp_path/"a").exists()
+
+
+@pytest.mark.parametrize("existing_parent", [False, True])
+def test_public_cli_parent_managed_frozen_zero_creates_no_claim_or_output(tmp_path, monkeypatch, existing_parent):
+    path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero"])
+    if existing_parent:
+        (tmp_path/"execution-state.json").write_text("existing-parent-evidence", encoding="utf-8")
+    monkeypatch.setattr(baseline, "measure_run", lambda *args: pytest.fail("must not load a model"))
+    with pytest.raises(ValueError, match="count-only"):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a-zero", "--parent-token", "a"*32])
+    expected = {"protocol.json", "execution-state.json"} if existing_parent else {"protocol.json"}
+    assert {entry.name for entry in tmp_path.iterdir()} == expected
+    if existing_parent:
+        assert (tmp_path/"execution-state.json").read_text(encoding="utf-8") == "existing-parent-evidence"
+
+
+@pytest.mark.parametrize("matching", [False, True])
+def test_public_cli_standalone_never_takes_over_existing_record(tmp_path, monkeypatch, matching):
+    path, protocol, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    original = json.dumps({"protocol_fingerprint": baseline.protocol_fingerprint(protocol) if matching else "foreign"})
+    (tmp_path/"execution-state.json").write_text(original, encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert not calls and (tmp_path/"execution-state.json").read_text(encoding="utf-8") == original
+
+
+def test_public_cli_orphan_outputs_are_not_given_new_execution_identity(tmp_path, monkeypatch):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    (tmp_path/"a").mkdir()
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert not calls and not (tmp_path/"execution-state.json").exists()
+
+
+def synthetic_parent_state(path, protocol, token):
+    return {"protocol_fingerprint": baseline.protocol_fingerprint(protocol),
+            "owner": {"mode": "batch", "id": "synthetic-parent", "protocol_path": str(path.resolve())},
+            "runs": {"a": {"run": "a", "owner_id": "synthetic-parent", "status": "running", "parent_token": token}}}
+
+
+@pytest.mark.parametrize("mismatch", ["protocol", "run", "owner", "mode", "path", "status", "token"])
+def test_public_cli_child_requires_same_active_parent_protocol_and_run(tmp_path, monkeypatch, mismatch):
+    path, protocol, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    token = "a"*32
+    state = synthetic_parent_state(path, protocol, token)
+    if mismatch == "protocol":
+        state["protocol_fingerprint"] = "foreign"
+    elif mismatch == "run":
+        state["runs"]["a"]["run"] = "other"
+    elif mismatch == "owner":
+        state["runs"]["a"]["owner_id"] = "other"
+    elif mismatch == "mode":
+        state["owner"]["mode"] = "standalone"
+    elif mismatch == "path":
+        state["owner"]["protocol_path"] = str(tmp_path/"other-protocol.json")
+    elif mismatch == "status":
+        state["runs"]["a"]["status"] = "completed"
+    else:
+        token = "b"*32
+    before = json.dumps(state)
+    (tmp_path/"execution-state.json").write_text(before, encoding="utf-8")
+    with pytest.raises(ValueError, match="ownership"):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a", "--parent-token", token])
+    assert not calls and not list(tmp_path.glob("parent-claim-*.json"))
+    assert (tmp_path/"execution-state.json").read_text(encoding="utf-8") == before
+
+
+def test_public_cli_parent_child_claim_is_one_use_and_never_writes_parent_state(tmp_path, monkeypatch, capsys):
+    path, protocol, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    token = "a"*32
+    before = json.dumps(synthetic_parent_state(path, protocol, token))
+    (tmp_path/"execution-state.json").write_text(before, encoding="utf-8")
+    arguments = ["measure", "--protocol", str(path), "--run", "a", "--parent-token", token]
+    baseline.main(arguments)
+    assert calls == ["a"] and (tmp_path/"execution-state.json").read_text(encoding="utf-8") == before
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert "已调度，完成状态未知" in result and "| 完成 |" not in result
+    with pytest.raises(FileExistsError):
+        baseline.main(arguments)
+    assert calls == ["a"]
+
+
+def test_public_cli_never_implicitly_becomes_a_child_of_existing_batch(tmp_path, monkeypatch):
+    path, protocol, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    before = json.dumps(synthetic_parent_state(path, protocol, "a"*32))
+    (tmp_path/"execution-state.json").write_text(before, encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert not calls and (tmp_path/"execution-state.json").read_text(encoding="utf-8") == before
+
+
+def test_public_cli_child_live_zero_refuses_without_claiming_or_updating_parent(tmp_path, monkeypatch):
+    path, protocol, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    before = json.dumps(synthetic_parent_state(path, protocol, "a"*32))
+    (tmp_path/"execution-state.json").write_text(before, encoding="utf-8")
+    rights = baseline.read_rows(tmp_path/"rights.csv")
+    rights[0]["rights_status"] = "not_allowed"
+    write_table(tmp_path/"rights.csv", rights)
+    with pytest.raises(ValueError, match="count-only"):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a", "--parent-token", "a"*32])
+    assert not calls and not list(tmp_path.glob("parent-claim-*.json"))
+    assert (tmp_path/"execution-state.json").read_text(encoding="utf-8") == before
+
+
+def test_public_cli_standalone_keeps_strict_output_integrity_validation(tmp_path, monkeypatch, capsys):
+    path, _, _, _ = public_cli_fixture(tmp_path, monkeypatch)
+    original = baseline.measure_run
+
+    def invalid_summary(*arguments):
+        summary = original(*arguments)
+        summary["measured_images"] = 2
+        (tmp_path/"a/summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        return summary
+
+    monkeypatch.setattr(baseline, "measure_run", invalid_summary)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert "输出校验未通过（仅审计）" in result and "| 完成 |" not in result
+
+
+@pytest.mark.parametrize("arguments", [["measure"], ["report", "--run", "a"]])
+def test_public_cli_parent_mode_cannot_be_implicit_or_used_on_other_stages(tmp_path, monkeypatch, arguments):
+    path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as error:
+        baseline.main([*arguments, "--protocol", str(path), "--parent-token", "a"*32])
+    assert error.value.code == 2 and not calls and not (tmp_path/"execution-state.json").exists()
 
 
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):

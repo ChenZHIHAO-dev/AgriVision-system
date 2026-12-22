@@ -28,6 +28,7 @@ import platform
 import subprocess
 import sys
 from time import perf_counter
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 # Run as a script, the interpreter puts scripts/ first; the shared model and API modules live under the root.
@@ -545,8 +546,8 @@ def load_protocol(path):
     return protocol, config
 
 
-def measure_run(protocol, config, run_id, output):
-    run = next(item for item in protocol["runs"] if item["id"] == run_id)
+def preflight_run(protocol, config, run):
+    """Shared live authorization/population gate; no model or execution evidence is created."""
     if run["pool"] not in MEASURED_POOLS:
         raise ValueError(f"Pool {run['pool']} is counted only and cannot be measured")
     _, rows = select_rows(config, run)
@@ -557,6 +558,12 @@ def measure_run(protocol, config, run_id, output):
     population = population_identity(config, rows, exposed)
     if any(run.get(key) != value for key, value in population.items()):
         raise ValueError("The frozen development population or denominator changed")
+    return rows, exposed, population
+
+
+def measure_run(protocol, config, run_id, output):
+    run = next(item for item in protocol["runs"] if item["id"] == run_id)
+    rows, exposed, population = preflight_run(protocol, config, run)
     import torch
 
     from ml.agrivision_ml.inference import Predictor
@@ -676,9 +683,69 @@ def protocol_fingerprint(protocol):
     return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def measure(protocol_path, run_id):
+def create_execution_record(protocol_path, protocol, managed_runs, mode):
+    output = Path(protocol_path).resolve().parent
+    if len({run["id"] for run in protocol["runs"]}) != len(protocol["runs"]):
+        raise ValueError("Ambiguous run ids in the protocol")
+    ids = {run["id"] for run in managed_runs}
+    if any((output / run["id"]).exists() for run in managed_runs):
+        raise FileExistsError("Refusing to attach new execution identity to an existing output directory")
+    owner_id = uuid4().hex
+    state = {"protocol_fingerprint": protocol_fingerprint(protocol),
+             "owner": {"mode": mode, "id": owner_id, "pid": os.getpid(),
+                       "protocol_path": str(Path(protocol_path).resolve())},
+             "runs": {run["id"]: ({"status": "not_started", "run": run["id"], "owner_id": owner_id}
+                     if run["id"] in ids else {"status": "count_only", "reason": count_only_reason(run)}
+                     if run["pool"] not in MEASURED_POOLS or frozen_authorization_count(run) == 0
+                     else {"status": "not_started"}) for run in protocol["runs"]}}
+    path = output / "execution-state.json"
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(state, stream, ensure_ascii=False, indent=2)
+    return path, state
+
+
+def execute_owned_run(state_path, state, run, action):
+    """The sole record owner handles success, failure and interruption in both entry modes."""
+    item = state["runs"][run["id"]]
+    item["status"] = "running"
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        result = action()
+        outputs = {name: digest(state_path.parent / run["id"] / name)
+                   if (state_path.parent / run["id"] / name).is_file() else None
+                   for name in ("summary.json", "predictions.jsonl")}
+    except KeyboardInterrupt:
+        item["status"] = "interrupted"
+        raise
+    except Exception as exc:
+        item.update(status="failed", error=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
+        raise
+    else:
+        item.update(status="completed", outputs=outputs)
+        return result
+    finally:
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def verify_parent_ownership(protocol_path, protocol, run_id, token):
+    if len(token) != 32 or any(char not in "0123456789abcdef" for char in token):
+        raise ValueError("Invalid parent token")
+    state = load_json(Path(protocol_path).resolve().parent / "execution-state.json")
+    owner = state.get("owner", {})
+    item = state.get("runs", {}).get(run_id, {})
+    if (state.get("protocol_fingerprint") != protocol_fingerprint(protocol) or owner.get("mode") != "batch"
+            or owner.get("protocol_path") != str(Path(protocol_path).resolve()) or not owner.get("id")
+            or item.get("run") != run_id or item.get("owner_id") != owner["id"]
+            or item.get("status") != "running" or item.get("parent_token") != token):
+        raise ValueError("Child does not match the active parent protocol/run ownership")
+    return owner["id"]
+
+
+def measure(protocol_path, run_id, parent_token=None):
     protocol, config = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
+    if parent_token is not None and run_id is None:
+        raise ValueError("Parent-managed mode requires one explicit run")
     if run_id is None:
         # This is a scheduling decision from the frozen protocol, never an authorization grant.
         eligible = [run for run in protocol["runs"]
@@ -691,45 +758,43 @@ def measure(protocol_path, run_id):
         if not eligible:
             print(json.dumps(result, ensure_ascii=False))
             return result
-        state = {"protocol_fingerprint": protocol_fingerprint(protocol), "runs": {
-            run["id"]: {"status": "not_started"} if run["id"] in ids else
-            {"status": "count_only", "reason": count_only_reason(run)} for run in protocol["runs"]}}
-        state_path = output / "execution-state.json"
-        # Do not replace the evidence of an earlier batch or race another dispatcher.
-        with state_path.open("x", encoding="utf-8") as stream:
-            json.dump(state, stream, ensure_ascii=False, indent=2)
+        state_path, state = create_execution_record(protocol_path, protocol, eligible, "batch")
         # One process per run keeps the peak memory of each model separate.
         for run in eligible:
-            item = state["runs"][run["id"]]
-            item["status"] = "running"
-            state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-            try:
-                subprocess.run([sys.executable, __file__, "measure", "--protocol", str(protocol_path),
-                                "--run", run["id"]], check=True)
-            except KeyboardInterrupt:
-                item["status"] = "interrupted"
-                raise
-            except (subprocess.CalledProcessError, OSError) as exc:
-                item.update(status="failed", error=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
-                raise
-            else:
-                item["status"] = "completed"
-                item["outputs"] = {name: digest(output / run["id"] / name)
-                                   if (output / run["id"] / name).is_file() else None
-                                   for name in ("summary.json", "predictions.jsonl")}
-            finally:
-                state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            token = uuid4().hex
+            state["runs"][run["id"]]["parent_token"] = token
+            execute_owned_run(state_path, state, run, lambda: subprocess.run(
+                [sys.executable, __file__, "measure", "--protocol", str(protocol_path),
+                 "--parent-token", token, "--run", run["id"]], check=True))
         print(json.dumps(result, ensure_ascii=False))
         return result
     selected = [run for run in protocol["runs"] if run["pool"] in MEASURED_POOLS and run["id"] == run_id]
     if not selected:
         raise ValueError("No measured run matches")
+    if len(selected) != 1:
+        raise ValueError("Ambiguous run id in the protocol")
     if frozen_authorization_count(selected[0]) == 0:
         raise ValueError("Frozen protocol has no authorized evaluation rows; this run is count-only")
-    summary = measure_run(protocol, config, run_id, output)
-    print(json.dumps({key: summary[key] for key in ("run", "measured_images", "excluded_in_train_split", "needs_retake",
-                                                    "failed_requests", "latency_ms")}, ensure_ascii=False))
-    return summary
+    run = selected[0]
+    if parent_token is not None:
+        owner_id = verify_parent_ownership(protocol_path, protocol, run_id, parent_token)
+    preflight_run(protocol, config, run)
+
+    def single_action():
+        summary = measure_run(protocol, config, run_id, output)
+        print(json.dumps({key: summary[key] for key in ("run", "measured_images", "excluded_in_train_split", "needs_retake",
+                                                        "failed_requests", "latency_ms")}, ensure_ascii=False))
+        return summary
+
+    if parent_token is not None:
+        # A one-use claim prevents concurrent/replayed children, without writing the parent's execution record.
+        claim = output / f"parent-claim-{parent_token}.json"
+        with claim.open("x", encoding="utf-8") as stream:
+            json.dump({"protocol_fingerprint": protocol_fingerprint(protocol), "run": run_id, "owner_id": owner_id}, stream)
+        verify_parent_ownership(protocol_path, protocol, run_id, parent_token)
+        return single_action()
+    state_path, state = create_execution_record(protocol_path, protocol, [run], "standalone")
+    return execute_owned_run(state_path, state, run, single_action)
 
 
 def validate_completed_outputs(protocol, config, run, folder, execution):
@@ -895,7 +960,10 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="New directory for the frozen protocol")
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--run", help="One authorized run; omitted, dispatch only frozen A/B runs with a positive authorized count")
+    parser.add_argument("--parent-token", help="Internal batch child ownership token; requires measure and --run")
     args = parser.parse_args(argv)
+    if args.parent_token is not None and (args.stage != "measure" or args.run is None):
+        parser.error("--parent-token requires measure with --run")
     if args.stage in ("plan", "freeze"):
         if not args.assets_root:
             parser.error("--assets-root is required")
@@ -908,7 +976,7 @@ def main(argv=None):
             protocol = freeze(config, args.output)
             print(json.dumps({"scoring_commit": protocol["scoring_commit"], "runs": len(protocol["runs"])}, ensure_ascii=False))
     elif args.stage == "measure":
-        measure(args.protocol, args.run)
+        measure(args.protocol, args.run, args.parent_token)
     else:
         print(report(args.protocol))
 
