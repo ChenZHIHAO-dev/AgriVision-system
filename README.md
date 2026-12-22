@@ -388,7 +388,7 @@ npm run build:app
 
 只读诊断和正式入口共用逐行开发资格判断。隔离、待审、未决反对、缺少使用权或有效质量标签证据的行不参与选型；原清单及暴露历史保留。`development_eligibility` 列出每行样本ID、选入情况、排除原因、审核证据和分母哈希；这些内容绑定准入身份，空开发集或缺少任一目标类会阻断导出、签发和正式对照。玉米候选诊断排除 PlantWild、LeafNet2 和隔离开发行，PlantVillage仅在满足资格后用于评估。
 
-报告版本为 `agrivision-controlled-report/2`：`conservative_groups` 及逐类/逐来源计数基于 `group_near`，表示保守近重复分组；真实独立采集身份未证实，`independent_capture_groups` 为 null，不把组数当独立采集数。报告分列原始开发行数、合格评分行数、排除数量和逐行原因。与基线比较须有相同且有效的开发分母哈希、选入样本ID和逐类分母；旧报告缺少身份、哈希错误或任一分母不同，只返回不可比较原因，不计算提升或回退数值。
+报告版本为 `agrivision-controlled-report/2`：`conservative_groups` 及逐类/逐来源计数基于 `group_near`，表示保守近重复分组；真实独立采集身份未证实，`independent_capture_groups` 为 null，不把组数当独立采集数。报告分列原始开发行数、合格评分行数、排除数量和逐行原因。与基线比较须有相同且有效的开发分母哈希、选入样本ID和逐类分母；旧报告缺少身份、哈希错误或任一分母不同，只返回不可比较原因，不计算提升或回退数值。全体分母通过后，焦点召回还须类别、support及逐类记录一致；来源诊断子集另记录实际 `sources`、`selected_sample_ids`、`class_denominators` 和 `denominator_sha256`，绑定到合格开发身份，不能只按前缀或present判断。某项范围不同或旧报告缺少局部证据时，只省去该项差值与回退，在 `incomparable_metrics` 说明原因；整体Macro-F1继续比较，不用当前配置补旧报告证据。
 
 ```powershell
 # 只做只读检查并打印每轮各类别的计划抽取次数、占比、短缺和训练准入状态；不创建实验目录，不使用显卡

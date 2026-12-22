@@ -29,7 +29,7 @@ from .dataset_admission import admission_status
 from .development_eligibility import qualify_development, require_development, validate_development_identity
 from .frozen_dataset import TRAINABLE_STATUS, file_sha256, verify_frozen_manifest
 from .sampling import EXPOSURE_KEYS, sampling_plan
-from .source_rights import LINES, LINE_NAMES, PRODUCTION_CANDIDATE, RESEARCH, describe, source_rights, training_support
+from .source_rights import LINES, LINE_NAMES, PRODUCTION_CANDIDATE, RESEARCH, describe, digest, source_rights, training_support
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -584,6 +584,25 @@ def resolution_results(attempts, configured):
     }
 
 
+def _diagnostic_subset_identity(audit, sources, labels):
+    """将实际来源子集绑定到合格开发身份，不从配置前缀推定旧报告的范围。"""
+    if (not isinstance(sources, list) or not sources
+            or any(not isinstance(source, str) or not source for source in sources)
+            or len(set(sources)) != len(sources)):
+        raise ValueError("缺少有效的实际诊断来源列表")
+    included = [row for row in audit["rows"] if row["included"]]
+    if any(not isinstance(row.get("source"), str) or not row["source"] for row in included):
+        raise ValueError("合格开发身份缺少逐行来源证据")
+    rows = sorted(({key: row[key] for key in ("sample_id", "label", "source")}
+                   for row in included if row["source"] in sources), key=lambda row: row["sample_id"])
+    if {row["source"] for row in rows} != set(sources):
+        raise ValueError("实际诊断来源不属于合格开发样本")
+    binding = {"development_denominator_sha256": audit["denominator_sha256"],
+               "sources": sorted(sources), "rows": rows}
+    return {"selected_sample_ids": [row["sample_id"] for row in rows], "denominator_sha256": digest(binding),
+            "class_denominators": {label: sum(row["label"] == label for row in rows) for label in labels}}
+
+
 def build_report(metadata, history, rows, labels, config, identity, *, attempts, latency=None, predictions=None):
     """只对全部合格开发验证行评分；原始分母与逐行排除另列，保守分组不代表真实独立性。"""
     validation = metadata["validation"]
@@ -605,9 +624,12 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
     worst = min(labels, key=recall.get)
     focus = config["report"]["recall_label"]
     prefix = config["report"]["source_prefix"]
-    village = sorted(source for source in sources if source.startswith(prefix))
+    village = sorted({row["source"] for row in development if row["source"].startswith(prefix)})
+    village_identity = _diagnostic_subset_identity(audit, village, labels) if village else {}
     matrix = sum((np.asarray(sources[source]["confusion_matrix"], dtype=int) for source in village),
                  np.zeros((len(labels), len(labels)), dtype=int))
+    if village and dict(zip(labels, map(int, matrix.sum(axis=1)))) != village_identity["class_denominators"]:
+        raise ValueError("诊断来源逐类分母与实际选入样本不一致")
     final = attempts[-1]
     configured = config["train"]["input_size"]
     by_id = {item["sample_id"]: item for item in predictions["rows"]}
@@ -664,6 +686,7 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
         "worst_class_recall": {"label": worst, "recall": recall[worst], "support": support[worst]},
         "plantvillage": {
             "present": bool(village), "source_prefix": prefix, "sources": village,
+            **village_identity,
             "images": int(matrix.sum()),
             **(training.metrics(matrix) if village else {}),
             **({} if village else {"note": f"开发集中没有以 {prefix} 开头的来源，无法计算 PlantVillage 上的表现"}),
@@ -690,8 +713,29 @@ def build_report(metadata, history, rows, labels, config, identity, *, attempts,
     }
 
 
+def _focus_comparison_scope(report):
+    focus = report["focus_class_recall"]
+    per_class = report["development_set"]["per_class"][focus["label"]]
+    if (type(focus["support"]) is not int or focus["support"] != per_class["support"]
+            or focus["recall"] != per_class["recall"]):
+        raise ValueError("焦点类别召回或分母与逐类记录不一致")
+    return focus["label"]
+
+
+def _source_comparison_scope(report):
+    subset = report["plantvillage"]
+    if subset["present"] is not True:
+        raise ValueError("报告未包含实际诊断来源子集")
+    expected = _diagnostic_subset_identity(report["identity"]["development"], subset["sources"],
+                                           sorted(report["development_set"]["per_class"]))
+    if (any(subset[key] != value for key, value in expected.items())
+            or type(subset["images"]) is not int or subset["images"] != len(expected["selected_sample_ids"])):
+        raise ValueError("诊断来源子集的样本ID、分母或摘要与合格开发身份不一致")
+    return expected
+
+
 def compare_with_baseline(report, baseline):
-    """只比较同一有效开发分母和选入身份；不可比较时只记录原因，不产生差值。"""
+    """先核全体有效分母，再逐指标核范围；局部不可比只省去该项并说明原因。"""
     try:
         identity = lambda value: {key: value["identity"][key] for key in ("dataset_identity", "content_sha256")}
         if (baseline["development_set"]["per_class"].keys() != report["development_set"]["per_class"].keys()
@@ -714,17 +758,31 @@ def compare_with_baseline(report, baseline):
                 "reason": f"报告不可比较：{detail}"}
     pairs = {
         "development_macro_f1": lambda r: r["development_set"]["macro_f1"],
-        "focus_class_recall": lambda r: r["focus_class_recall"]["recall"],
         "worst_class_recall": lambda r: r["worst_class_recall"]["recall"],
     }
-    if report["plantvillage"]["present"] and baseline["plantvillage"]["present"]:
-        pairs["plantvillage_macro_f1"] = lambda r: r["plantvillage"]["macro_f1"]
+    incomparable = {}
+    for name, scope, field, metric in (
+            ("focus_class_recall", _focus_comparison_scope, "focus_class_recall", "recall"),
+            ("plantvillage_macro_f1", _source_comparison_scope, "plantvillage", "macro_f1")):
+        try:
+            if scope(report) != scope(baseline):
+                raise ValueError("指标的实际范围身份不同")
+            for value in (report, baseline):
+                score = value[field][metric]
+                if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 1:
+                    raise ValueError("指标数值缺失或无效")
+        except (KeyError, TypeError, ValueError) as error:
+            detail = f"缺少局部范围证据字段：{error.args[0]}" if isinstance(error, KeyError) else str(error)
+            incomparable[name] = f"该指标不可比较：{detail}"
+        else:
+            pairs[name] = lambda r, field=field, metric=metric: r[field][metric]
     if report["cpu_latency"] and baseline["cpu_latency"]:
         pairs["cpu_p95_ms"] = lambda r: r["cpu_latency"]["p95_ms"]
     differences = {name: read(report) - read(baseline) for name, read in pairs.items()}
     fell_back = [entry["training"]["input_size"] != entry["training"]["configured_input_size"]
                  for entry in (report, baseline)]
     return {"baseline_experiment": baseline["experiment"], "comparable": True, "difference": differences,
+            "incomparable_metrics": incomparable,
             # 质量指标下降（差值为负）是回退；CPU 时延上升（差值为正）才是回退。
             "regressed": {name: value > 0 if name in LOWER_IS_BETTER else value < 0
                           for name, value in differences.items()},
@@ -732,6 +790,7 @@ def compare_with_baseline(report, baseline):
                                     "candidate": report["training"]["input_size"]},
             "configured_resolution_comparison": not any(fell_back),
             "scope": "差值为本次运行减去基线。质量指标为负、CPU 时延为正是回退。"
+                     "焦点类别或实际诊断来源子集缺少相同范围证据时，只省去对应指标，原因列在incomparable_metrics。"
                      "有一方因显存不足退到了更低的分辨率时，这组差值不是配置分辨率的对照，须单独列出。"}
 
 

@@ -870,11 +870,18 @@ def test_decisions_output_root_and_line_are_validated(tmp_path):
 
 def test_baseline_comparison_reports_regressions_in_both_directions():
     def report(macro, rust, village, p95):
+        audit = synthetic_development_audit()
+        subset_binding = {'development_denominator_sha256': audit['denominator_sha256'], 'sources': ['synthetic'],
+                          'rows': [{'sample_id': row['sample_id'], 'label': row['label'], 'source': row['source']}
+                                   for row in audit['rows']]}
         return {'experiment': 'candidate', 'identity': {'dataset_identity': 'd', 'content_sha256': {},
-                                                        'development': synthetic_development_audit()},
-                'development_set': {'images': 2, 'macro_f1': macro, 'per_class': {'a': {'support': 1}, 'b': {'support': 1}}},
-                'focus_class_recall': {'recall': rust}, 'worst_class_recall': {'recall': rust},
-                'plantvillage': {'present': village, 'macro_f1': macro},
+                                                        'development': audit},
+                'development_set': {'images': 2, 'macro_f1': macro,
+                                    'per_class': {'a': {'support': 1, 'recall': rust}, 'b': {'support': 1, 'recall': rust}}},
+                'focus_class_recall': {'label': 'a', 'recall': rust, 'support': 1}, 'worst_class_recall': {'recall': rust},
+                'plantvillage': {'present': village, 'macro_f1': macro, 'sources': ['synthetic'], 'images': 2,
+                                'selected_sample_ids': ['a0', 'b0'], 'class_denominators': {'a': 1, 'b': 1},
+                                'denominator_sha256': digest(subset_binding)},
                 'cpu_latency': None if p95 is None else {'p95_ms': p95},
                 'training': {'input_size': 224, 'configured_input_size': 224}}
 
@@ -894,6 +901,118 @@ def test_baseline_comparison_reports_regressions_in_both_directions():
                                                        'identity': {'dataset_identity': 'e', 'content_sha256': {}}}, baseline)
     assert incompatible['comparable'] is False and '不能比较' in incompatible['reason']
     assert 'difference' not in incompatible and 'regressed' not in incompatible
+
+
+def synthetic_scoped_comparison_report(*, focus='a', source='A', prefix='diagnostic'):
+    audit = synthetic_development_audit()
+    audit['rows'][0]['source'], audit['rows'][1]['source'] = 'A', 'B'
+    audit['denominator_sha256'] = digest({key: audit[key] for key in (
+        'rows', 'selected_sample_ids', 'rights_identity', 'missing_labels')})
+    sample, label, score = ('a0', 'a', 0.) if source == 'A' else ('b0', 'b', 1.)
+    subset_binding = {'development_denominator_sha256': audit['denominator_sha256'], 'sources': [source],
+                      'rows': [{'sample_id': sample, 'label': label, 'source': source}]}
+    return {'experiment': 'fixture', 'identity': {'dataset_identity': 'same', 'content_sha256': {}, 'development': audit},
+            'development_set': {'images': 2, 'macro_f1': .5,
+                                'per_class': {'a': {'support': 1, 'recall': 0.}, 'b': {'support': 1, 'recall': 1.}}},
+            'focus_class_recall': {'label': focus, 'recall': 0. if focus == 'a' else 1., 'support': 1},
+            'worst_class_recall': {'label': 'a', 'recall': 0., 'support': 1},
+            'plantvillage': {'present': True, 'source_prefix': prefix, 'sources': [source], 'macro_f1': score,
+                            'images': 1, 'selected_sample_ids': [sample], 'denominator_sha256': digest(subset_binding),
+                            'class_denominators': {'a': int(label == 'a'), 'b': int(label == 'b')}},
+            'cpu_latency': None, 'training': {'input_size': 224, 'configured_input_size': 224}}
+
+
+def test_baseline_comparison_keeps_matching_actual_metric_scopes_even_with_different_prefix_text():
+    candidate = synthetic_scoped_comparison_report(prefix='different text, same actual subset')
+    result = experiments.compare_with_baseline(candidate, synthetic_scoped_comparison_report())
+    assert result['comparable'] is True and result['incomparable_metrics'] == {}
+    assert result['difference'] == {'development_macro_f1': 0., 'worst_class_recall': 0.,
+                                    'focus_class_recall': 0., 'plantvillage_macro_f1': 0.}
+    assert not any(result['regressed'].values())
+
+
+@pytest.mark.parametrize('fault,omitted', [
+    ('focus_label', 'focus_class_recall'), ('focus_missing_label', 'focus_class_recall'),
+    ('focus_missing_support', 'focus_class_recall'), ('focus_support', 'focus_class_recall'),
+    ('focus_recall', 'focus_class_recall'), ('focus_missing_class_recall', 'focus_class_recall'),
+    ('source', 'plantvillage_macro_f1'), ('source_missing_sources', 'plantvillage_macro_f1'),
+    ('source_missing_ids', 'plantvillage_macro_f1'), ('source_missing_hash', 'plantvillage_macro_f1'),
+    ('source_missing_denominators', 'plantvillage_macro_f1'), ('source_hash', 'plantvillage_macro_f1'),
+    ('source_ids', 'plantvillage_macro_f1'), ('source_denominators', 'plantvillage_macro_f1'),
+    ('source_images', 'plantvillage_macro_f1'), ('source_present', 'plantvillage_macro_f1'),
+])
+def test_baseline_comparison_omits_only_metrics_with_changed_or_missing_local_scope(fault, omitted):
+    baseline = synthetic_scoped_comparison_report()
+    candidate = synthetic_scoped_comparison_report(focus='b' if fault == 'focus_label' else 'a',
+                                                    source='B' if fault == 'source' else 'A')
+    if fault.startswith('focus_missing_'):
+        key = fault.removeprefix('focus_missing_')
+        if key == 'class_recall':
+            del candidate['development_set']['per_class']['a']['recall']
+        else:
+            del candidate['focus_class_recall'][key]
+    elif fault == 'focus_support':
+        candidate['focus_class_recall']['support'] = 2
+    elif fault == 'focus_recall':
+        candidate['focus_class_recall']['recall'] = 1.
+    elif fault.startswith('source_missing_'):
+        key = {'ids': 'selected_sample_ids', 'hash': 'denominator_sha256', 'denominators': 'class_denominators'}.get(
+            fault.removeprefix('source_missing_'), fault.removeprefix('source_missing_'))
+        del candidate['plantvillage'][key]
+    elif fault == 'source_hash':
+        candidate['plantvillage']['denominator_sha256'] = '0' * 64
+    elif fault == 'source_ids':
+        candidate['plantvillage']['selected_sample_ids'] = ['b0']
+    elif fault == 'source_denominators':
+        candidate['plantvillage']['class_denominators'] = {'a': 0, 'b': 1}
+    elif fault == 'source_images':
+        candidate['plantvillage']['images'] = 2
+    elif fault == 'source_present':
+        candidate['plantvillage']['present'] = False
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert result['comparable'] is True
+    assert result['difference']['development_macro_f1'] == 0.
+    assert result['difference']['worst_class_recall'] == 0.
+    assert set(result['incomparable_metrics']) == {omitted} and result['incomparable_metrics'][omitted]
+    assert omitted not in result['difference'] and omitted not in result['regressed']
+    retained = 'plantvillage_macro_f1' if omitted == 'focus_class_recall' else 'focus_class_recall'
+    assert result['difference'][retained] == 0. and result['regressed'][retained] is False
+
+
+def test_baseline_comparison_keeps_overall_metric_when_both_local_scopes_change():
+    result = experiments.compare_with_baseline(synthetic_scoped_comparison_report(focus='b', source='B'),
+                                                synthetic_scoped_comparison_report())
+    assert result['comparable'] is True
+    assert result['difference'] == {'development_macro_f1': 0., 'worst_class_recall': 0.}
+    assert set(result['incomparable_metrics']) == {'focus_class_recall', 'plantvillage_macro_f1'}
+    assert set(result['regressed']) == set(result['difference'])
+
+
+def test_baseline_comparison_does_not_fill_legacy_local_evidence_and_keeps_overall_delta():
+    baseline, candidate = synthetic_scoped_comparison_report(), synthetic_scoped_comparison_report()
+    for report in (baseline, candidate):
+        report['focus_class_recall'] = {'recall': 0.}
+        report['plantvillage'] = {'present': True, 'source_prefix': 'A', 'macro_f1': 0.}
+    candidate['development_set']['macro_f1'] = .6
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert result['comparable'] is True
+    assert result['difference']['development_macro_f1'] == pytest.approx(.1)
+    assert result['regressed']['development_macro_f1'] is False
+    assert set(result['difference']) == {'development_macro_f1', 'worst_class_recall'}
+    assert set(result['incomparable_metrics']) == {'focus_class_recall', 'plantvillage_macro_f1'}
+
+
+def test_baseline_comparison_requires_actual_row_sources_for_source_subset_evidence():
+    baseline, candidate = synthetic_scoped_comparison_report(), synthetic_scoped_comparison_report()
+    for report in (baseline, candidate):
+        audit = report['identity']['development']
+        del audit['rows'][0]['source']
+        audit['denominator_sha256'] = digest({key: audit[key] for key in (
+            'rows', 'selected_sample_ids', 'rights_identity', 'missing_labels')})
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert result['comparable'] is True
+    assert set(result['difference']) == {'development_macro_f1', 'worst_class_recall', 'focus_class_recall'}
+    assert '逐行来源证据' in result['incomparable_metrics']['plantvillage_macro_f1']
 
 
 @pytest.mark.parametrize('fault', ['different_ids', 'legacy', 'hash', 'per_class', 'inconsistent_ids', 'invalid_qualification', 'audit_counts'])
@@ -932,9 +1051,14 @@ def test_pure_synthetic_report_counts_only_qualified_rows_and_labels_conservativ
     development = [dict(sample_id=sample, path=f'{sample}.jpg', label=label, group='dev-near', source='fixture', split='val',
                         status='accepted_proxy', blind_reviewed=True) for sample, label in (('a0', 'a'), ('a1', 'a'), ('b0', 'b'))]
     audit = synthetic_development_audit(('a0', 'a1', 'b0'), labels=['a', 'a', 'b'], excluded=('held',))
+    for row in audit['rows']:
+        row['source'] = 'fixture'
+    audit['denominator_sha256'] = digest({key: audit[key] for key in (
+        'rows', 'selected_sample_ids', 'rights_identity', 'missing_labels')})
     config = read_json(experiments.ROOT / CONFIG)
     config['train']['input_size'] = 64
     config['report']['recall_label'] = 'a'
+    config['report']['source_prefix'] = 'fixture'
     _, sampling = sampling_plan(train, labels, 'class-group', 0, exposure=config['sampling']['exposure'])
     metrics = training.metrics(experiments.np.array([[2, 0], [0, 1]]))
     metadata = {'sampling': sampling, 'validation': {**metrics, 'epoch': 1,
@@ -955,6 +1079,11 @@ def test_pure_synthetic_report_counts_only_qualified_rows_and_labels_conservativ
     assert summary['subsets']['all_qualified_development_rows']['images'] == 3
     assert report['independent_capture_groups_per_class'] == {'train': {'a': None, 'b': None}, 'dev': {'a': None, 'b': None}}
     assert 'independent_groups' not in summary and 'independent_groups_per_class' not in report
+    assert report['plantvillage']['sources'] == ['fixture']
+    assert report['plantvillage']['selected_sample_ids'] == ['a0', 'a1', 'b0']
+    assert report['plantvillage']['class_denominators'] == {'a': 2, 'b': 1}
+    assert report['plantvillage']['denominator_sha256']
+    assert experiments.compare_with_baseline(report, report)['incomparable_metrics'] == {}
 
 
 @pytest.mark.parametrize('has_root', [False, True])
