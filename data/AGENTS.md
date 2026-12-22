@@ -59,6 +59,7 @@
 - `scripts/audit_dataset_layout.py` 只读核对现有清单与来源关系，不复制图片、不重划、不自动删除。
 - `scripts/build_maize_clean_manifest.py` 用已记录的审核结论、冻结的查重提案和现有指纹合成 3.0 清单；它只读输入，不计算指纹，产物不构成训练准入，`--allow-invalid` 只在 `docs/local/` 下生成不可训练的诊断副本。
 - `scripts/build_clean_manifest.py`从`configs/datasets/clean-manifest/`读取作物配置，复用玉米入口的身份绑定、保护传播、查重和清单格式；`--report-only`只读报告。缺少冻结提案时，只有配置了现有盘点/查重证据的`--allow-invalid`诊断可以写入`docs/local/`，须记录未冻结且全行不可训练；不得写入正式位置或签发。正式目录已有`freeze.json`或签发记录时一律拒绝重建，`--force`不例外，须使用新版本。
+- 原件根从配置到provenance再到接收入口始终按同一显式值核对；缺失、null、unknown、纯空白不得在写出时用`data_root`或默认空串补齐，provenance记为null。有效显式根（包括表示仓库根的空串）原样保留；诊断元数据只读核对不构成训练准入，不伪造freeze或修改诊断标记来通过接收检查。
 - `scripts/inventory_training_data.py` 再生 `INVENTORY.json`；使用说明与模型现状分别维护在根 README 和 `docs/model-status.md`，不再生成多份人读映射。
 - 新增数据处理应有明确输入与单一输出位置，默认拒绝覆盖不同身份的已有输出。先预演再执行；用途或父子关系不明时问用户。
 - 临时审核图、进展与整理报告写入项目根 `docs/local/`；可再生缓存不当作原始资料保留多份。

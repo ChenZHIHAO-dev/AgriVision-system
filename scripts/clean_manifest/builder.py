@@ -572,7 +572,7 @@ def run(options, code_root=Path(__file__).resolve().parents[2]) -> int:
     provenance = {
         "dataset": f"{config['task']}/{config['crop']}/{options.version}", "crop": config["crop"], "task": config["task"],
         "data_root": config.get("data_root", ""),
-        "source_root": config.get("source_root", config.get("data_root", "")),
+        "source_root": rights.explicit_source_root(config),
         "diagnostic": diagnostic, "training_admission": False, "identity": identity,
         "review_rule": "legacy-rounds" if rule_mode == rights.LEGACY_RULE else REVIEW_RULE,
         "source_evidence_contract": None if rule_mode == rights.LEGACY_RULE else CONTRACT,

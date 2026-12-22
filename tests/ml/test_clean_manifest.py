@@ -2,6 +2,8 @@ import json
 import hashlib
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -53,7 +55,7 @@ def grant(**uses) -> dict:
             **{use: allowed(scope) for use, scope in uses.items()}}
 
 
-def write_catalog(world, uses, ids=CATALOG):
+def write_catalog(world, uses, ids=CATALOG, *, identity_config=None):
     """A catalog with one row per source; ``uses`` names the allowed_uses of a source-table source id."""
     root = world if isinstance(world, Path) else world.root
     records = [
@@ -72,6 +74,8 @@ def write_catalog(world, uses, ids=CATALOG):
         for row in rows:
             row["archive_sha256"] = sha("archive:" + row["archive"]) if row.get("archive") else ""
         write_csv(root / "sources.csv", rows)
+    if identity_config is not None:
+        spec = identity_config
     for source, record in zip(ids, records):
         inventory = root / f"rights/{source}-originals.jsonl"
         write_jsonl(inventory, [rights.original_identity(row, spec, root) for row in rows if row["source"] == source])
@@ -423,10 +427,10 @@ def wheat_world(root):
     return root
 
 
-def configure_wheat(root, **overrides):
+def configure_wheat(root, *, catalog_identity_config=None, **overrides):
     write_catalog(root, {
         "henan-yuanyang-15621359": grant(training="production"),
-        "jic-7307816": grant(training="research_only")}, WHEAT_CATALOG)
+        "jic-7307816": grant(training="research_only")}, WHEAT_CATALOG, identity_config=catalog_identity_config)
     return configure(root, "wheat", **dict(dict(labels="labels.json", catalog="catalog.jsonl", proposal="proposal",
                      source_table={"path": "sources.csv", "columns": {"organ": "part"}, "joins": [{"path": "manifest.csv", "on": "path",
                                                                      "columns": {"sha256": "sha256", "group": "group", "split": "split"}}]},
@@ -822,15 +826,15 @@ def test_missing_binding_does_not_hide_explicitly_contradictory_permissions(tmp_
                             [{**sample, "source": source} for sample in fixture["samples"]])
 
 
-@pytest.mark.parametrize("source_root", (None, "unknown", " "))
-def test_derived_original_requires_an_explicit_source_root_even_when_paths_would_match(tmp_path, source_root):
+@pytest.mark.parametrize("present, source_root", ((False, None), (True, None), (True, "unknown"), (True, " ")))
+def test_derived_original_requires_an_explicit_source_root_even_when_paths_would_match(tmp_path, present, source_root):
     fixture = source_evidence_fixture(tmp_path)
     record, expected = fixture["record"], fixture["expected"]
     source = expected["source_version"]
     config = {"catalog": "catalog.jsonl", "data_root": "", "sources": {source: {
         "catalog_id": record["dataset_id"], "catalog_record_sha256": canonical_sha256(record),
         **{key: expected[key] for key in ("source_release", "publication_id")}}}}
-    if source_root is not None:
+    if present:
         config["source_root"] = source_root
     rows = [{**sample, "source": source, "source_path": sample["path"], "source_sha256": sample["sha256"]}
             for sample in fixture["samples"]]
@@ -839,3 +843,89 @@ def test_derived_original_requires_an_explicit_source_root_even_when_paths_would
     config["source_root"] = ""  # explicit repository root is allowed; an omitted root is not
     result = builder.read_rights(config, {record["dataset_id"]: record}, tmp_path, rows)
     assert rights.allows_training(result[source], "research") and config["_source_bindings"][source]["ok"]
+
+
+CLI_ROOT_CASES = ("missing", "null", "unknown", "blank", "tab", "empty", "valid",
+                  "missing-original", "wrong-original", "wrong-evidence")
+
+
+def cli_root_fixture(root, case):
+    """Create prior synthetic receipts, then invoke the real CLI; no media or freeze is created."""
+    wheat_world(root)
+    context = {"data_root": "data/wheat/prepared/images", "source_root": "data/wheat/prepared"}
+    if case == "empty":
+        rows = read_csv(root / "sources.csv")
+        for row in rows:
+            row["source_path"] = rights.original_identity(row, context, root)["path"]
+        write_csv(root / "sources.csv", rows)
+        context["source_root"] = ""
+    arguments = configure_wheat(root, catalog_identity_config=context)
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    values = {"null": None, "unknown": "unknown", "blank": " ", "tab": "\t", "empty": ""}
+    if case == "missing":
+        config.pop("source_root")
+    elif case in values:
+        config["source_root"] = values[case]
+    else:
+        config["source_root"] = context["source_root"]
+    # The receiver's source table and mapping are fixed before CLI output exists.
+    records = [json.loads(line) for line in (root / "catalog.jsonl").read_text(encoding="utf-8").splitlines()]
+    write_jsonl(root / "data/catalog/sources.jsonl", records)
+    config["catalog"] = "data/catalog/sources.jsonl"
+    entries = []
+    for record in records:
+        identity = record["source_identity"]
+        entries.append({**{key: identity[key] for key in ("source_version", "source_release", "publication_id")},
+                        "dataset_id": record["dataset_id"], "catalog_record_sha256": canonical_sha256(record),
+                        "evidence": [identity["publication"], identity["originals_manifest"],
+                                     {"path": EVIDENCE, "sha256": EVIDENCE_SHA}]})
+    write_json(root / "configs/datasets/source-bindings.json", {
+        "schema": "agrivision-source-bindings/1", "version": "synthetic-cli-roundtrip", "entries": entries})
+    if case in ("missing-original", "wrong-original"):
+        rows = read_csv(root / "sources.csv")
+        next(row for row in rows if row["source"] == "jic-7307816")["source_sha256"] = "" if case == "missing-original" else "0" * 64
+        write_csv(root / "sources.csv", rows)
+    elif case == "wrong-evidence":
+        (root / EVIDENCE).write_bytes(b"independent synthetic evidence mismatch")
+    write_json(root / "config.json", config)
+    command = [sys.executable, str(REPO / "scripts/build_clean_manifest.py"), *arguments,
+               "--allow-invalid", "--version", VERSION]
+    completed = subprocess.run(command, cwd=REPO, capture_output=True)
+    (root / "cli.stdout.log").write_bytes(completed.stdout)
+    (root / "cli.stderr.log").write_bytes(completed.stderr)
+    write_json(root / "cli-command.json", {"argv": command, "cwd": str(REPO), "returncode": completed.returncode})
+    assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
+    directory = root / builder.DIAGNOSTIC_FOLDER / "wheat" / VERSION
+    return {"root": root, "directory": directory, "config": config, "records": records,
+            "mapping": entries, "command": command, "returncode": completed.returncode}
+
+
+@pytest.mark.parametrize("case", CLI_ROOT_CASES)
+def test_cli_source_root_survives_written_provenance_without_inventing_original_locations(tmp_path, case):
+    fixture = cli_root_fixture(tmp_path, case)
+    directory = fixture["directory"]
+    provenance = json.loads((directory / "provenance.json").read_text(encoding="utf-8"))
+    rows = [json.loads(line) for line in (directory / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    invalid_root = case in {"missing", "null", "unknown", "blank", "tab"}
+    expected_root = None if invalid_root else ("" if case == "empty" else "data/wheat/prepared")
+    assert ("source_root" in fixture["config"]) is (case != "missing")
+    if case == "null":
+        assert fixture["config"]["source_root"] is None  # a real JSON null, not an omitted key
+    assert provenance["source_root"] == expected_root
+    assert provenance["data_root"] == "data/wheat/prepared/images"
+    assert provenance["diagnostic"] is True and provenance["training_admission"] is False
+    assert len(rows) == 5 and all(row["diagnostic"] and not row["trainable"] and row["usage"] == "reference" for row in rows)
+    assert not (directory / "freeze.json").exists() and not (directory / "admission.jsonl").exists()
+    assert not (tmp_path / "data/datasets").exists()
+    statuses = {source: item["source_identity"]["ok"] for source, item in provenance["availability"]["sources"].items()}
+    if invalid_root or case == "wrong-evidence":
+        assert not any(statuses.values())
+    elif case in {"missing-original", "wrong-original"}:
+        assert statuses == {source: source != "jic-7307816" for source in WHEAT_CATALOG}
+    else:
+        assert all(statuses.values())
+    # Read the actual written rows and root together; placeholders are not repaired into locators.
+    for row in rows:
+        original = rights.original_identity({**row, "source": row["source_version"], "archive": "", "member": "", "crop_box": ""},
+                                           provenance, tmp_path)
+        assert bool(original["path"]) is not invalid_root

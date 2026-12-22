@@ -51,6 +51,12 @@ OUT_OF_SCOPE, REFUSED_LINE, NOT_ALLOWED, HELD = (
     "held_by_the_crop_configuration")
 
 
+def explicit_source_root(config) -> str | None:
+    """Preserve an explicit valid root (including the repository root ""); unknown stays None."""
+    value = config.get("source_root")
+    return value if (isinstance(value, str) and value == value.strip() and value.lower() != UNKNOWN) else None
+
+
 def original_identity(row, config, root) -> dict:
     """Translate the explicitly recorded original locator, keeping working-image bytes separate.
 
@@ -59,9 +65,8 @@ def original_identity(row, config, root) -> dict:
     """
     root = Path(root).resolve()
     derived = any(row.get(key) not in (None, "", UNKNOWN) for key in ("source_path", "source_sha256"))
-    explicit_root = config.get("source_root")
-    root_known = (isinstance(explicit_root, str) and explicit_root == explicit_root.strip()
-                  and explicit_root.lower() != UNKNOWN)
+    explicit_root = explicit_source_root(config)
+    root_known = explicit_root is not None
     base = explicit_root if derived and root_known else config.get("data_root", "")
     original = row.get("source_path") if derived else row.get("path")
     if original == UNKNOWN:

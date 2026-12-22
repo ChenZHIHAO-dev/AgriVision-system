@@ -165,7 +165,7 @@ npm run build:app
 
 当前审核规则为 `independent-models-v1`：接受结论还须有至少两个不同模型的明确支持且无未决反对，轮次名和统一 reviewer 描述不能代替模型身份。逐图审核记录的 `vote_metadata` 按轮次保存 `model_id`（模型身份，不能用 worker/运行编号代替）、`model_version` 和 `label_hidden: true`；同模型多轮只计一个支持模型。正向质量证据放在同记录的 `quality`，须有 `value: passed`、该样本 `sha256`、非空 `ref`、`reviewer`、`reviewed_at`；裁剪样本还须有与所选裁框一致的 `crop_box` 坐标数组。证据缺失或质量 unknown 的行不能用于训练，也不能从自动解码成功推断质量通过。配置中的 `legacy_evidence` 只在通用入口显式 `--rights-rule legacy --allow-invalid` 时使用，供旧版等价对照；默认诊断和当前正式构建均执行新门槛。任何已有 `freeze.json` 的正式目录都禁止写入，`--force` 也不例外，须选择新版本。
 
-既有正式目录内容和该版本的 `data/reviews/`、`data/quarantine/` 派生记录也不得被覆盖，即使缺少 provenance 或签发记录；发生碰撞须选新版本。小麦保留 `source_path`、`source_sha256`、`source_group`、`source_url`；出现派生原件字段时必须有显式 `source_root` 解释原件路径，缺失按未知处理，不回退工作图根。工作图 SHA256 与父原件摘要分别记录，不把来源分组冒充独立组。
+既有正式目录内容和该版本的 `data/reviews/`、`data/quarantine/` 派生记录也不得被覆盖，即使缺少 provenance 或签发记录；发生碰撞须选新版本。小麦保留 `source_path`、`source_sha256`、`source_group`、`source_url`；出现派生原件字段时必须有显式 `source_root` 解释原件路径，缺失按未知处理，不回退工作图根。读入和写出使用同一校验：provenance 将缺失、null、unknown、空白根记为 null，有效显式值（包括表示仓库根的空串）原样保留，不能通过写出补成已知身份。工作图 SHA256 与父原件摘要分别记录，不把来源分组冒充独立组。
 
 来源证据契约为 `agrivision-source-evidence/1`，结构见 [data/AGENTS.md](data/AGENTS.md)。每个配置来源须显式固定 `source_release`、`publication_id` 和 `catalog_record_sha256`，缺失时只统计待核，不能自动从当前来源表补齐。每用途路径支持 `evidence_file`、`evidence` 和旧 `evidence_path`；同时提供时规范化路径集合必须相同，重复或冲突拒绝。每用途 `evidence_sha256` 固定预期摘要，并须与已核对发布记录的该用途证据列表一致。版本、原件身份、预期摘要或发布身份错绑时整个来源按未知处理；脚本只读取元数据/证据文件，不为此读取图片、解压归档、生成授权或修补真实来源表。当前玉米和小麦配置尚无已核实的发布身份锚，不能凭现有许可字符串放行。
 
