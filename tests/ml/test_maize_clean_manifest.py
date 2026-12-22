@@ -831,11 +831,22 @@ def test_signed_admission_of_a_built_version_reaches_the_training_entry(world, m
     for row in records:
         if row["archive"] not in ("", "unknown"):
             row["archive_sha256"] = build.file_digest(root / row["archive"])
+        if row.get("parent_image_id") not in (None, "", "unknown", row["sha256"]):
+            # Legacy parent tokens alone do not identify original bytes. This temporary test
+            # supplies an explicitly distinct synthetic parent and a fixed reviewed inventory.
+            with pytest.raises(ValueError, match="distinct parent"):
+                original_sample({**row, "source": row["source_version"]})
+            row["source_path"] = row["path"]
+            row["source_sha256"] = sha("synthetic-original-" + row["sample_id"])
     write_jsonl(root / FORMAL / "manifest.jsonl", records)
+    provenance = load(world, "provenance.json")
+    provenance["source_root"] = ""  # explicit repository root, not a guessed working-image root
+    write_json(root / FORMAL / "provenance.json", provenance)
     frozen = load(world, "freeze.json")
     frozen["files_sha256"]["manifest.jsonl"] = build.file_digest(root / FORMAL / "manifest.jsonl")
+    frozen["files_sha256"]["provenance.json"] = build.file_digest(root / FORMAL / "provenance.json")
     write_json(root / FORMAL / "freeze.json", frozen)
-    samples = [original_sample({**row, "source": row["source_version"]}) for row in records if row["usage"] in ("train", "dev")]
+    samples = [original_sample({**row, "source": row["source_version"], "source_root": ""}) for row in records if row["usage"] in ("train", "dev")]
     entries = bind_fixture_sources(root, sources, samples, {"path": "rights.json", "sha256": build.file_digest(root / "rights.json")})
     write_jsonl(root / "data/catalog/sources.jsonl", sources)
     write_json(root / SOURCE_MAPPING, {"schema": MAPPING_SCHEMA, "version": "fixture-v1", "entries": entries})

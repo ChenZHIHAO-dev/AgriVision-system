@@ -46,6 +46,7 @@ OTHER_PURPOSES = ("reference",)
 TRAINABLE_STATUS = ("accepted_proxy", "verified")
 TRAINABLE_FIELD = "trainable"
 TRAINABLE_CHECKS_FIELD = "trainable_checks"
+ORIGINAL_FIELDS = ("source_path", "source_sha256", "source_group", "source_url", "archive_sha256", "parent_image_id")
 
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -115,7 +116,49 @@ def _source_location(record, number, data_root, row):
     row.update(archive=archive, member=member, crop_box="" if crop == UNKNOWN else crop)
 
 
-def _admission_rows(directory, data_root, labels):
+def _original_metadata_fields(record, provenance):
+    fields = {key: record[key] for key in ORIGINAL_FIELDS if key in record}
+    if any(record.get(key) not in (None, "", "unknown") for key in ("source_path", "source_sha256")):
+        # Missing/unknown original roots stay unknown. Never substitute the working-image root.
+        fields["source_root"] = provenance.get("source_root")
+    return fields
+
+
+def read_original_metadata(directory, *, root):
+    """Read real CLI outputs for identity auditing, including diagnostic outputs, never admission.
+
+    Uses the same original-field extraction as the production row parser. Keeps declared roots
+    and original literals; no images, archives, writes, signatures or synthetic freeze records.
+    Call source_rights.original_sample then verify_source_identity to check original bindings.
+    A diagnostic artifact still must fail verify_frozen_manifest, even if its bindings are valid.
+    """
+    directory, root = Path(directory).resolve(), Path(root).resolve()
+    if not directory.is_relative_to(root):
+        raise ManifestRejected("原件元数据目录不在声明根内")
+    provenance = json.loads((directory / "provenance.json").read_text(encoding="utf-8-sig"))
+    if not isinstance(provenance, dict):
+        raise ManifestRejected("provenance.json 必须是对象")
+    rows = []
+    for line in (directory / "manifest.jsonl").read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if not isinstance(record, dict):
+            raise ManifestRejected("原件元数据行必须是对象")
+        row = {"source": record.get(ROW_FIELDS["source"]), "path": record.get("path"), "sha256": record.get("sha256"),
+               "usage": record.get("usage"), "status": record.get("status"), "sample_id": record.get("sample_id"),
+               "diagnostic": record.get("diagnostic"), "working_root": provenance.get("data_root"),
+               **{key: record[key] for key in ("archive", "member", "crop_box") if key in record},
+               **_original_metadata_fields(record, provenance)}
+        rows.append(row)
+    return {"metadata_only": True, "admitted": False, "rows": rows,
+            "data_root": provenance.get("data_root"), "source_root": provenance.get("source_root"),
+            "diagnostic": provenance.get("diagnostic"),
+            "manifest_sha256": file_sha256(directory / "manifest.jsonl"),
+            "provenance_sha256": file_sha256(directory / "provenance.json")}
+
+
+def _admission_rows(directory, data_root, labels, *, provenance=None):
     """把清单里的 train 和 dev 行整理成训练器使用的行；标签集合必须与配置一致。
 
     用途为 train 的行必须确实可训练：审核状态是通过的两种之一、trainable 为 true、每项可训练检查都通过。
@@ -163,8 +206,7 @@ def _admission_rows(directory, data_root, labels):
             row["qualification"] = {key: record.get(key) for key in (
                 "trainable_checks", "votes_oppose", "label_evidence_level", "review_ref",
                 "exposure_history", "exposure_flags")}
-            row.update({key: record[key] for key in ("source_path", "source_sha256", "source_group", "source_url", "archive_sha256", "parent_image_id")
-                        if key in record})
+            row.update(_original_metadata_fields(record, provenance or {}))
             if row["split"] == "train":
                 checks = record.get(TRAINABLE_CHECKS_FIELD)
                 if (status not in TRAINABLE_STATUS or record.get(TRAINABLE_FIELD) is not True
@@ -312,8 +354,9 @@ def verify_frozen_manifest(directory, *, version, root, data_root, labels):
     if provenance.get(ADMISSION_FIELD) is not False:
         raise ManifestRejected(f"provenance.json 的 {ADMISSION_FIELD} 不是构建脚本写出的 false")
 
-    rows, trainable = _admission_rows(directory, data_root, labels)
+    rows, trainable = _admission_rows(directory, data_root, labels, provenance=provenance)
     for row in rows:
+        row["working_root"] = data_root.relative_to(root).as_posix()
         if any(row.get(key) not in (None, "", "unknown") for key in ("source_path", "source_sha256")):
             if "source_root" not in provenance or not isinstance(provenance["source_root"], str):
                 raise ManifestRejected("原件定位缺少 provenance.source_root，不能猜测原件根目录")

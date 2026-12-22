@@ -233,7 +233,11 @@ def original_sample(row):
         raise SourceEvidenceError("original source_root missing; cannot guess source_path base")
     if not explicit and row.get("parent_image_id") not in (None, "", "unknown", row["sha256"]):
         raise SourceEvidenceError("working image has a distinct parent; cannot substitute its digest for the original")
-    original_path = (Path(row["source_root"]) / row["source_path"]).as_posix() if explicit else row["path"]
+    working_root = row.get("working_root", "")
+    if not explicit and (not isinstance(working_root, str) or working_root == "unknown" or working_root != working_root.strip()):
+        raise SourceEvidenceError("working root missing; cannot resolve normalized original fallback")
+    original_path = ((Path(row["source_root"]) / row["source_path"]).as_posix() if explicit
+                     else (Path(working_root) / row["path"]).as_posix())
     sample = {"source_version": row["source"], "path": original_path,
               "sha256": row["source_sha256"] if explicit else row["sha256"]}
     sample.update({key: row[key] for key in ("archive", "member", "archive_sha256", "crop_box", "source_group", "source_url")

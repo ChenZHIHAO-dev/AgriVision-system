@@ -919,7 +919,7 @@ def test_baseline_comparison_refuses_changed_qualified_denominators_without_diff
     else:
         candidate['identity']['development']['selected_rows'] = 3
     result = experiments.compare_with_baseline(candidate, baseline)
-    assert result['comparable'] is False and result['reason']
+    assert result['comparable'] is False and result['reason'].startswith('报告不可比较：')
     assert 'difference' not in result and 'regressed' not in result
 
 

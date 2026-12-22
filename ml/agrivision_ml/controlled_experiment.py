@@ -709,8 +709,9 @@ def compare_with_baseline(report, baseline):
         if candidate != reference:
             raise ValueError("有效开发分母或选入样本ID不同，不能比较")
     except (KeyError, TypeError, ValueError) as error:
+        detail = f"报告缺少必需字段：{error.args[0]}" if isinstance(error, KeyError) else str(error)
         return {"baseline_experiment": baseline.get("experiment"), "comparable": False,
-                "reason": str(error)}
+                "reason": f"报告不可比较：{detail}"}
     pairs = {
         "development_macro_f1": lambda r: r["development_set"]["macro_f1"],
         "focus_class_recall": lambda r: r["focus_class_recall"]["recall"],
