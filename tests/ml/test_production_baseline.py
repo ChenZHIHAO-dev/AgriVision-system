@@ -487,8 +487,8 @@ def test_zero_authorization_report_is_count_only_with_frozen_reason_even_with_em
 
 
 @pytest.mark.parametrize("error,status,display", [
-    (baseline.subprocess.CalledProcessError(2, "synthetic"), "failed", "失败（批次记录）"),
-    (KeyboardInterrupt(), "interrupted", "中断（批次记录）"),
+    (baseline.subprocess.CalledProcessError(2, "synthetic"), "failed", "失败（执行记录）"),
+    (KeyboardInterrupt(), "interrupted", "中断（执行记录）"),
 ])
 def test_report_uses_bound_execution_record_for_failure_and_interruption(tmp_path, monkeypatch, error, status, display):
     path, _ = synthetic_batch(tmp_path, monkeypatch, ["a-zero", "b-ready", "a-ready", "sealed"])
@@ -502,7 +502,7 @@ def test_report_uses_bound_execution_record_for_failure_and_interruption(tmp_pat
     state = json.loads((tmp_path/"execution-state.json").read_text(encoding="utf-8"))
     assert state["runs"]["b-ready"]["status"] == status
     result = baseline.report(path)
-    assert display in result and "未启动（批次记录）" in result
+    assert display in result and "未启动（执行记录）" in result
     state["protocol_fingerprint"] = "unrelated-protocol"
     (tmp_path/"execution-state.json").write_text(json.dumps(state), encoding="utf-8")
     assert display not in baseline.report(path)
@@ -574,10 +574,10 @@ def test_only_valid_complete_bound_outputs_are_completed(tmp_path, monkeypatch):
     assert "| 完成 |" in result and "| 1 | 1 | 完成 |" in result
 
 
-@pytest.mark.parametrize("status,display", [("failed", "失败（批次记录）"),
-                                         ("interrupted", "中断（批次记录）"),
+@pytest.mark.parametrize("status,display", [("failed", "失败（执行记录）"),
+                                         ("interrupted", "中断（执行记录）"),
                                          ("running", "已调度，完成状态未知"),
-                                         ("not_started", "未启动（批次记录）")])
+                                         ("not_started", "未启动（执行记录）")])
 @pytest.mark.parametrize("placeholders", [False, True])
 def test_two_outputs_never_override_matching_noncompleted_execution(tmp_path, monkeypatch, status, display, placeholders):
     path, _, _, _, _, execution, save = completed_output_fixture(tmp_path, monkeypatch)
@@ -697,7 +697,7 @@ def test_public_cli_standalone_success_creates_owned_exit_record_and_report_comp
     path, _, _, calls = public_cli_fixture(tmp_path, monkeypatch)
     baseline.main(["measure", "--protocol", str(path), "--run", "a"])
     assert json.loads(capsys.readouterr().out)["measured_images"] == 1 and calls == ["a"]
-    state = baseline.load_json(tmp_path/"execution-state.json")
+    state = baseline.load_json(baseline.standalone_record_path(tmp_path, "a"))
     assert state["owner"]["mode"] == "standalone" and state["runs"]["a"]["status"] == "completed"
     assert state["runs"]["a"]["owner_id"] == state["owner"]["id"]
     assert state["runs"]["a"]["outputs"] == {name: baseline.digest(tmp_path/"a"/name)
@@ -707,8 +707,8 @@ def test_public_cli_standalone_success_creates_owned_exit_record_and_report_comp
 
 
 @pytest.mark.parametrize("outcome,status,display", [
-    (RuntimeError("synthetic-failure"), "failed", "失败（批次记录）"),
-    (KeyboardInterrupt(), "interrupted", "中断（批次记录）"),
+    (RuntimeError("synthetic-failure"), "failed", "失败（执行记录）"),
+    (KeyboardInterrupt(), "interrupted", "中断（执行记录）"),
 ])
 def test_public_cli_standalone_failure_or_interruption_wins_over_both_outputs(tmp_path, monkeypatch, capsys,
                                                                             outcome, status, display):
@@ -716,7 +716,7 @@ def test_public_cli_standalone_failure_or_interruption_wins_over_both_outputs(tm
     with pytest.raises(type(outcome)):
         baseline.main(["measure", "--protocol", str(path), "--run", "a"])
     assert calls == ["a"] and (tmp_path/"a/summary.json").is_file() and (tmp_path/"a/predictions.jsonl").is_file()
-    state = baseline.load_json(tmp_path/"execution-state.json")
+    state = baseline.load_json(baseline.standalone_record_path(tmp_path, "a"))
     assert state["owner"]["mode"] == "standalone" and state["runs"]["a"]["status"] == status
     baseline.main(["report", "--protocol", str(path)])
     result = capsys.readouterr().out
@@ -790,6 +790,7 @@ def test_public_cli_live_zero_authorization_refuses_before_claiming_record(tmp_p
     with pytest.raises(ValueError, match="count-only"):
         baseline.main(["measure", "--protocol", str(path), "--run", "a"])
     assert not calls and not (tmp_path/"execution-state.json").exists() and not (tmp_path/"a").exists()
+    assert not baseline.standalone_record_path(tmp_path, "a").exists()
 
 
 @pytest.mark.parametrize("existing_parent", [False, True])
@@ -920,6 +921,189 @@ def test_public_cli_parent_mode_cannot_be_implicit_or_used_on_other_stages(tmp_p
     with pytest.raises(SystemExit) as error:
         baseline.main([*arguments, "--protocol", str(path), "--parent-token", "a"*32])
     assert error.value.code == 2 and not calls and not (tmp_path/"execution-state.json").exists()
+
+
+def two_standalone_cli_fixture(tmp_path, monkeypatch, second_outcome=None, first_outcome=None):
+    path, protocol, config, summary, prediction, _, _ = completed_output_fixture(tmp_path, monkeypatch)
+    (tmp_path/"execution-state.json").unlink()
+    for name in ("summary.json", "predictions.jsonl"):
+        (tmp_path/"a"/name).unlink()
+    (tmp_path/"a").rmdir()
+    second = deepcopy(protocol["runs"][0])
+    second.update(id="b", pool="B")
+    protocol["runs"].append(second)
+    binding = deepcopy(config["evaluation_authorizations"][0])
+    binding.update(id="synthetic-b")
+    binding["scope"].update(run_ids=["b"], pool="B")
+    config["evaluation_authorizations"].append(binding)
+    fingerprint = baseline.protocol_fingerprint(protocol)
+    summary["protocol_fingerprint"] = prediction["protocol_fingerprint"] = fingerprint
+    second_summary, second_prediction = deepcopy(summary), deepcopy(prediction)
+    second_summary.update(run="b", pool="B")
+    second_prediction["run"] = "b"
+    path.write_text(json.dumps(protocol), encoding="utf-8")
+    calls = []
+
+    def synthetic_measure(actual_protocol, actual_config, run_id, output):
+        assert actual_protocol is protocol and actual_config is config and output == tmp_path
+        calls.append(run_id)
+        result, record = (summary, prediction) if run_id == "a" else (second_summary, second_prediction)
+        folder = tmp_path/run_id
+        folder.mkdir(exist_ok=False)
+        (folder/"summary.json").write_text(json.dumps(result), encoding="utf-8")
+        (folder/"predictions.jsonl").write_text(json.dumps(record)+"\n", encoding="utf-8")
+        if run_id == "b" and second_outcome is not None:
+            raise second_outcome
+        if run_id == "a" and first_outcome is not None:
+            raise first_outcome
+        return result
+
+    monkeypatch.setattr(baseline, "measure_run", synthetic_measure)
+    return path, protocol, calls
+
+
+def standalone_a_bytes(tmp_path):
+    return {name: path.read_bytes() for name, path in {
+        "record": baseline.standalone_record_path(tmp_path, "a"),
+        "summary": tmp_path/"a/summary.json", "predictions": tmp_path/"a/predictions.jsonl"}.items()}
+
+
+def standalone_run_bytes(tmp_path, run_id):
+    return {name: path.read_bytes() for name, path in {
+        "record": baseline.standalone_record_path(tmp_path, run_id),
+        "summary": tmp_path/run_id/"summary.json", "predictions": tmp_path/run_id/"predictions.jsonl"}.items()}
+
+
+def test_public_cli_same_valid_protocol_a_then_b_needs_no_refreeze_and_preserves_a(tmp_path, monkeypatch, capsys):
+    path, protocol, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    frozen = path.read_bytes()
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    before = standalone_a_bytes(tmp_path)
+    baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert calls == ["a", "b"] and standalone_a_bytes(tmp_path) == before and path.read_bytes() == frozen
+    for run_id in ("a", "b"):
+        state = baseline.load_json(baseline.standalone_record_path(tmp_path, run_id))
+        assert set(state["runs"]) == {run_id} and state["protocol_fingerprint"] == baseline.protocol_fingerprint(protocol)
+    assert not (tmp_path/"execution-state.json").exists()
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    assert capsys.readouterr().out.count("| 完成 |") == 2
+    assert standalone_a_bytes(tmp_path) == before
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert calls == ["a", "b"] and standalone_a_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize("outcome,status,display", [
+    (RuntimeError("synthetic-b-failure"), "failed", "失败（执行记录）"),
+    (KeyboardInterrupt(), "interrupted", "中断（执行记录）"),
+])
+def test_public_cli_b_failure_or_interruption_preserves_completed_a(tmp_path, monkeypatch, capsys,
+                                                                  outcome, status, display):
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch, outcome)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    before = standalone_a_bytes(tmp_path)
+    with pytest.raises(type(outcome)):
+        baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert calls == ["a", "b"] and standalone_a_bytes(tmp_path) == before
+    assert baseline.load_json(baseline.standalone_record_path(tmp_path, "b"))["runs"]["b"]["status"] == status
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert result.count("| 完成 |") == 1 and display in result
+    assert standalone_a_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize("a_status", ["completed", "failed", "interrupted"])
+def test_public_cli_b_can_follow_legacy_global_standalone_a_without_rewriting_it(tmp_path, monkeypatch, capsys, a_status):
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    a_path = baseline.standalone_record_path(tmp_path, "a")
+    legacy = baseline.load_json(a_path)
+    legacy["runs"]["a"]["status"] = a_status
+    legacy["runs"]["b"] = {"status": "not_started"}
+    # Synthetic representation of the already-supported old global standalone layout, before B starts.
+    (tmp_path/"execution-state.json").write_text(json.dumps(legacy), encoding="utf-8")
+    a_path.unlink()
+    before = (tmp_path/"execution-state.json").read_bytes()
+    a_outputs = [(tmp_path/"a"/name).read_bytes() for name in ("summary.json", "predictions.jsonl")]
+    baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert calls == ["a", "b"] and (tmp_path/"execution-state.json").read_bytes() == before
+    assert [(tmp_path/"a"/name).read_bytes() for name in ("summary.json", "predictions.jsonl")] == a_outputs
+    assert not a_path.exists()
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    assert capsys.readouterr().out.count("| 完成 |") == (2 if a_status == "completed" else 1)
+    assert (tmp_path/"execution-state.json").read_bytes() == before
+
+
+def test_public_cli_active_batch_reservation_blocks_unstarted_b_without_mutation(tmp_path, monkeypatch):
+    path, protocol, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    state = synthetic_parent_state(path, protocol, "a"*32)
+    state["runs"]["b"] = {"status": "not_started", "run": "b", "owner_id": "synthetic-parent"}
+    before = json.dumps(state)
+    (tmp_path/"execution-state.json").write_text(before, encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert not calls and not baseline.standalone_record_path(tmp_path, "b").exists() and not (tmp_path/"b").exists()
+    assert (tmp_path/"execution-state.json").read_text(encoding="utf-8") == before
+    assert not (tmp_path/"execution-registration.lock").exists()
+
+
+def test_public_cli_batch_cannot_race_or_take_over_existing_standalone_run(tmp_path, monkeypatch):
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    before = standalone_a_bytes(tmp_path)
+    monkeypatch.setattr(baseline.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not start batch over A"))
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path)])
+    assert calls == ["a"] and standalone_a_bytes(tmp_path) == before and not (tmp_path/"execution-state.json").exists()
+
+
+def test_public_cli_registration_mutex_prevents_competing_admission_then_allows_b(tmp_path, monkeypatch):
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    before = standalone_a_bytes(tmp_path)
+    with baseline.execution_registration(tmp_path):
+        with pytest.raises(FileExistsError):
+            baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert calls == ["a"] and not baseline.standalone_record_path(tmp_path, "b").exists()
+    baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    assert calls == ["a", "b"] and standalone_a_bytes(tmp_path) == before
+
+
+def test_public_cli_same_protocol_b_then_a_preserves_b_without_refreeze(tmp_path, monkeypatch, capsys):
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch)
+    frozen = path.read_bytes()
+    baseline.main(["measure", "--protocol", str(path), "--run", "b"])
+    before = standalone_run_bytes(tmp_path, "b")
+    baseline.main(["measure", "--protocol", str(path), "--run", "a"])
+    assert calls == ["b", "a"] and standalone_run_bytes(tmp_path, "b") == before and path.read_bytes() == frozen
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    assert capsys.readouterr().out.count("| 完成 |") == 2
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+@pytest.mark.parametrize("outcome", [RuntimeError("synthetic-first-failure"), KeyboardInterrupt()])
+def test_public_cli_first_failed_or_interrupted_run_does_not_own_other_run(tmp_path, monkeypatch, capsys, order, outcome):
+    first, second = order
+    path, _, calls = two_standalone_cli_fixture(tmp_path, monkeypatch,
+        second_outcome=outcome if first == "b" else None, first_outcome=outcome if first == "a" else None)
+    frozen = path.read_bytes()
+    with pytest.raises(type(outcome)):
+        baseline.main(["measure", "--protocol", str(path), "--run", first])
+    before = standalone_run_bytes(tmp_path, first)
+    baseline.main(["measure", "--protocol", str(path), "--run", second])
+    assert calls == [first, second] and standalone_run_bytes(tmp_path, first) == before and path.read_bytes() == frozen
+    capsys.readouterr()
+    baseline.main(["report", "--protocol", str(path)])
+    result = capsys.readouterr().out
+    assert result.count("| 完成 |") == 1
+    assert ("中断（执行记录）" if isinstance(outcome, KeyboardInterrupt) else "失败（执行记录）") in result
+    with pytest.raises(FileExistsError):
+        baseline.main(["measure", "--protocol", str(path), "--run", first])
+    assert calls == [first, second] and standalone_run_bytes(tmp_path, first) == before
 
 
 def test_probabilities_returns_every_class_in_label_order_and_matches_candidates(tmp_path, monkeypatch):

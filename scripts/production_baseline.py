@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import csv
+from contextlib import contextmanager
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
 from io import BytesIO, StringIO
@@ -683,6 +684,31 @@ def protocol_fingerprint(protocol):
     return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def standalone_record_path(output, run_id):
+    return output / ("run-execution-" + hashlib.sha256(run_id.encode("utf-8")).hexdigest() + ".json")
+
+
+@contextmanager
+def execution_registration(output):
+    """Serialize only admission decisions, so a batch cannot race a standalone claim."""
+    path = output / "execution-registration.lock"
+    with path.open("x", encoding="utf-8"):
+        pass
+    try:
+        yield
+    finally:
+        path.unlink()
+
+
+def standalone_may_coexist_with_legacy_global(protocol_path, protocol, run_id, state):
+    owner = state.get("owner", {})
+    entry = state.get("runs", {}).get(run_id)
+    return (state.get("protocol_fingerprint") == protocol_fingerprint(protocol)
+            and owner.get("mode") == "standalone" and bool(owner.get("id"))
+            and owner.get("protocol_path") == str(Path(protocol_path).resolve())
+            and (entry is None or entry == {"status": "not_started"}))
+
+
 def create_execution_record(protocol_path, protocol, managed_runs, mode):
     output = Path(protocol_path).resolve().parent
     if len({run["id"] for run in protocol["runs"]}) != len(protocol["runs"]):
@@ -697,10 +723,29 @@ def create_execution_record(protocol_path, protocol, managed_runs, mode):
              "runs": {run["id"]: ({"status": "not_started", "run": run["id"], "owner_id": owner_id}
                      if run["id"] in ids else {"status": "count_only", "reason": count_only_reason(run)}
                      if run["pool"] not in MEASURED_POOLS or frozen_authorization_count(run) == 0
-                     else {"status": "not_started"}) for run in protocol["runs"]}}
-    path = output / "execution-state.json"
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(state, stream, ensure_ascii=False, indent=2)
+                     else {"status": "not_started"}) for run in protocol["runs"]
+                      if mode == "batch" or run["id"] in ids}}
+    global_path = output / "execution-state.json"
+    if mode == "standalone" and len(managed_runs) != 1:
+        raise ValueError("Standalone ownership requires exactly one run")
+    path = global_path if mode == "batch" else standalone_record_path(output, managed_runs[0]["id"])
+    with execution_registration(output):
+        # Recheck inside the admission lock; neither another owner nor orphan outputs are reusable.
+        if any((output / run["id"]).exists() for run in managed_runs):
+            raise FileExistsError("Refusing to attach new execution identity to an existing output directory")
+        if mode == "batch":
+            if any(standalone_record_path(output, run["id"]).exists() for run in managed_runs):
+                raise FileExistsError("A requested run already has standalone execution evidence")
+        elif global_path.exists():
+            try:
+                available = standalone_may_coexist_with_legacy_global(
+                    protocol_path, protocol, managed_runs[0]["id"], load_json(global_path))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                available = False
+            if not available:
+                raise FileExistsError("The global record owns or cannot release this run; it will not be overwritten")
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump(state, stream, ensure_ascii=False, indent=2)
     return path, state
 
 
@@ -891,8 +936,8 @@ def validate_completed_outputs(protocol, config, run, folder, execution):
 
 def report_execution_status(protocol, config, run, folder, execution):
     """Execution state takes precedence over files; only verified completed results get metrics."""
-    known = {"not_started": "未启动（批次记录）", "failed": "失败（批次记录）",
-             "interrupted": "中断（批次记录）", "running": "已调度，完成状态未知"}
+    known = {"not_started": "未启动（执行记录）", "failed": "失败（执行记录）",
+             "interrupted": "中断（执行记录）", "running": "已调度，完成状态未知"}
     status = execution.get("status") if isinstance(execution, dict) else None
     if status in known:
         return known[status], None
@@ -906,15 +951,50 @@ def report_execution_status(protocol, config, run, folder, execution):
         return f"输出校验未通过（仅审计）：{exc}", None
 
 
+def execution_states_for_report(protocol_path, protocol):
+    """Read immutable independent run records without merging them back into a global file."""
+    output = Path(protocol_path).resolve().parent
+    candidates = defaultdict(list)
+    try:
+        execution = load_json(output / "execution-state.json")
+        if execution["protocol_fingerprint"] == protocol_fingerprint(protocol) and isinstance(execution["runs"], dict):
+            owner = execution.get("owner", {})
+            for run_id, item in execution["runs"].items():
+                if not isinstance(item, dict):
+                    continue
+                if owner.get("mode") == "standalone" and (
+                        item.get("owner_id") != owner.get("id") or item.get("run") != run_id):
+                    continue  # Old standalone files contain unowned not_started placeholders for other runs.
+                candidates[run_id].append(item)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    for run in protocol["runs"]:
+        try:
+            execution = load_json(standalone_record_path(output, run["id"]))
+            owner = execution["owner"]
+            item = execution["runs"][run["id"]]
+            if (execution["protocol_fingerprint"] == protocol_fingerprint(protocol)
+                    and owner["mode"] == "standalone" and owner.get("id")
+                    and owner["protocol_path"] == str(Path(protocol_path).resolve())
+                    and set(execution["runs"]) == {run["id"]}
+                    and item.get("run") == run["id"] and item.get("owner_id") == owner["id"]):
+                candidates[run["id"]].append(item)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    states = {}
+    for run_id, items in candidates.items():
+        if len(items) == 1:
+            states[run_id] = items[0]
+        else:
+            blocking = next((item for item in items if item.get("status") in {"failed", "interrupted", "running"}), None)
+            states[run_id] = blocking if blocking is not None else {"status": "ownership_conflict"}
+    return states
+
+
 def report(protocol_path):
     protocol, config = load_protocol(protocol_path)
     output = Path(protocol_path).resolve().parent
-    try:
-        execution = load_json(output / "execution-state.json")
-        states = (execution["runs"] if execution["protocol_fingerprint"] == protocol_fingerprint(protocol)
-                  and isinstance(execution["runs"], dict) else {})
-    except (OSError, ValueError, KeyError, TypeError):
-        states = {}
+    states = execution_states_for_report(protocol_path, protocol)
     lines = ["# 代理基线测量输出", "", f"评分提交：`{protocol['scoring_commit']}`", "",
              "| 运行 | 模型 | 包版本 | 池 | 清单图片 | 实测 | 运行状态 | 训练暴露剔除 | 补拍 | 失败 |",
              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
