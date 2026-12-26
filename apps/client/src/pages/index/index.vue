@@ -1355,6 +1355,61 @@ function attach(kind: 'image' | 'document') {
   if (kind === 'image') openPhotoSources('chat')
   else chooseDocument()
 }
+// Vision owns a separate lock: no stale completion may release recognition work.
+const visionBusy = ref(false)
+let visionSequence = 0
+function visionImageId() {
+  const images = current.value?.images
+  return images ? images[images.length - 1]?.id : undefined
+}
+const visionContext = computed(() =>
+  JSON.stringify([
+    mode.value,
+    user.value?.id,
+    current.value?.id,
+    visionImageId(),
+    current.value?.crop,
+    current.value?.status,
+    current.value?.versions,
+    current.value?.recognition?.image_results,
+    viewPath.value,
+  ]),
+)
+function invalidateVision() {
+  visionSequence += 1
+  visionBusy.value = false
+}
+watch(visionContext, invalidateVision, { flush: 'sync' })
+onUnmounted(invalidateVision)
+async function requestVision(imageId: string) {
+  if (
+    !current.value ||
+    busy.value ||
+    visionBusy.value ||
+    dataMode() !== 'live' ||
+    visionImageId() !== imageId
+  )
+    return
+  const id = current.value.id
+  const context = visionContext.value
+  const token = ++visionSequence
+  const active = () => token === visionSequence && context === visionContext.value
+  visionBusy.value = true
+  error.value = ''
+  try {
+    await request(`/api/cases/${id}/vision`, 'POST', { image_id: imageId, allow_external: true })
+    if (!active()) return
+    const updated = await request<CaseRecord>(`/api/cases/${id}`)
+    if (!active()) return
+    visionBusy.value = false
+    current.value = updated
+    openChat()
+  } catch (value) {
+    if (active()) showError(value)
+  } finally {
+    if (active()) visionBusy.value = false
+  }
+}
 async function sendMessage(raw = chatText.value) {
   if (
     !current.value ||
@@ -1801,17 +1856,19 @@ function newFromDrawer() {
                     ><text v-if="message.role === 'assistant'" class="message-author"
                       >观叶助手
                       <text>{{
-                        message.provider === 'deepseek'
-                          ? 'AI 生成 · ' +
-                            (message.model === 'deepseek-v4-pro'
-                              ? 'DeepSeek V4 Pro'
-                              : 'DeepSeek Flash') +
-                            (message.thinking ? ' · 深度思考' : '')
-                          : message.provider === 'recognition'
-                            ? '识别摘要'
-                            : message.provider === 'clarification'
-                              ? '信息补充'
-                              : '资料参考'
+                        message.provider === 'deepseek-vision'
+                          ? 'AI 视觉参考 · DeepSeek Flash · 非确诊'
+                          : message.provider === 'deepseek'
+                            ? 'AI 生成 · ' +
+                              (message.model === 'deepseek-v4-pro'
+                                ? 'DeepSeek V4 Pro'
+                                : 'DeepSeek Flash') +
+                              (message.thinking ? ' · 深度思考' : '')
+                            : message.provider === 'recognition'
+                              ? '识别摘要'
+                              : message.provider === 'clarification'
+                                ? '信息补充'
+                                : '资料参考'
                       }}</text></text
                     ><text v-if="message.web_search_used" class="web-used-label"
                       >↗ 已联网检索 · 来源见回答下方</text
@@ -2127,8 +2184,11 @@ function newFromDrawer() {
       <RecognitionResult
         :record="current"
         :receipt="currentReceipt"
-        :busy="busy"
+        :busy="busy || visionBusy"
         :pending="cropPending"
+        :vision-available="
+          dataMode() === 'live' && !!meta?.vision?.enabled && !!meta?.vision?.configured
+        "
         :crop-options="correctionCrops"
         :owner-manual-trial="manualTrialCrops.length > 0"
         :manual-trial-crops="manualTrialCrops"
@@ -2138,6 +2198,7 @@ function newFromDrawer() {
         @edit="editCase"
         @retry="retryRecognition"
         @confirm-crop="confirmPhotoCrop"
+        @vision="requestVision"
         @scope="openResultScope"
       />
       <template #footer>

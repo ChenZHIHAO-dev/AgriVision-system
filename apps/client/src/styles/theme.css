@@ -27,6 +27,7 @@ button {
 }
 button::after {
   border: 0;
+  pointer-events: none;
 }
 input,
 textarea {

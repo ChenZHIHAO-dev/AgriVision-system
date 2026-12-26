@@ -26,6 +26,7 @@ class Settings:
     # 尚未覆盖（有意延后）：自动调用的准入门槛（专家正确率、未知作物误送比例、
     # 联合覆盖率）没有接入，所以默认保持关闭。
     auto_routing: bool = False
+    allow_external_vision: bool = False
     admin_password_hash: str = field(default="", repr=False)
     serve_web: bool = True
     build_commit: str = ""
@@ -88,6 +89,7 @@ class Settings:
             allow_experimental_leaf_gate=os.getenv("AGRIVISION_ALLOW_EXPERIMENTAL_LEAF_GATE", "0") == "1",
             allow_owner_local_trial=os.getenv("AGRIVISION_ALLOW_OWNER_LOCAL_TRIAL", "0") == "1",
             auto_routing=os.getenv("AGRIVISION_AUTO_ROUTING", "0") == "1",
+            allow_external_vision=os.getenv("AGRIVISION_ALLOW_EXTERNAL_VISION", "0") == "1",
             admin_password_hash=os.getenv("AGRIVISION_ADMIN_PASSWORD_HASH", ""),
             serve_web=os.getenv("AGRIVISION_SERVE_WEB", "1") == "1",
             build_commit=os.getenv("AGRIVISION_BUILD_COMMIT", ""),

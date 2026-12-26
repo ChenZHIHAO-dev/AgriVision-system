@@ -75,6 +75,13 @@ class ResumeRequest(BaseModel):
     web_search: bool | None = None
 
 
+class VisionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    image_id: str = Field(min_length=1, max_length=80)
+    allow_external: bool = Field(default=False, strict=True)
+    text: str = Field(default="请描述可见症状、可能的鉴别方向及需核对的信息。", max_length=2000)
+
+
 class MessageRequest(BaseModel):
     request_id: str | None = Field(default=None, max_length=80)
     text: str = Field(min_length=1, max_length=12000)
