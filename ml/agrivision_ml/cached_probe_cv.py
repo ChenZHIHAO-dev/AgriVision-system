@@ -27,12 +27,13 @@ from . import linear_probe as probe
 from .cross_validation import RECIPES, check_partition
 from .experiment_report import save_confusion
 from .inference import rejection_indices
+from .training_support import require_training_support, require_index_support
 from .train import read_manifest, _task_metadata
 
 
 def identity(args, plan):
     """把数据、实际代码和固定参数绑定；恢复运行不能悄悄混入另一套实验。"""
-    code = ('cached_probe_cv.py', 'linear_probe.py', 'model.py', 'augmentation.py', 'train.py', 'inference.py')
+    code = ('cached_probe_cv.py', 'linear_probe.py', 'model.py', 'augmentation.py', 'train.py', 'inference.py', 'training_support.py')
     return {'manifest_sha256': probe.digest(args.manifest), 'labels_sha256': probe.digest(args.labels),
             'fold_plan_sha256': probe.digest(args.cv_root / 'folds.json'),
             'fold_plan_identity': plan['identity'], 'architectures': args.architectures,
@@ -47,6 +48,7 @@ def identity(args, plan):
 def load_plan(args, labels):
     """使用已经冻结的分组折；检查它与当前原始清单一致，且原 test 没有漏入。"""
     original = read_manifest(args.manifest)
+    require_training_support(original, labels, context="cached CV original train rows")
     check_partition(original, labels)
     plan = json.loads((args.cv_root / 'folds.json').read_text(encoding='utf-8'))
     if plan['identity']['manifest_sha256'] != probe.digest(args.manifest):
@@ -60,6 +62,7 @@ def load_plan(args, labels):
         if probe.digest(path) != item['sha256']:
             raise ValueError('冻结折清单发生变化')
         rows = read_manifest(path)
+        require_training_support(rows, labels, context=f"cached CV frozen fold {item['fold']}")
         check_partition(rows, labels)
         paths = {row['path'] for row in rows}
         if len(paths) != len(rows) or paths & final_test:
@@ -182,6 +185,7 @@ def split_features(values, data_rows, fold_rows, split):
 def select_head(training, validation, c_values, classes):
     """仅按当前折的 train 拟合分类权重，当前折的 inner val 选择正则强度。"""
     train_x, train_y, _ = training
+    require_index_support(train_y, classes, context="cached CV head fitting")
     val_x, val_y, _ = validation
     candidates, best, best_score = [], None, -1.
     for strength in c_values:
@@ -375,6 +379,8 @@ def run(args):
     torch.set_num_threads(args.threads)
     config = json.loads(args.labels.read_text(encoding='utf-8-sig')); labels = list(config['labels'])
     original, development, folds, plan = load_plan(args, labels)
+    for fold_number, fold_rows in folds:
+        require_training_support(fold_rows, labels, context=f"cached CV fold {fold_number}")
     recipe = identity(args, plan)
     args.output.mkdir(parents=True, exist_ok=True)
     recipe_path = args.output / 'recipe.json'

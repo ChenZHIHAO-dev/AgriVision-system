@@ -17,6 +17,7 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from tqdm import tqdm
 
 from . import ARCHITECTURES, MOBILENET_V4
+from .training_support import require_training_support
 from .model import build_model, classification_head, preprocessing
 from .preprocessing.images import decode_rgb
 from .preprocessing.image_sources import ImageSourceReader
@@ -442,20 +443,22 @@ def train(args):
     if args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
         raise FileExistsError("Training output must be a new or empty directory")
     # 设置 CPU 算子线程数和三套随机种子。随后读取标签、选设备，并检查清单与标签文件是否对应。
+    config = json.loads(args.labels.read_text(encoding="utf-8"))
+    task_metadata = _task_metadata(config)
+    labels = list(config["labels"])
+    rows = read_manifest(args.manifest)
+    if args.development_only:
+        rows = [r for r in rows if r['split'] in ('train', 'val')]
+    require_training_support(rows, labels, context='train after split filtering')
+    if set(r["label"] for r in rows) != set(labels):
+        raise ValueError("Manifest classes must exactly match the label configuration")
+    rows, teachers, source_plan, kd_metadata = distillation_inputs(args, rows, labels)
+    require_training_support(rows, labels, context='train after source/KD filtering')
     torch.set_num_threads(getattr(args, 'threads', 4))
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     np.random.seed(args.seed)
     device = select_device(args.device)
-    config = json.loads(args.labels.read_text(encoding="utf-8"))
-    task_metadata = _task_metadata(config)
-    labels = list(config["labels"])
-    rows = read_manifest(args.manifest)
-    if set(r["label"] for r in rows) != set(labels):
-        raise ValueError("Manifest classes must exactly match the label configuration")
-    if args.development_only:
-        rows = [r for r in rows if r['split'] in ('train', 'val')]
-    rows, teachers, source_plan, kd_metadata = distillation_inputs(args, rows, labels)
     adaptation = getattr(args, 'adaptation', 'full')
     train_loss = getattr(args, 'train_loss', 'ce')
     views = getattr(args, 'training_views', 1)

@@ -27,6 +27,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from . import DINOV2_VITB14_REG4
+from .training_support import require_training_support, require_index_support
 from .model import build_model
 from .sampling import sampling_plan
 from .train import Images, metrics, read_manifest, _task_metadata
@@ -257,7 +258,7 @@ def feature_cache(args, model, rows, labels):
     validate_source_images(args.data_root, rows)
     # Images 定义在 train.py；Pillow/torchvision 也会影响解码和图像变换。
     files = [Path(__file__), *(Path(__file__).with_name(name) for name in
-                              ('model.py', 'augmentation.py', 'train.py'))]
+                              ('model.py', 'augmentation.py', 'train.py', 'training_support.py'))]
     identity = dict(manifest=digest(args.manifest), labels=digest(args.labels), architecture=args.architecture,
                     input_size=args.input_size, views=args.views, augmentation=args.augmentation,
                     seed=args.seed, device=getattr(args, 'device', 'cpu'), torch=torch.__version__, torchvision=torchvision.__version__,
@@ -323,13 +324,11 @@ def fitting_weights(args, rows, labels):
 
 
 def run(args):
-    torch.set_num_threads(args.threads)
-    torch.manual_seed(args.seed)
-    args.output.mkdir(parents=True, exist_ok=True)
     config = json.loads(args.labels.read_text(encoding='utf-8-sig'))
     task_metadata = _task_metadata(config)
     labels = list(config['labels'])
     rows = read_manifest(args.manifest)
+    require_training_support(rows, labels, context="linear probe after manifest filtering")
     if set(row['label'] for row in rows) != set(labels):
         raise ValueError('数据类别与标签表不一致')
     splits = ('train', 'val') if getattr(args, 'development_only', False) else ('train', 'val', 'test')
@@ -337,6 +336,10 @@ def run(args):
     for split in splits:
         if {row['label'] for row in rows if row['split'] == split} != set(labels):
             raise ValueError(f'{split} 没有覆盖全部类别')
+    require_training_support(rows, labels, context="linear probe final train rows")
+    torch.set_num_threads(args.threads)
+    torch.manual_seed(args.seed)
+    args.output.mkdir(parents=True, exist_ok=True)
     model = build_model(args.architecture, len(labels), pretrained=True, input_size=args.input_size,
                         pretrained_weights=getattr(args, 'pretrained_weights', None)).eval().requires_grad_(False)
     model.to(getattr(args, 'device', 'cpu'))
@@ -348,6 +351,7 @@ def run(args):
     if not all(np.isfinite(value).all() for value in data.values()):
         raise ValueError('Nonfinite cached features')
     sample_weight, class_weight, weight_plan = fitting_weights(args, rows, labels)
+    require_index_support(data["train_y"], len(labels), context="linear probe cached targets")
     candidates, best, best_score = [], None, -1.0
     # C 是正则强度的倒数；仅验证集选择它，测试集完全不参与选参数。
     for strength in args.c_values:

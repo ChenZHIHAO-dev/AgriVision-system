@@ -13,6 +13,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from .training_support import require_training_support, require_class_counts
+
 import numpy as np
 from sklearn.model_selection import StratifiedGroupKFold
 
@@ -101,15 +103,16 @@ def merge_confirmed_groups(rows, links=()):
     return [{**row, 'group': names[sets.find(index)]} for index, row in enumerate(rows)]
 
 
-def make_folds(rows, folds=5, seed=42, inner_folds=5, *, group_links=()):
+def make_folds(rows, folds=5, seed=42, inner_folds=5, *, group_links=(), expected_labels=None):
     """生成外层 K 折；内层只取固定的一折做早停验证，不执行完整嵌套调参。"""
+    if expected_labels is None:
+        raise ValueError("Frozen expected_labels required; migrate legacy CV callers explicitly")
+    labels = list(expected_labels)
     rows = merge_confirmed_groups(rows, group_links)
     heldout_groups = {row['group'] for row in rows if row['split'] == 'test'}
     # 人工确认的近重复可能连接到原 test；整组留出，不能把同一株的另一张图放进开发池。
     development = [r for r in rows if r['split'] in {'train', 'val'} and r['group'] not in heldout_groups]
-    if not development:
-        raise ValueError('隔离原测试组后没有开发样本，请核对人工合组关系')
-    labels = {r['label'] for r in development}
+    require_class_counts(labels, Counter(r['label'] for r in development), context='CV pool after heldout group exclusion')
     result = []
     for fold, (pool_ids, heldout_ids) in enumerate(grouped_indices(development, folds, seed), 1):
         pool = [development[i] for i in pool_ids]
@@ -119,28 +122,34 @@ def make_folds(rows, folds=5, seed=42, inner_folds=5, *, group_links=()):
                  ('val', [pool[i] for i in val_ids]),
                  ('test', [development[i] for i in heldout_ids])]
         fold_rows = [{**row, 'split': split} for split, part in parts for row in part]
+        require_training_support(fold_rows, labels, context=f"CV actual fold {fold} train")
         check_partition(fold_rows, labels)
         result.append(fold_rows)
     return result
 
 
-def prepare(manifest, output, *, folds=5, seed=42, inner_folds=5, group_links=None):
+def prepare(manifest, output, *, folds=5, seed=42, inner_folds=5, group_links=None, labels_file=None):
     """清单指向原图片，不落盘增强图；固定输入和划分后可继续执行未完成实验。"""
+    if labels_file is None:
+        raise ValueError("Frozen labels_file required; explicitly migrate legacy CV preparation")
     rows = read_manifest(manifest)
+    labels = list(json.loads(labels_file.read_text(encoding="utf-8-sig"))["labels"])
     identity = {'manifest_sha256': digest(manifest), 'folds': folds,
                 'inner_folds': inner_folds, 'seed': seed,
-                'group_links_sha256': digest(group_links) if group_links is not None else None}
+                'group_links_sha256': digest(group_links) if group_links is not None else None,
+                'labels': labels, 'labels_sha256': digest(labels_file) if labels_file is not None else None}
     plan_path = output / 'folds.json'
     if plan_path.exists():
         plan = json.loads(plan_path.read_text(encoding='utf-8'))
         if plan['identity'] != identity:
             raise ValueError('本实验目录已使用不同数据或分折设置；不要覆盖已有实验')
         for fold in plan['folds']:
+            require_training_support(read_manifest(output / fold['manifest']), labels, context='CV replay actual train rows')
             if digest(output / fold['manifest']) != fold['sha256']:
                 raise ValueError('保存的折清单已变化，请核对')
         return plan
     links = read_group_links(group_links)
-    assignments = make_folds(rows, folds, seed, inner_folds, group_links=links)
+    assignments = make_folds(rows, folds, seed, inner_folds, group_links=links, expected_labels=labels)
     output.mkdir(parents=True, exist_ok=True)
     original_test_count = sum(r['split'] == 'test' for r in rows)
     plan = {'identity': identity, 'excluded_original_test_images': original_test_count,
@@ -192,6 +201,11 @@ def training_recipe(args, plan, fold, architecture):
     manifest = args.output / fold['manifest']
     if digest(manifest) != fold['sha256']:
         raise ValueError(f'折清单已变化：{manifest}')
+    labels = list(json.loads(args.labels.read_text(encoding='utf-8-sig'))['labels'])
+    if (plan['identity'].get('labels') != labels or
+            plan['identity'].get('labels_sha256') != digest(args.labels)):
+        raise ValueError('Frozen CV labels changed; explicitly prepare a new plan')
+    require_training_support(read_manifest(manifest), labels, context='CV before replay/dispatch')
     options = {
         'architecture': architecture, 'input-size': RECIPES[architecture],
         'resize': 'letterbox', 'augmentation': args.augmentation,
@@ -204,7 +218,7 @@ def training_recipe(args, plan, fold, architecture):
     module_root = Path(__file__).parent
     modules = ('__init__.py', 'train.py', 'model.py', 'augmentation.py', 'sampling.py',
                'calibrate.py', 'experiment_report.py', 'inference.py', 'cross_validation.py',
-               'preprocessing/groups.py')
+               'preprocessing/groups.py', 'training_support.py')
     return {
         'schema_version': 2,
         'data_plan': plan['identity'],
@@ -326,7 +340,7 @@ def main():
     if args.folds < 2 or args.inner_folds < 2:
         parser.error('内外折数都必须至少为 2')
     plan = prepare(args.manifest, args.output, folds=args.folds, seed=args.seed,
-                   inner_folds=args.inner_folds, group_links=args.group_links)
+                   inner_folds=args.inner_folds, group_links=args.group_links, labels_file=args.labels)
     print(f"已准备 {len(plan['folds'])} 折；排除原测试集 {plan['excluded_original_test_images']} 张、"
           f"与原测试同组的开发图 {plan['excluded_test_group_development_images']} 张；未复制图片", flush=True)
     if args.run:

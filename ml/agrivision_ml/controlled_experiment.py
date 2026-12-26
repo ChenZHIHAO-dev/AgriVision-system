@@ -35,6 +35,7 @@ from .source_rights import LINES, LINE_NAMES, PRODUCTION_CANDIDATE, RESEARCH, de
 ROOT = Path(__file__).resolve().parents[2]
 # 本次运行实际执行的源码：入口、清单核对、采样、训练、推理、时延测量和审核 helper，都进入执行身份和源码快照。
 CODE = (
+    "ml/agrivision_ml/training_support.py",
     "ml/agrivision_ml/controlled_experiment.py", "ml/agrivision_ml/frozen_dataset.py",
     "ml/agrivision_ml/__init__.py", "ml/agrivision_ml/train.py", "ml/agrivision_ml/sampling.py",
     "ml/agrivision_ml/model.py", "ml/agrivision_ml/augmentation.py", "ml/agrivision_ml/adaptation.py",
