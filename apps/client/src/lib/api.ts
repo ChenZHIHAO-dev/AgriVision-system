@@ -230,6 +230,13 @@ export interface VoiceTranscript {
   processing_seconds: number
 }
 export interface Meta {
+  vision?: {
+    enabled: boolean
+    configured: boolean
+    requires_explicit_consent: boolean
+    model: string
+    notice: string
+  }
   owner_local_trial?: {
     manual_leaf_trial: boolean
     crops: { crop: Crop; name: string; version: string }[]
@@ -264,7 +271,7 @@ export function request<T>(
 ): Promise<T> {
   if (dataMode() === 'preview') return previewRequest(path, method, data) as Promise<T>
   return serverRequest<T>(path, method, data, {
-    timeout: /\/(messages|resume)$/.test(path) ? 180000 : 35000,
+    timeout: /\/(messages|resume|vision)$/.test(path) ? 180000 : 35000,
     fallback: operationError,
     networkError: '暂时连接不上本地服务，请确认后端已启动，或检查服务地址',
   })

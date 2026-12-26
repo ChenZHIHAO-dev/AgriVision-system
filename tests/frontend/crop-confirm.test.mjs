@@ -211,6 +211,69 @@ const labels = (host) =>
     item.textContent.trim(),
   )
 
+test('external vision is opt-in for one selected photo and resets when the photo changes', async () => {
+  const record = caseRecord('awaiting_crop_confirmation', routing())
+  const emitted = []
+  const view = await render(record, { visionAvailable: true, onVision: (id) => emitted.push(id) })
+  try {
+    const box = () => view.host.querySelector('.vision-consent [role="checkbox"]')
+    const send = () => view.host.querySelector('.vision-consent .button')
+    assert.equal(send().disabled, true)
+    box().click()
+    await view.nextTick()
+    assert.equal(send().disabled, false)
+    send().click()
+    await view.nextTick()
+    assert.deepEqual(emitted, ['photo-one'])
+    assert.equal(send().disabled, true)
+    box().click()
+    await view.nextTick()
+    view.state.value.images = [{ id: 'photo-two', quality: { issues: [] } }]
+    view.state.value.recognition.image_results[0].image_id = 'photo-two'
+    await view.nextTick()
+    assert.equal(send().disabled, true)
+    assert.equal(box().getAttribute('aria-checked'), 'false')
+    assert.match(view.host.textContent, /非确诊/)
+  } finally {
+    await view.close()
+  }
+})
+
+test('vision consent expires on same-photo crop confirmation, withdrawal and version changes', async () => {
+  const record = caseRecord('awaiting_crop_confirmation', routing())
+  record.versions = [{ request_id: 'initial', image_id: 'photo-one' }]
+  const view = await render(record, { visionAvailable: true })
+  try {
+    const box = () => view.host.querySelector('.vision-consent [role="checkbox"]')
+    const send = () => view.host.querySelector('.vision-consent .button')
+    for (const update of [
+      () => {
+        view.state.value.id = 'case-two'
+      },
+      () => {
+        view.state.value.crop = 'wheat'
+      },
+      () => {
+        view.state.value.versions.push({ request_id: 'reconfirmed', image_id: 'photo-one' })
+      },
+      () => {
+        view.state.value.recognition.image_results[0].routing.crop_source = 'user_declined'
+        view.state.value.recognition.image_results[0].routing.crop_id = null
+      },
+    ]) {
+      box().click()
+      await view.nextTick()
+      assert.equal(send().disabled, false)
+      update()
+      await view.nextTick()
+      assert.equal(send().disabled, true)
+      assert.equal(box().getAttribute('aria-checked'), 'false')
+    }
+  } finally {
+    await view.close()
+  }
+})
+
 test('a confident crop offers confirm-and-identify and change-crop instead of identifying automatically', async () => {
   const view = await render(caseRecord('awaiting_crop_confirmation', routing()))
   const { host, calls, nextTick } = view

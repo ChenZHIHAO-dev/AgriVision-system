@@ -19,6 +19,7 @@ const props = defineProps<{
   leafConfirmation?: boolean
   // 作物确认或纠正提交后、收到回应前显示的文字；此时旧结果不显示。
   pending?: string
+  visionAvailable?: boolean
 }>()
 const emit = defineEmits<{
   photo: [id?: string]
@@ -27,8 +28,10 @@ const emit = defineEmits<{
   retry: []
   'confirm-crop': [imageId: string, cropId: string, manualTrial?: boolean, leafConfirmed?: boolean]
   scope: []
+  vision: [imageId: string]
 }>()
 const details = ref(false)
+const visionConsent = ref(false)
 const correctingCrop = ref(false)
 const cropQuery = ref('')
 const cropLeafConfirmed = ref(false)
@@ -87,6 +90,22 @@ const manualTrialAllowed = computed(() => {
 // 记录里识别结果的次数。发送对话消息只会更新记录的更新时间，不改变它，所以下面的重置以它为准。
 // 每个监听都按各个来源的值比较，换成新的记录对象本身不会触发重置。
 const resultCount = computed(() => props.record.versions?.length ?? 0)
+// Consent belongs to this case/photo/confirmation version, including withdrawal.
+watch(
+  () =>
+    JSON.stringify([
+      props.visionAvailable,
+      props.record.id,
+      photoEvidence.value?.image_id,
+      props.record.crop,
+      props.record.versions,
+      photoEvidence.value?.routing,
+    ]),
+  () => {
+    visionConsent.value = false
+  },
+  { flush: 'sync' },
+)
 watch([() => props.record.id, () => photoEvidence.value?.image_id, manualTrialAllowed], () => {
   manualTrialOpen.value = false
   leafConfirmed.value = false
@@ -101,6 +120,19 @@ watch([() => props.record.id, resultCount], () => {
   correctingCrop.value = false
   cropQuery.value = ''
 })
+function sendVision() {
+  const imageId = photoEvidence.value?.image_id
+  if (
+    !imageId ||
+    props.busy ||
+    !visionConsent.value ||
+    !props.visionAvailable ||
+    props.record.is_demo
+  )
+    return
+  visionConsent.value = false
+  emit('vision', imageId)
+}
 function confirmCrop(id: string, leafConfirmed = false) {
   const imageId = photoEvidence.value?.image_id
   if (imageId && !props.busy) emit('confirm-crop', imageId, id, undefined, leafConfirmed)
@@ -165,6 +197,25 @@ const retryable = computed(
 <template>
   <view class="recognition-result">
     <view v-if="record.is_demo" class="sample-note">演示样例 · 不是对用户照片的识别</view>
+    <view
+      v-if="visionAvailable && !record.is_demo && photoEvidence"
+      class="sample-note vision-consent"
+    >
+      <text
+        >AI 视觉辅助参考，非确诊。仅发送本张缩放、去元数据图片；不会发送账号、定位或其他照片。</text
+      >
+      <button
+        role="checkbox"
+        :aria-checked="visionConsent"
+        :disabled="busy"
+        @click="visionConsent = !visionConsent"
+      >
+        {{ visionConsent ? '☑' : '☐' }} 我有权外发本张图片，已确认无敏感内容，并同意提供商可能计费
+      </button>
+      <button class="button quiet" :disabled="busy || !visionConsent" @click="sendVision">
+        发送本张图片作 AI 视觉参考
+      </button>
+    </view>
     <view class="recognition-layout">
       <view class="result-photo-area"
         ><button class="result-image" aria-label="查看症状图片" @click="emit('photo')">

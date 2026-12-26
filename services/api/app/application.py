@@ -1,4 +1,5 @@
 import re
+import logging
 import importlib.util
 import uuid
 from contextlib import contextmanager, nullcontext
@@ -19,7 +20,7 @@ from .auth import ADMIN_USER, AuthManager
 from .profile_routes import create_profile_router
 from .wechat_auth import WechatLogin, WechatProvider
 from .case_views import now, seed_photo_transcript, serialize_case, supersede_receipts
-from .chat import Chat
+from .chat import Chat, vision_receipt
 from .config import Settings
 from .context import STAGES, fill_explicit_context, is_general_question
 from .crop_feedback import CropFeedback, correction_event
@@ -46,6 +47,7 @@ from .schemas import (
     CropConfirmation,
     DemoRequest,
     MessageRequest,
+    VisionRequest,
     PhotoOrgan,
     ResumeRequest,
 )
@@ -101,6 +103,14 @@ def append_prediction_version(case, image_id, prediction, *, trigger=None):
     if trigger is not None:
         version["trigger"] = trigger
     case["versions"].append(version)
+
+
+def vision_audit(event_id, status, answer=None):
+    """Never log identities, photos, prompts, answers, credentials or raw responses."""
+    receipt = vision_receipt({"id": (answer or {}).get("provider_response_id"),
+                              "usage": (answer or {}).get("usage")})
+    logging.getLogger(__name__).info("vision_request", extra={"vision_audit": {
+        "event_id": event_id, "status": status, **receipt}})
 
 
 def create_app(settings=None):
@@ -342,7 +352,7 @@ def create_app(settings=None):
                 "build_commit": settings.build_commit}
 
     @app.get("/api/meta")
-    def meta():
+    def meta(request: Request):
         model_statuses = registry.status()
         result = {
             "version": app.version,
@@ -352,6 +362,9 @@ def create_app(settings=None):
             "knowledge_count": len(knowledge.cards),
             "crop_recognition": crop_recognizer.status(),
             "auto_routing": settings.auto_routing,
+            "vision": {"enabled": bool(settings.allow_external_vision and trial_admin(request)), "configured": bool(settings.get_deepseek_key()),
+                       "requires_explicit_consent": True, "model": "deepseek-flash",
+                       "notice": "AI 视觉辅助参考，非确诊"},
             "speech": speech.status(),
             "product_count": len([p for p in knowledge.products if p.approved]),
             "max_upload_mb": 8,
@@ -1008,6 +1021,55 @@ def create_app(settings=None):
             case["updated_at"] = now()
             store.save(x_client_id, case)
             return assistant
+
+    @app.post("/api/cases/{case_id}/vision", status_code=201, dependencies=[Depends(require_account)])
+    async def vision_assistance(request: Request, case_id: str, body: VisionRequest, x_client_id: str = Header(default="")):
+        event_id = uuid.uuid4().hex
+        try:
+            if not settings.allow_external_vision or body.allow_external is not True:
+                raise HTTPException(403, "请先明确同意将本张脱敏图片发送至视觉服务；可能产生费用")
+            if not trial_admin(request):
+                raise HTTPException(403, "视觉付费试用仅供本机现有管理员，未外发图片")
+            if not settings.get_deepseek_key():
+                raise HTTPException(503, "视觉提供商尚未配置，未外发图片")
+            with mutation(case_id):
+                case = get_case(x_client_id, case_id)
+                if case.get("is_demo"):
+                    raise HTTPException(422, "演示记录不能作为真实视觉联调")
+                image = next((item for item in case["images"] if item["id"] == body.image_id), None)
+                if image is None:
+                    raise HTTPException(404, "照片不属于当前记录")
+                model_input = stored_photo(case, image, owner(x_client_id))
+                content = model_input.getvalue() if isinstance(model_input, BytesIO) else model_input.read_bytes()
+                limits = request.state.request_limits
+                try:
+                    with limits.slot("chat", settings.chat_concurrency):
+                        limits.reserve(("chat-hour", x_client_id), settings.chat_per_hour, 3600)
+                        limits.reserve(("chat-day", x_client_id), settings.chat_per_day, 86400)
+                        answer = await chat.answer_image(case, content, allow_external=body.allow_external, text=body.text)
+                except Exception as error:
+                    import httpx
+                    if isinstance(error, httpx.HTTPStatusError):
+                        status = error.response.status_code
+                        raise HTTPException(502, "视觉服务未完成（提供商HTTP " + str(status) + "），未产生诊断；可继续使用本地资料") from None
+                    if isinstance(error, (httpx.HTTPError, ValueError, KeyError, OSError)):
+                        raise HTTPException(502, "视觉服务未完成，未产生诊断；可继续使用本地资料") from None
+                    raise
+                assistant = {"role": "assistant", "created_at": now(), **answer, "vision_request_id": event_id}
+                store.add_exchange(case_id, {"role": "user", "text": body.text, "created_at": now(), "provider": "user",
+                                            "sources": [], "products": [], "attachments": [{"id": image["id"], "name": "已授权视觉参考图片", "kind": "image"}]}, assistant)
+                # Persist the auxiliary conversation only; do not replace classifier
+                # crop/status/disease, confidence, admission or quality-gate fields.
+                case["updated_at"] = now()
+                store.save(x_client_id, case)
+                vision_audit(event_id, "completed", answer)
+                return assistant
+        except HTTPException as error:
+            vision_audit(event_id, "rejected" if error.status_code < 500 else "failed")
+            raise
+        except Exception:
+            vision_audit(event_id, "failed")
+            raise
 
     @app.delete("/api/cases/{case_id}", status_code=204)
     def delete_case(case_id: str, x_client_id: str = Header(default="")):
