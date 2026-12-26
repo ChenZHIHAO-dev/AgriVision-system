@@ -583,3 +583,12 @@ npm run test:frontend
 ModelBundle v2 为可选模型描述格式：同目录的 `metadata.json` 仍优先；缺少它时读取 `bundle.json`，仅接受包内固定 `weights.pt` 并核对完整 SHA256，目录或文件的符号链接/junction、包外路径及哈希不符均拒绝。描述符外层字段不覆盖内嵌元数据的标签、预处理或准入/发布标记，原 API 发布检查仍执行；无效包保持未就绪/服务失败状态，不启用缓存旧结果或静默切换格式。元数据/状态读取 v2 包会校验权重摘要，实际大包开销本次未测；未迁移任何在用权重或服务。
 
 v2 预测器缓存以已验证的完整权重 SHA256 和描述符内容/格式为身份，同大小同时间戳替换也必须失效；重载仅消费同次校验保留的不可变字节。重复状态查询及热预测仍逐次完整核权重摘要，不能以时间戳/大小替代完整性校验；legacy 路径不增加权重读取。
+
+数据适配器仅做 v1 元数据规范化，不签发训练或保护审核。示例配置位于 `configs/datasets/adapters/`；替换为已核作者标签映射，逐行明确 `source_release`、`organ` 和 `split`，不能把模型类名自动当作者真值。旧调用缺器官或依赖默认 `reference` 划分时须显式迁移，否则拒绝；未知组仍为 `unknown`，输入自称已核验/可训练/保护通过均不继承。父图、用途和保护证据仍须由正式准入流程绑定。
+
+```powershell
+.venv/Scripts/python.exe -m ml.agrivision_ml.dataset_adapter --adapter configs/datasets/adapters/cucumber.json --input <显式元数据.jsonl> --output <不存在的规范清单.jsonl>
+.venv/Scripts/python.exe -m pytest tests/ml/test_dataset_adapter_guard.py tests/ml/test_dataset_adapter_cli.py -q
+```
+
+CSV、JSON 行数组及 JSONL 共用已有元数据读取器；不扫描图片、不改原件、不重划、不覆写已有输出。`training_allowed` 始终为 `false`，示例配置与规范化成功均不代表真实来源已获准。

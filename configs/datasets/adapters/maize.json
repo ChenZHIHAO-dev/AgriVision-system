@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "maize",
+  "task": "disease_classification",
+  "crop": "maize",
+  "organ": "leaf",
+  "source_release": "must-be-bound-per-manifest",
+  "columns": {
+    "path": "path",
+    "label": "label",
+    "group": "group",
+    "sha256": "sha256",
+    "split": "split",
+    "organ": "organ"
+  },
+  "class_map": {
+    "maize_northern_blight": "maize_northern_blight",
+    "maize_common_rust": "maize_common_rust",
+    "healthy": "healthy",
+    "maize_gray_leaf_spot": "maize_gray_leaf_spot"
+  },
+  "unknown_group": "unknown",
+  "require_parent_and_protection_receipt": true,
+  "training_allowed": false
+}
