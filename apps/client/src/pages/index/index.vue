@@ -1072,6 +1072,12 @@ function openChat() {
   viewPath.value = showChat(viewPath.value, current.value.id)
   scrollChat()
 }
+function consultFromResult() {
+  if (!current.value) return
+  // Only this result action dismisses its inspector; other chat entry points keep their semantics.
+  if (viewPath.value.layers[viewPath.value.layers.length - 1] === 'inspector') viewPath.value = popView(viewPath.value)
+  openChat()
+}
 async function startConsultation(selectedCrop: Crop | null = null) {
   if (!user.value) {
     requestConsultationLogin('new', selectedCrop)
@@ -2200,6 +2206,8 @@ function newFromDrawer() {
         @confirm-crop="confirmPhotoCrop"
         @vision="requestVision"
         @scope="openResultScope"
+        @back="backView"
+        @consult="consultFromResult"
       />
       <template #footer>
         <view v-if="!inspecting" class="result-footer">
