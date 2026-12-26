@@ -258,7 +258,7 @@ def feature_cache(args, model, rows, labels):
     validate_source_images(args.data_root, rows)
     # Images 定义在 train.py；Pillow/torchvision 也会影响解码和图像变换。
     files = [Path(__file__), *(Path(__file__).with_name(name) for name in
-                              ('model.py', 'augmentation.py', 'train.py'))]
+                              ('model.py', 'augmentation.py', 'train.py', 'training_support.py'))]
     identity = dict(manifest=digest(args.manifest), labels=digest(args.labels), architecture=args.architecture,
                     input_size=args.input_size, views=args.views, augmentation=args.augmentation,
                     seed=args.seed, device=getattr(args, 'device', 'cpu'), torch=torch.__version__, torchvision=torchvision.__version__,

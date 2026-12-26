@@ -130,7 +130,8 @@ def run(args):
         'fold_plan_sha256': probe.digest(args.cv_root / 'folds.json'), 'input_size': args.input_size,
         'views': args.views, 'augmentation': args.augmentation, 'seed': args.seed, 'c_values': args.c_values,
         'code': {name: probe.digest(Path(__file__).with_name(name)) for name in
-                 ('self_supervised_probe.py', 'cached_probe_cv.py', 'probe_diagnostics.py')}}
+                 ('self_supervised_probe.py', 'cached_probe_cv.py', 'probe_diagnostics.py', 'training_support.py', 'linear_probe.py', 'train.py',
+                  'cross_validation.py')}}
     identity_path = args.output / 'probe-recipe.json'
     if identity_path.exists() and json.loads(identity_path.read_text(encoding='utf-8')) != identity:
         raise ValueError('已有实验身份不同，请先核对配置；不能覆盖原结果')

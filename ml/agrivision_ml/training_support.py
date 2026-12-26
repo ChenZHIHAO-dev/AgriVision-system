@@ -1,6 +1,7 @@
 """Frozen class coordinates must survive actual train filtering, before costly work."""
 from collections import Counter
 import json
+import sys
 from numbers import Integral
 
 
@@ -28,7 +29,7 @@ def require_class_counts(expected_labels, counts, *, context='training', reason=
         report['reason'] = reason or ('invalid_expected_labels' if invalid else
                                      'invalid_counts' if invalid_counts else 'class_support_mismatch')
         raise TrainingSupportError(report)
-    print(json.dumps({'training_support':report},ensure_ascii=False),flush=True)
+    print(json.dumps({'training_support':report},ensure_ascii=False), file=sys.stderr, flush=True)
     return report
 
 

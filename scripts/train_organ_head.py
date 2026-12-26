@@ -8,12 +8,17 @@ import hashlib
 from io import BytesIO
 import json
 import os
+import sys
 from pathlib import Path
 import time
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from ml.agrivision_ml.training_support import require_training_support, require_index_support
+
 LABELS = ("leaf", "edible_organ", "whole_plant")
 
 
@@ -55,6 +60,7 @@ def preflight(root, config_path):
         rows = list(csv.DictReader(stream))
     if Counter(row["split"] for row in rows) != config["expected_counts"]:
         raise ValueError("Fixed train/val count differs")
+    require_training_support(rows, config["labels"], context="organ preflight train rows")
     if set(row["label"] for row in rows) != set(LABELS) or tuple(config["labels"]) != LABELS:
         raise ValueError("Organ labels differ")
     if len({row["sha256"] for row in rows}) != len(rows):
@@ -74,6 +80,9 @@ def preflight(root, config_path):
                 raise ValueError("Unsafe virtual ZIP member")
         else:
             inside(root, row["path"])
+    dependency = "ml/agrivision_ml/training_support.py"
+    if config["inputs"].get(dependency) != digest(ROOT / dependency):
+        raise ValueError("Organ recipe must pin actual training-support dependency")
     parent = load(inside(root, config["parent_bundle"]) / "metadata.json")
     if (parent["task"] != "crop_identification" or parent["architecture"] != "dinov2_vitb14_reg4"
             or parent["labels"] != config["parent_crop_labels"] or parent["input_size"] != 224
@@ -174,6 +183,7 @@ def features(root, config, rows, parent, config_hash, guard):
     from ml.agrivision_ml.preprocessing.images import decode_rgb
     from scripts.crop20_development import ZipDataset
 
+    require_training_support(rows, config["labels"], context="organ fit before cache")
     torch.set_num_threads(config["cpu_threads"])
     target = inside(root, config["features"])
     if target.exists() or target.with_suffix(".json").exists():
@@ -269,6 +279,7 @@ def fit_linear(matrix, rows, c_grid, guard=lambda: None):
     from sklearn.preprocessing import StandardScaler
     from threadpoolctl import threadpool_limits
 
+    require_training_support(rows, LABELS, context="organ head final training rows")
     x = np.asarray(matrix, dtype=np.float64)
     if x.ndim != 2 or len(x) != len(rows) or not np.isfinite(x).all():
         raise ValueError("Feature matrix is invalid")
@@ -277,6 +288,7 @@ def fit_linear(matrix, rows, c_grid, guard=lambda: None):
     val = np.array([row["split"] == "val" for row in rows])
     if not train.any() or not val.any() or not np.all(train | val):
         raise ValueError("Only nonempty train/val roles are allowed")
+    require_index_support(y[train], len(LABELS), context="organ head effective targets")
     scaler = StandardScaler().fit(x[train])
     points = []
     with threadpool_limits(limits=2):
@@ -501,6 +513,7 @@ def shadow_export(root, config, rows, parent, config_hash, guard):
 def fit(root, config, rows, parent, config_hash, guard):
     import torch
 
+    require_training_support(rows, config["labels"], context="organ fit before cache")
     torch.set_num_threads(config["cpu_threads"])
     target = inside(root, config["features"])
     source_config_hash = config.get("feature_source", {}).get("config_sha256", config_hash)

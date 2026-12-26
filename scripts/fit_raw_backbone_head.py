@@ -22,7 +22,10 @@ from ml.agrivision_ml.review import has_accepted_reviewer
 
 from scripts.cache_public_backbone import CODE as ENCODER_CODE, confined, load, row_identity, sha, write
 
-CODE = tuple(dict.fromkeys(('scripts/fit_raw_backbone_head.py', 'ml/agrivision_ml/teacher_features.py', *ENCODER_CODE)))
+CODE = tuple(dict.fromkeys(('scripts/fit_raw_backbone_head.py', 'ml/agrivision_ml/teacher_features.py', 'ml/agrivision_ml/training_support.py',
+    'ml/agrivision_ml/linear_probe.py', *ENCODER_CODE)))
+from ml.agrivision_ml.training_support import require_training_support, require_index_support
+
 C_VALUES = [.1, 1., 10., 100., 1000.]
 FIELD_LABELS = ['tomato_bacterial_spot', 'tomato_early_blight', 'tomato_late_blight',
                 'tomato_leaf_mold', 'tomato_septoria_leaf_spot', 'tomato_yellow_leaf_curl', 'tomato_mosaic', 'healthy']
@@ -32,6 +35,9 @@ def source_rows(root, config):
     from scripts.cache_public_backbone import rows_for_config
     producer = load(confined(root, config['producer_config']))
     rows = rows_for_config(root, producer)
+    if producer["labels"] != config["source_plan"]["labels"]:
+        raise ValueError("Producer labels differ from frozen head plan")
+    require_training_support(rows, config["source_plan"]["labels"], context="raw source train rows")
     with confined(root, producer['sources']).open(encoding='utf-8-sig', newline='') as stream:
         sources = {tuple(row_identity(row)): row for row in csv.DictReader(stream)}
     return producer, [dict(row, source=sources[tuple(row_identity(row))]['source'],
@@ -42,6 +48,7 @@ def read_cache(root, config):
     import hashlib
     from ml.agrivision_ml.teacher_features import feature_inputs
     producer, rows = source_rows(root, config)
+    require_training_support(rows, config["source_plan"]["labels"], context="raw cache train rows")
     receipt = load(confined(root, config['producer_receipt']))
     if (receipt.get('feature_normalization') != 'raw_final_affine_input' or receipt.get('feature_dimension') != 768
             or receipt.get('encoder_bitwise_unchanged') is not True or receipt.get('no_dummy_bundle') is not True
@@ -100,6 +107,8 @@ def fit_candidates(plan, rows, data, *, c_values, max_iter, tol, seed, deadline,
     from ml.agrivision_ml.linear_probe import linear_weights
     from ml.agrivision_ml.teacher_features import sample_weights, selection_score, validation_metrics
 
+    require_training_support(rows, plan['labels'], context='raw fit final train rows')
+    require_index_support(data['train_y'], len(plan['labels']), context='raw fit effective targets')
     labels = plan['labels'];selected = [row for row in rows if row['split'] == 'val']
     weights, sampling = sample_weights(plan, rows, labels)
     weights = np.asarray(weights);weights *= len(weights)/weights.sum()

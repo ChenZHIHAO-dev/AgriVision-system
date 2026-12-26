@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from agrivision_ml.training_support import (
+from ml.agrivision_ml.training_support import (
     TrainingSupportError, require_class_counts, require_index_support,
     require_training_support,
 )
@@ -56,7 +56,7 @@ def forbidden(*args, **kwargs):
 
 
 def test_linear_entry_before_model(tmp_path, monkeypatch):
-    from agrivision_ml import linear_probe
+    from ml.agrivision_ml import linear_probe
     config = tmp_path / "labels.json"
     config.write_text(json.dumps({"crop": "wheat", "labels": {"a": "A", "b": "B"}}))
     monkeypatch.setattr(linear_probe, "read_manifest", lambda path: rows("a"))
@@ -73,7 +73,7 @@ def test_cached_targets_cannot_bypass(targets):
 
 
 def test_cached_head_before_fitting(monkeypatch):
-    from agrivision_ml import cached_probe_cv
+    from ml.agrivision_ml import cached_probe_cv
     monkeypatch.setattr(cached_probe_cv, "LogisticRegression", forbidden)
     with pytest.raises(TrainingSupportError):
         cached_probe_cv.select_head((np.zeros((2, 2)), np.array([0, 0]), None),
@@ -82,7 +82,7 @@ def test_cached_head_before_fitting(monkeypatch):
 
 @pytest.mark.parametrize("filtered", [False, True])
 def test_train_checks_final_filtered_rows_before_device(tmp_path, monkeypatch, filtered):
-    from agrivision_ml import train
+    from ml.agrivision_ml import train
     config = tmp_path / "labels.json"
     config.write_text(json.dumps({"crop": "wheat", "labels": {"a": "A", "b": "B"}}))
     original = rows("a", "b") if filtered else rows("a")
@@ -102,7 +102,7 @@ def test_train_checks_final_filtered_rows_before_device(tmp_path, monkeypatch, f
 
 
 def test_teacher_filter_before_torch_or_encoder(tmp_path, monkeypatch):
-    from agrivision_ml import teacher_features
+    from ml.agrivision_ml import teacher_features
     monkeypatch.setattr(teacher_features, "rows_for_plan", lambda *args: rows("a"))
     monkeypatch.setattr(teacher_features, "build_teacher", forbidden)
     with pytest.raises(TrainingSupportError):
@@ -111,7 +111,7 @@ def test_teacher_filter_before_torch_or_encoder(tmp_path, monkeypatch):
 
 def test_optimized_python_still_rejects():
     root = Path(__file__).resolve().parents[2]
-    code = """from agrivision_ml.training_support import *
+    code = """from ml.agrivision_ml.training_support import *
 try:
  require_training_support([{'split':'train','label':'a'}], ['a','b'])
 except TrainingSupportError as exc:
@@ -127,7 +127,7 @@ raise SystemExit(4)
 
 
 def test_teacher_fit_before_cache_access(tmp_path, monkeypatch):
-    from agrivision_ml import teacher_features
+    from ml.agrivision_ml import teacher_features
     monkeypatch.setattr(teacher_features, "rows_for_plan", lambda *args: rows("a"))
     monkeypatch.setattr(teacher_features, "feature_inputs", forbidden)
     with pytest.raises(TrainingSupportError):
@@ -135,7 +135,7 @@ def test_teacher_fit_before_cache_access(tmp_path, monkeypatch):
 
 
 def test_dino_fold_before_encoder(tmp_path, monkeypatch):
-    from agrivision_ml import self_supervised_probe as probe
+    from ml.agrivision_ml import self_supervised_probe as probe
     config = tmp_path / "labels.json"
     config.write_text(json.dumps({"crop": "wheat", "labels": {"a": "A", "b": "B"}}))
     selected = rows("a") + [{"split": "val", "label": "b"}]
@@ -149,7 +149,7 @@ def test_dino_fold_before_encoder(tmp_path, monkeypatch):
 
 
 def test_cached_fold_entry_before_backbone(tmp_path, monkeypatch):
-    from agrivision_ml import cached_probe_cv as probe
+    from ml.agrivision_ml import cached_probe_cv as probe
     config = tmp_path / "labels.json"
     config.write_text(json.dumps({"crop": "wheat", "labels": {"a": "A", "b": "B"}}))
     monkeypatch.setattr(probe, "validate_acceptance_thresholds", lambda args: None)

@@ -19,7 +19,7 @@ def sample_rows():
 
 def test_outer_folds_preserve_groups_and_exclude_original_test():
     rows = sample_rows()
-    folds = make_folds(rows, folds=3, inner_folds=3)
+    folds = make_folds(rows, expected_labels=['a', 'b'], folds=3, inner_folds=3)
     original_test = {r['path'] for r in rows if r['split'] == 'test'}
     heldout = Counter()
     for fold in folds:
@@ -28,7 +28,7 @@ def test_outer_folds_preserve_groups_and_exclude_original_test():
         heldout.update(r['path'] for r in fold if r['split'] == 'test')
     assert set(heldout) == {r['path'] for r in rows if r['split'] != 'test'}
     assert set(heldout.values()) == {1}
-    assert folds == make_folds(rows, folds=3, inner_folds=3)
+    assert folds == make_folds(rows, expected_labels=['a', 'b'], folds=3, inner_folds=3)
 
 
 def test_reject_duplicate_bytes_across_fold_subsets():
@@ -43,14 +43,14 @@ def test_independent_groups_not_augmented_image_count_determine_fold_feasibility
     for row in rows:
         row['group'] = row['label']
     with pytest.raises(ValueError, match='独立组数不足'):
-        make_folds(rows, folds=3)
+        make_folds(rows, expected_labels=['a', 'b'], folds=3)
 
 
 def test_manual_links_keep_existing_capture_groups_together():
     rows = sample_rows()
     links = [('a-0-0.jpg', 'a-1-0.jpg'), ('a-1-1.jpg', 'a-2-0.jpg')]
     original = [dict(row) for row in rows]
-    for fold in make_folds(rows, folds=3, inner_folds=3, group_links=links):
+    for fold in make_folds(rows, expected_labels=['a', 'b'], folds=3, inner_folds=3, group_links=links):
         linked = [row for row in fold if row['path'].startswith(('a-0-', 'a-1-', 'a-2-'))]
         assert len(linked) == 6
         assert len({row['split'] for row in linked}) == 1
@@ -61,7 +61,7 @@ def test_manual_links_keep_existing_capture_groups_together():
 def test_manual_link_to_original_test_excludes_the_whole_connected_group():
     rows = sample_rows()
     links = [('a-0-0.jpg', 'a-1-0.jpg'), ('a-1-1.jpg', 'a-36-0.jpg')]
-    for fold in make_folds(rows, folds=3, inner_folds=3, group_links=links):
+    for fold in make_folds(rows, expected_labels=['a', 'b'], folds=3, inner_folds=3, group_links=links):
         assert not any(row['path'].startswith(('a-0-', 'a-1-', 'a-36-')) for row in fold)
         assert len(fold) == sum(row['split'] != 'test' for row in rows) - 4
 
@@ -69,14 +69,14 @@ def test_manual_link_to_original_test_excludes_the_whole_connected_group():
 def test_exact_duplicates_in_different_old_groups_are_merged_before_cv():
     rows = sample_rows()
     rows[2]['sha256'] = rows[0]['sha256']
-    for fold in make_folds(rows, folds=3, inner_folds=3):
+    for fold in make_folds(rows, expected_labels=['a', 'b'], folds=3, inner_folds=3):
         linked = [row for row in fold if row['path'].startswith(('a-0-', 'a-1-'))]
         assert len({row['split'] for row in linked}) == 1
 
 
 def test_manual_link_with_unknown_path_is_rejected():
     with pytest.raises(ValueError, match='路径不在清单'):
-        make_folds(sample_rows(), folds=3, inner_folds=3,
+        make_folds(sample_rows(), expected_labels=['a', 'b'], folds=3, inner_folds=3,
                    group_links=[('missing.jpg', 'a-0-0.jpg')])
 
 
@@ -100,7 +100,7 @@ def cv_job(tmp_path):
     labels = tmp_path / 'labels.json'
     labels.write_text(json.dumps({'labels': {'a': 'a', 'b': 'b'}}), encoding='utf-8')
     output = tmp_path / 'cv'
-    plan = cv.prepare(manifest, output, folds=3, inner_folds=3)
+    plan = cv.prepare(manifest, output, folds=3, inner_folds=3, labels_file=labels)
     # 此 fixture 只模拟一个任务的恢复过程，不执行真实训练；分折完整性另有测试覆盖。
     plan = {**plan, 'folds': plan['folds'][:1]}
     args = SimpleNamespace(
@@ -241,10 +241,10 @@ def test_prepare_records_manual_links_and_excludes_test_related_development(cv_j
     links = args.manifest.parent / 'confirmed.csv'
     links.write_text('left,right\na-0-0.jpg,a-36-0.jpg\n', encoding='utf-8')
     output = args.output / 'manual-links'
-    plan = cv.prepare(args.manifest, output, folds=3, inner_folds=3, group_links=links)
+    plan = cv.prepare(args.manifest, output, folds=3, inner_folds=3, group_links=links, labels_file=args.labels)
     assert plan['identity']['group_links_sha256'] == cv.digest(links)
     assert plan['excluded_test_group_development_images'] == 2
     assert plan['confirmed_group_links'] == 1
     links.write_text('left,right\na-1-0.jpg,a-36-0.jpg\n', encoding='utf-8')
     with pytest.raises(ValueError, match='不同数据'):
-        cv.prepare(args.manifest, output, folds=3, inner_folds=3, group_links=links)
+        cv.prepare(args.manifest, output, folds=3, inner_folds=3, group_links=links, labels_file=args.labels)

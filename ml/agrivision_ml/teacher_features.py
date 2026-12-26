@@ -929,6 +929,9 @@ def main():
         parser.error('--execute needs --approval')
     approval = json.loads(args.approval.read_text(encoding='utf-8'))
     require_approval(approval, current)
+    if args.phase in ("extract", "profile", "fit"):
+        require_training_support(rows_for_plan(root, config), config["labels"],
+                                 context="approved teacher dispatch final train rows")
     output = confined(root, config['output']) / args.phase
     if args.worker:
         from .gpu_queue import gpu_lease
