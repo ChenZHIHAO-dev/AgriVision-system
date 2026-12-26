@@ -453,7 +453,7 @@
     "review_status": "Round1 external diagnostic25/183, then round2 development_seen training; no longer independent final evidence"
   },
   "development_candidate": {
-    "path": "artifacts/experiments/crop-expansion/dinov2-linear-16/bundle",
+    "path": null,
     "labels": 16,
     "active_model_replaced": false,
     "field_verified": false,
@@ -485,8 +485,8 @@
     "status": "trained_reviewable_not_accepted",
     "cloud_test": {
       "status": "completed_and_temporary_service_stopped",
-      "report": "artifacts/experiments/crop-expansion/dinov2-linear-16/cloud-cpu-http.json",
-      "remote_experiment_directory": "/opt/agrivision/artifacts/experiments/crop-expansion/dinov2-linear-16",
+      "report": null,
+      "remote_experiment_directory": null,
       "load_seconds": 5.418634556001052,
       "cpu_latency_ms": {
         "p50": 1818.5954245273024,
@@ -526,13 +526,13 @@
       "carrot": 64,
       "radish": 197
     },
-    "data_entry": "data/README.md",
-    "model_map": "data/MODEL-MAP.md",
-    "inventory": "data/INVENTORY.json"
+    "data_entry": null,
+    "model_map": null,
+    "inventory": null
   },
   "round2_data": {
     "status": "frozen_inputs_evaluated_and_reviewed_root_scope_cloud_admin_preview_released",
-    "entry": "data/crop-identification/expansion/round2/README.md",
+    "entry": null,
     "teacher_fold_old14": {
       "train": 2753,
       "val": 734,
@@ -580,19 +580,19 @@
       "for_selection_or_calibration": false,
       "manifest_sha256": "b9585ff07cad42e8e1621829c96a93a1c567149fa44b94253bd56223c6c62e2a"
     },
-    "source_code_provenance": "data/crop-identification/expansion/round2/data-code-provenance.json",
+    "source_code_provenance": null,
     "active_model_replaced_by_data_work": false,
     "cloud_release_is_separate_reviewed_action": true
   },
   "current_model_location": "deployed cloud API; local artifacts/models/crop-identification is the old14 regression baseline",
   "local_regression_baseline": {
-    "metadata": "artifacts/models/crop-identification/metadata.json",
+    "metadata": null,
     "version": "20261127-003606-internal-preview-20261127052504",
     "classes": 14,
     "correct_779": 734,
     "accuracy_779": 0.9422336328626444,
     "role": "local regression and rollback reference; not current cloud model",
-    "data_index_scope": "data/MODEL-MAP.md and data/INVENTORY.json describe the local filesystem bundles, not live cloud routing"
+    "data_index_scope": null
   },
   "current_deployment": {
     "source_commit": "563259015a87bfa391b16e399ca3290bb7aabd04",
@@ -609,7 +609,7 @@
       "tomato",
       "cucumber"
     ],
-    "reviewed_source": "artifacts/experiments/crop-expansion/round2/preview-audit/evaluation.json",
+    "reviewed_source": null,
     "combined_old14_and_true_root": {
       "images": 861,
       "groups": 437,

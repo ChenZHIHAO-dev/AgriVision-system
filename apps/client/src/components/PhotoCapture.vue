@@ -46,21 +46,17 @@ const recent = computed(() =>
         <view class="photo-panel">
           <view class="camera-stage">
             <view class="capture-upload-area">
-              <view class="diagnosis-visual" aria-label="真实番茄植株与异常叶片放大示意">
+              <view class="diagnosis-visual" aria-label="番茄植株展示与近照拍摄提示">
                 <image
                   class="diagnosis-plant"
                   :src="asset('crop-photos/tomato-plant.jpg')"
                   mode="aspectFill"
                 />
-                <view class="leaf-focus"><view class="leaf-focus-corner" /></view>
-                <view class="magnify-connector" />
-                <image
-                  class="diagnosis-leaf"
-                  :src="asset('diseases/tomato_early_blight.jpg')"
-                  mode="aspectFill"
-                />
+                <view class="diagnosis-leaf" aria-label="拍摄异常部位近照">
+                  <AppIcon name="camera" :size="32" /><text>拍清异常部位</text>
+                </view>
               </view>
-              <text class="camera-visual-caption">番茄照片示例 · 示意异常部位的近照</text>
+              <text class="camera-visual-caption">番茄植株展示 · 请另拍清晰异常近照</text>
               <text class="camera-title">拍照识别作物病症</text>
               <text class="camera-description">对准病症部位，保持清晰、光线充足</text>
               <view class="capture-actions">
@@ -114,17 +110,13 @@ const recent = computed(() =>
                 aria-label="整株拍摄示意"
               /><text>整株环境</text><text>让叶、茎或果实特征完整入镜</text></view
             ><view
-              ><image
-                :src="asset('diseases/tomato_early_blight.jpg')"
-                mode="aspectFit"
-                aria-label="番茄早疫病标签叶片近照"
-              /><text>异常近照</text><text>对准病斑，光线充足、画面清晰</text></view
+              ><view class="guide-symbol" aria-label="异常近照拍摄提示"
+                ><AppIcon name="camera" :size="28" /></view
+              ><text>异常近照</text><text>对准病斑，光线充足、画面清晰</text></view
             ><view
-              ><image
-                :src="asset('diseases/tomato_leaf_mold.jpg')"
-                mode="aspectFit"
-                aria-label="番茄叶霉病标签叶片示例"
-              /><text>补充角度</text><text>识别后可补拍叶背和其他部位</text></view
+              ><view class="guide-symbol" aria-label="补充角度拍摄提示"
+                ><AppIcon name="camera" :size="28" /></view
+              ><text>补充角度</text><text>识别后可补拍叶背和其他部位</text></view
             ></view
           ></view
         >
@@ -280,6 +272,14 @@ const recent = computed(() =>
   flex-direction: column;
   gap: 7px;
   align-items: flex-start;
+}
+.guide-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  background: var(--elevated);
+  border-radius: 8px;
 }
 .guide-steps image {
   width: 100%;
@@ -446,6 +446,14 @@ const recent = computed(() =>
   border-radius: 14px;
 }
 .diagnosis-leaf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  background: var(--elevated);
+  color: var(--muted);
   position: absolute;
   right: 0;
   bottom: 4px;
@@ -453,15 +461,6 @@ const recent = computed(() =>
   height: 116px;
   border: 5px solid var(--surface);
   border-radius: 50%;
-}
-.leaf-focus {
-  position: absolute;
-  left: 82px;
-  top: 76px;
-  width: 46px;
-  height: 46px;
-  border: 2px solid white;
-  border-radius: 10px;
 }
 .magnify-connector {
   position: absolute;

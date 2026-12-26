@@ -2,7 +2,7 @@
  * 作者数据集的标签示例，不是本项目采集的田间确诊照片。
  * path 交给 asset() 解析；展示图片时同时提供 credit、license 与原图来源。
  * observation 只描述可见外观，不能作为病原确认；疾病解释来自独立资料卡。
- * 原有三张番茄照片保留原字节；新增照片仅按比例缩小和压缩，逐图处理见来源清单。
+ * 番茄三类仅保留资料与原来源署名，无配图；其余展示缩略图处理见来源清单。
  */
 export const diseaseExamples = [
   {
@@ -53,38 +53,35 @@ export const diseaseExamples = [
   {
     crop: 'tomato',
     cardId: 'tomato_early_blight',
-    path: 'diseases/tomato_early_blight.jpg',
-    source:
-      'https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Early_blight/0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B%208389.JPG',
+    path: null,
+    source: 'https://github.com/spMohanty/PlantVillage-Dataset',
     credit: 'PlantVillage · Mohanty、Hughes、Salathé',
     license: 'CC BY-SA 3.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
     sourceLabel: 'Tomato___Early_blight',
-    observation: '叶片有多处深褐色斑及局部黄化。',
+    observation: '暂无配图。请结合症状资料与田间观察，不凭病名自行确诊。',
   },
   {
     crop: 'tomato',
     cardId: 'tomato_late_blight',
-    path: 'diseases/tomato_late_blight.jpg',
-    source:
-      'https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Late_blight/0003faa8-4b27-4c65-bf42-6d9e352ca1a5___RS_Late.B%204946.JPG',
+    path: null,
+    source: 'https://github.com/spMohanty/PlantVillage-Dataset',
     credit: 'PlantVillage · Mohanty、Hughes、Salathé',
     license: 'CC BY-SA 3.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
     sourceLabel: 'Tomato___Late_blight',
-    observation: '叶片可见较大褐色坏死区及卷曲。',
+    observation: '暂无配图。请结合症状资料与田间观察，不凭病名自行确诊。',
   },
   {
     crop: 'tomato',
     cardId: 'tomato_leaf_mold',
-    path: 'diseases/tomato_leaf_mold.jpg',
-    source:
-      'https://github.com/spMohanty/PlantVillage-Dataset/blob/7f7ecc7e1eaca78107e3affe7cb5abd9427e139a/raw/color/Tomato___Leaf_Mold/0185befe-f0b5-4848-9677-f33c2237f4e9___Crnl_L.Mold%208729.JPG',
+    path: null,
+    source: 'https://github.com/spMohanty/PlantVillage-Dataset',
     credit: 'PlantVillage · Mohanty、Hughes、Salathé',
     license: 'CC BY-SA 3.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
     sourceLabel: 'Tomato___Leaf_Mold',
-    observation: '叶片可见黄绿相间区域；此图不能单独展示完整的叶背霉层特征。',
+    observation: '暂无配图。请结合症状资料与田间观察，不凭病名自行确诊。',
   },
   {
     crop: 'wheat',

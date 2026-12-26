@@ -1,6 +1,6 @@
 {
   "checked": "2026-11-28",
-  "scope": "Reviewed real-photo knowledge examples; original tomato files retained. Radish examples use TRAIN only.",
+  "scope": "Authorized resized display examples only; three tomato images are not distributed; their source attribution remains.",
   "images": [
     {
       "card_id": "wheat_stripe_rust",
@@ -14,7 +14,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Stripe Rust",
-      "source_local_path": "data/wheat/reference/images/wheat_stripe_rust/henan-yuanyang-15621359/StripeRust 0000024.jpg",
       "source_sha256": "2371cca370f9b54cf5be5bd2cb8e3adc9b1e1919735d3bece204d5da7cf159f8",
       "frontend_sha256": "f847ee606ba02fa07a0e4bc9f1b2d18a397d3e3f50a99972a868de7287130374",
       "source_size": [
@@ -43,7 +42,6 @@
       "license": "CC BY-SA 3.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
       "source_label": "Corn_(maize)___Common_rust_",
-      "source_local_path": "data/maize/sources/plantvillage-maize-color/raw/Corn_(maize)___Common_rust_/RS_Rust 1566.JPG",
       "source_sha256": "5519f4601bd314f1dcb9a80155f90c3ca9b93b5b2de07ebc17fa8eccf5181b18",
       "frontend_sha256": "4e845174556a50cde084daf603925a0cb75ec7584e8591dd52d1bafe5a0be2b6",
       "source_size": [
@@ -75,7 +73,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "LEAF SPOT (EARLY AND LATE)",
-      "source_local_path": "data/peanut/sources/mendeley-x6x5jkk873-v2/raw/LEAF SPOT (EARLY AND LATE)/Leaf Spot (10).jpg",
       "source_sha256": "4a5047d1625f97cd43304dd82b186c02681653d86be5d97aef7d8b87817930a2",
       "frontend_sha256": "463eaed5bd78724c3bcf128daabb8f980504e39c89eb4efaeb6c7e3610a41c9e",
       "source_size": [
@@ -105,7 +102,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Downy Mildew",
-      "source_local_path": "data/cucumber/sources/mendeley-y6d3z6f8z9-v1/raw/Original Image/Downy Mildew/Downy Mildew (10).jpg",
       "source_sha256": "2895110e065510eee7f1e15c70ede07a95a0ca58ed83a313f03fb5b95ed5ad37",
       "frontend_sha256": "df7fd5642a15b703303b965b188f1bb93d52327cdb9f6ac0cde74a82596e3e47",
       "source_size": [
@@ -132,7 +128,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Leaf Rust",
-      "source_local_path": "data/wheat/reference/images/wheat_leaf_rust/henan-yuanyang-15621359/LeafRust 0000018.jpg",
       "source_sha256": "8466772bd28619be2da38ad39303d86c18e5d73118a284d8cb4bcf5bc99ff76e",
       "frontend_sha256": "babf3a0798c4b168befc72acbcc9f952ef522ad9df7de6358ed8dda16ec96018",
       "source_size": [
@@ -161,7 +156,6 @@
       "license": "CC BY-SA 3.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
       "source_label": "Corn_(maize)___Northern_Leaf_Blight",
-      "source_local_path": "data/maize/sources/plantvillage-maize-color/raw/Corn_(maize)___Northern_Leaf_Blight/0079c731-80f5-4fea-b6a2-4ff23a7ce139___RS_NLB 4121.JPG",
       "source_sha256": "83603f7ebab40769cea0148d0ec2cc3d478df8e85dcd77147a624ad02c14c5ed",
       "frontend_sha256": "c56ca2d6051860decc5a61500aa2df91b84c9bdcd9bc80cc34871182a2ab4713",
       "source_size": [
@@ -193,7 +187,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "RUST",
-      "source_local_path": "data/peanut/sources/mendeley-x6x5jkk873-v2/raw/RUST/Rust (100).jpg",
       "source_sha256": "c36a9126b4173eb506e46cdfba84ecced5ef6604cdfd56c885485638e9f2f382",
       "frontend_sha256": "9cd18086e1a325f41ca47e94755102ae80c7cec204f7bb10cd6c7abb3a630f6f",
       "source_size": [
@@ -223,7 +216,6 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Anthracnose",
-      "source_local_path": "data/cucumber/sources/mendeley-y6d3z6f8z9-v1/raw/Original Image/Anthracnose/Anthracnose (101).jpg",
       "source_sha256": "123aac389550bcfd2facdd33ac6cb96dd66aa0322e78b400b07a52a4f133fa7d",
       "frontend_sha256": "9111aee9877d58ada1b1bc3646babdfa39b463ec5493c49c42baeee1124792c5",
       "source_size": [
@@ -256,7 +248,6 @@
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Radish Black leaf spot",
       "source_filename": "IMG_20240108_163628_718.jpg",
-      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/c9f29c3f43d33e66d5d507e50047678cd346bce167bb3c0b12abaceb2627d2a3.jpg",
       "source_sha256": "c9f29c3f43d33e66d5d507e50047678cd346bce167bb3c0b12abaceb2627d2a3",
       "frontend_sha256": "b1b6974dd60d0ec92e2087a9652bf1e068657f5cc5a4bf351d8e9e6d659849aa",
       "source_size": [
@@ -290,7 +281,6 @@
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Radish Downey mildew",
       "source_filename": "IMG_20240108_171531_970.jpg",
-      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/b428205b51c520538120d719df8ab5b67affc305f5508e0ad3c238014c597826.jpg",
       "source_sha256": "b428205b51c520538120d719df8ab5b67affc305f5508e0ad3c238014c597826",
       "frontend_sha256": "b8019c4bc579809054d7d2449f670e5fbd1d06a0b7992572eb96743d9e19c241",
       "source_size": [
@@ -324,7 +314,6 @@
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "source_label": "Radish flea beetle",
       "source_filename": "IMG_20240108_180153_940.jpg",
-      "source_local_path": "data/radish/sources/mendeley-s973cz2jcd-v1/raw/0709bcd5b57f99664c26123a525eb7a1b135e45d4eda93c0f9fae870c1f04a95.jpg",
       "source_sha256": "0709bcd5b57f99664c26123a525eb7a1b135e45d4eda93c0f9fae870c1f04a95",
       "frontend_sha256": "a27f7d17afb67e391e6a80a620e7e25e8ba48774df2918be9ad387d13965cb0f",
       "source_size": [
