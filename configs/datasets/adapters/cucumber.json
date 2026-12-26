@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "cucumber",
+  "task": "disease_classification",
+  "crop": "cucumber",
+  "organ": "leaf",
+  "source_release": "must-be-bound-per-manifest",
+  "columns": {
+    "path": "path",
+    "label": "label",
+    "group": "group",
+    "sha256": "sha256",
+    "split": "split",
+    "organ": "organ"
+  },
+  "class_map": {
+    "cucumber_downy_mildew": "cucumber_downy_mildew",
+    "cucumber_powdery_mildew": "cucumber_powdery_mildew",
+    "cucumber_anthracnose": "cucumber_anthracnose",
+    "cucumber_gummy_stem_blight": "cucumber_gummy_stem_blight",
+    "cucumber_bacterial_wilt": "cucumber_bacterial_wilt",
+    "healthy": "healthy"
+  },
+  "unknown_group": "unknown",
+  "require_parent_and_protection_receipt": true,
+  "training_allowed": false
+}
