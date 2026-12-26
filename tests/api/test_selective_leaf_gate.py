@@ -1,5 +1,7 @@
 """Local opt-in isolation and selective routing on synthetic API evidence only."""
 from pathlib import Path
+import hashlib
+import json
 from types import SimpleNamespace
 from io import BytesIO
 
@@ -60,15 +62,19 @@ def test_explicit_api_setting_forwards_optin_and_only_exposes_loaded_eligible_la
     recognizer = CropRecognizer(settings(tmp_path, admin_hash, allow_experimental_models=True, allow_experimental_leaf_gate=True))
     recognizer.bundle.mkdir(parents=True)
     recognizer.weights.write_bytes(b'synthetic-never-loaded')
-    recognizer.metadata_path.write_text('{}', encoding='utf-8')
     metadata = {'labels': ['maize', 'radish'], 'label_names': {'maize': 'Maize', 'radish': 'Radish'},
-                'version': 'synthetic', 'validated': False, 'threshold': .8, 'margin': .2}
-    monkeypatch.setattr(recognizer, 'metadata', lambda: metadata)
+                'version': 'synthetic', 'validated': False, 'threshold': .8, 'margin': .2,
+                'task': 'crop_identification', 'architecture': 'mobilenet_v3_small', 'input_size': 224,
+                'development_ready': True, 'development_only': False,
+                'weights_sha256': hashlib.sha256(recognizer.weights.read_bytes()).hexdigest()}
+    recognizer.metadata_path.write_text(json.dumps(metadata), encoding='utf-8')
     calls = []
     class FakePredictor:
-        def __init__(self, bundle, device, **options):
-            calls.append(options)
-            self.metadata = metadata
+        def __init__(self, bundle, device, *, allow_experimental_leaf_gate):
+            assert allow_experimental_leaf_gate is True
+            assert bundle == recognizer.bundle
+            calls.append({'allow_experimental_leaf_gate': allow_experimental_leaf_gate})
+            self.metadata = json.loads((bundle / 'metadata.json').read_text(encoding='utf-8'))
             self._leaf_gate_runtime = SimpleNamespace(eligible_crop_labels=('maize',))
         def predict_context(self, _image):
             return {'candidates': [{'id': 'maize', 'score': .99}, {'id': 'radish', 'score': .01}],
