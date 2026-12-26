@@ -31,6 +31,14 @@ python scripts/model_workspace.py --help
 
 CSV、JSON 行数组及 JSONL 共用已有元数据读取器；不扫描图片、不改原件、不重划、不覆写已有输出。`training_allowed` 始终为 `false`，示例配置与规范化成功均不代表真实来源已获准。
 
+### 配置接入示例：河南小麦叶片四标签
+
+`configs/datasets/adapters/wheat-henan-leaf4.json` 通过现有接口声明来源记录 `zenodo:15621359`，按作者标签映射 Powdery Mildew→`wheat_powdery_mildew`、Leaf Rust→`wheat_leaf_rust`、Stripe Rust→`wheat_stripe_rust`、Wheat Leaf→`healthy`。最后一项仅为作者健康代理，不升级为病理阴性。
+
+只增加配置即可复用核心函数和CLI，不新增小麦加载器或修改路由。实际行仍须显式给出匹配器官、合法划分、来源发布字符串及SHA；模板不代填器官，也不赋予训练许可。通用合成检查见 `tests/ml/test_dataset_adapter_sources.py`。
+
+v1当前只检查行来源字符串非空且非占位，尚不将它与配置的来源记录逐项比对；配置也不绑定独立版本号、成员、许可或保护证据摘要。`id/task/crop` 等来源描述及回执要求是声明提示，不是核证。未知组仍为unknown，输出保持 `training_allowed=false` 和未准入。四标签归一化不证明来源已获授权或小麦八类可训，其余类别和全部准入条件仍需另核。
+
 ## 训练与冻结标签
 
 共享训练器按配置冻结预期标签，在实际清理与过滤后检查train的正数支持集合。缺类、空集或意外类会在模型/GPU初始化或拟合前拒绝；验证集不能补训练支持，不自动缩类。

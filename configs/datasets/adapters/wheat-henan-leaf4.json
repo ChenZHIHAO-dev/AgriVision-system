@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "wheat-henan-leaf4-normalization-only",
+  "task": "disease_classification",
+  "crop": "wheat",
+  "organ": "leaf",
+  "source_release": "zenodo:15621359",
+  "columns": {
+    "path": "path",
+    "label": "label",
+    "group": "group",
+    "sha256": "sha256",
+    "split": "split",
+    "organ": "organ"
+  },
+  "class_map": {
+    "Powdery Mildew": "wheat_powdery_mildew",
+    "Leaf Rust": "wheat_leaf_rust",
+    "Stripe Rust": "wheat_stripe_rust",
+    "Wheat Leaf": "healthy"
+  },
+  "unknown_group": "unknown",
+  "require_parent_and_protection_receipt": true,
+  "training_allowed": false
+}
