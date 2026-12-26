@@ -44,20 +44,20 @@
   - `fingerprint-gap.jsonl`：外部评估清单里找不到现成指纹的原件。
   - `freeze.json`：冻结记录，列出目录内其余文件的SHA256和`training_allowed`；只在正式构建时写出，诊断副本没有这个文件。
 - 版本写作`vYYYYMMDD-NN`，新版本不覆盖已发布版本。
-- 训练准入独立于构建：`export`只读导出待独立审核的执行身份，真实独立审核者签发后由`sign`在实际核对的版本目录向`admission.jsonl`追加记录，历史全部保留；已有准入记录的版本禁止用不同输入或`--force`重建，冻结标记不因签发而改写。
-- 准入以按用途核实的来源证据为依据，研究与发布候选分别声明并绑定；来源版本通过显式一对一映射绑定来源表记录及原始证据的内容哈希，缺失、歧义或冲突不放行。证据、执行源码、配置、权重、清单或开发分母变化后须重新独立审核和签发。
+- 训练准入独立于构建：L1按根`AGENTS.md`的许可、可追溯作者标签、防撞与来源/关联组隔离准入，不附加手签。原严格路径的`export`/`sign`及`admission.jsonl`继续保留；历史准入记录不可覆写，有记录版本不以不同输入或`--force`重建，冻结标记不因新分级而改写。
+- 准入以按用途核实的来源证据为依据，研究与发布候选分别声明；来源版本一对一绑定来源表和原始证据哈希，缺失、歧义或冲突不放行。证据、源码、配置、权重、清单或分母变化后按实际分级复核；严格签发路径须重新独立审核，L1不追加旧逐阶段手签。
 - 两入口共用`ml/agrivision_ml/source_evidence.py`的`agrivision-source-evidence/1`契约。调用方配置/显式映射固定`source_version`、`source_release`、`publication_id`和`catalog_record_sha256`（对规范化结构化记录的SHA256，不是来源表文件哈希）；不猜测来源别名或发布身份。来源表行的`source_identity`携带相同三项身份、`publication:{path,sha256}`和`originals_manifest:{path,sha256}`。发布JSON的schema为`agrivision-source-publication/1`，固定相同身份、原件清单引用与`use_evidence`逐用途的非空`path/sha256`列表。原件JSONL逐项固定`source_version/path/sha256`；声明归档时还须绑定`archive/member/archive_sha256`，裁剪时绑定`crop_box`，可用的`source_group/source_url`按原字面保留核对。工作图摘要不能代替已有父原件摘要；不读取原件媒体来补造身份。任一拟用原件、版本、发布身份或预期摘要错绑/缺失时源级失败封闭，按未知处理；多来源合并的目录项不能把一个版本的授权串用到另一版本。
 - `allowed_uses`每个允许项须独立给出`value`、`scope`、`clause_location`、`rights_holder`、`conditions`、`evidence_date`及公开`evidence_file`（字符串或路径列表，兼容`evidence`路径列表和旧`evidence_path`）。同时提供的路径字段须为相同集合且无重复，冲突时无论value为何都拒绝；`evidence_sha256`逐路径的预期SHA256必须齐全，并与该来源固定发布JSON的实际用途证据及显式映射相符，不从当前字节补预期摘要。缺失按未知，不因许可字符串或旧rights_status放行；初始化证据文件存在也不等于许可实质已经核实。
 - 开发资格逐行记录样本ID、排除原因、证据和分母哈希，保留原清单的用途及暴露历史；隔离、待审、未决反对、缺权利或缺有效质量标签证据的行不用于选型评分，空开发集或缺目标类时阻断正式对照。诊断和正式入口共用资格判断；候选采样模拟不构成真实准入。
 - 身份：命名用稳定的小写snake_case；原文件不改名、不复制第二套图片。原件以SHA256标识；样本ID由来源版本、归档成员路径、原件哈希及裁框派生，并保留多来源关系。
 - 清单字段，缺失写`unknown`，不伪造独立组：样本与父图ID；来源版本及定位；许可与用途；SHA256、pHash及算法版本；近重复组、植株或会话组；日期和地块（可用时）；原标签、标准作物/器官/病种及映射版本；拍摄类型、质量、症状；裁框坐标；是否盲审；每票引用及支持/反对/弃权数；审核人或模型版本与时间；裁决依据与原因；标签证据等级；状态；任务用途；split；历史训练、选型、评估的暴露情况及版本。
 - 审核状态与用途分开记录。状态：`pending`待审、`review`待复核、`accepted_proxy`机器支持的来源标签、`verified`有可追溯的人工专业或可靠细标依据、`quarantine`存疑、`excluded`不适用。用途：`train`、`dev`、`calibration`、`test`、`reference`。
-- 可训练的行须同时满足：状态为`accepted_proxy`或`verified`；许可允许；任务与器官匹配；质量合格；语义明确；无未解决冲突；去重和分组通过；未触及保护集；用途为`train`。代理标签单独统计并做去除对照，不作为正式验收的真值。
+- L1可训练行按根`AGENTS.md`核许可、可追溯作者标签、任务/器官匹配、合格质量、无未决冲突、防撞与来源/关联组隔离、保护排除及`train`用途；不因缺模型双票排除有效作者标签。历史状态和票数如实保留，不为通过入口改写为专业真值；代理标签与专业真值分列，正式验收真值另核。
 - 新构建使用版本化的`allowed-uses-v1`规则：`catalog/sources.jsonl`每个`dataset_id`的`allowed_uses`按`local_analysis`、`training`、`distribution`、`deployment`分别声明`value`（`allowed`、`not_allowed`、`unknown`）和`scope`（`research_only`、`production`、`unrestricted`）。每个允许项须有非空的路径、`clause_location`、`rights_holder`、`conditions`、`evidence_date`，并保留`note`说明。路径兼容`evidence_file`、`evidence`和旧`evidence_path`；同时提供时规范化路径集合须相同，重复或冲突一律拒绝，包括unknown/not_allowed项。每用途须有完整`evidence_sha256`预期摘要映射；路径须在根内、现存、摘要相符，并与固定发布记录的该用途证据列表一致。缺字段、缺用途或允许项缺证据均按未知处理，原`rights_status`保留且不构成许可。有效本地分析权不是允许而其他项声明允许时，来源表自相矛盾，停止构建。脚本只读取和校验，不补写权限或从当前字节补预期摘要。
 - 两入口共用`ml/agrivision_ml/source_evidence.py`的`agrivision-source-evidence/1`契约。调用方配置/显式映射固定`source_version`、`source_release`、`publication_id`和`catalog_record_sha256`（对规范化结构化记录的SHA256，不是来源表文件哈希）；不猜测来源别名或发布身份。来源表行的`source_identity`携带相同三项身份、`publication:{path,sha256}`和`originals_manifest:{path,sha256}`。发布JSON的schema为`agrivision-source-publication/1`，固定相同身份、原件清单引用与`use_evidence`逐用途的非空`path/sha256`列表。原件JSONL逐项固定`source_version/path/sha256`；声明归档时还须绑定`archive/member/archive_sha256`，裁剪时绑定`crop_box`，可用的`source_group/source_url`按原字面保留核对。出现`source_path/source_sha256`派生原件字段时调用方必须提供显式`source_root`，缺失不猜工作图根。工作图摘要不能代替已有父原件摘要；不读取原件媒体来补造身份。任一拟用原件、版本、发布身份或预期摘要错绑/缺失时源级失败封闭，按未知处理；多来源合并的目录项不能把一个版本的授权串用到另一版本。
 - `research`要求训练权允许且范围覆盖研究；`production_candidate`要求训练、分发、部署三项均允许且范围为`production`或`unrestricted`，不把覆盖计数当作签发或发布授权。所需用途未知记录`权利待核`，不允许记录`权利不允许`，注明实际阻断用途。配置和`provenance.json`记录权利、审核和来源证据契约版本，构建前先报告类别与来源覆盖；玉米`v20261222-04`的历史等价对照仅用旧规则诊断，不能据此放行当前准入。
 - 先按父图、连拍、同株及近重复的连通组隔离，再划分和增强；不因看过模型分数而移动难例。
-- 逐图判断由多个不看来源标签的模型审核完成并投票：至少两个不同模型明确支持来源标签且没有未解决的反对才保留；逐票记录模型身份、版本和未看来源标签的声明，同模型多轮只计一个模型，轮次名或统一审核者说明不构成独立身份。当前规则`independent-models-v1`还要求绑定样本SHA256（裁剪样本另绑定所选裁框）、带引用、审核者和时间的正向质量通过记录；缺身份、支持不足或质量unknown保持待审/待复核，不进入训练用途。有病症但病种未定、类别疑似冲突的隔离；不自动改标。看起来健康的图片只从病害标签中剔除，合格来源的健康标签保留。历史轮次规则仅供通用入口显式`legacy`加`--allow-invalid`的旧版等价诊断，不能用于当前候选。
+- L1采用可追溯作者标签，不要求两模型支持、固定8+8、独立逐张抽检或方法手签；背景风格或单图风险仅作记录，不作额外阻断。争议、语义不明及质量不合格行隔离，不自动改标。历史`independent-models-v1`双票严格路径和冻结资料保留，不能扩张为所有研究的前置条件，也不能伪造票数绕过旧入口。
 
 ## 检查与记录
 
