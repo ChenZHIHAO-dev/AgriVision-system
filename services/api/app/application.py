@@ -293,9 +293,8 @@ def create_app(settings=None):
             store.put_image(client, case["id"], image_id, normalized)
             model_input = BytesIO(normalized)
         else:
-            folder.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(normalized)
-            model_input = path
+            from .request_transaction import image_input
+            model_input = image_input(path, normalized)
         case["images"].append(
             {
                 "id": image_id,

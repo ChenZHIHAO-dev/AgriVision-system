@@ -1,7 +1,6 @@
 # 单张照片推理和模型包装载入口。服务端复用 Predictor，命令行用它查看模型候选。
 import argparse
 from contextlib import nullcontext
-import hashlib
 import json
 import math
 from io import BytesIO
@@ -15,6 +14,7 @@ from .model import build_model, preprocessing
 from .organ import load_organ_head, unavailable_organ
 from .preprocessing.images import decode_rgb
 from .model_bundle import prediction_read
+from . import model_bundle
 
 
 # 作物种类识别和某作物的病害分类使用不同的标签表。
@@ -217,8 +217,7 @@ class Predictor:
                 expected = config.get(key)
                 if not isinstance(expected, str) or len(expected) != 64:
                     raise ValueError(f"OOD requires {key}")
-                with file.open("rb") as stream:
-                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                actual = model_bundle.artifact_sha256(file)
                 if actual != expected:
                     raise ValueError(f"OOD {key} mismatch")
             name = config.get("feature_layer")

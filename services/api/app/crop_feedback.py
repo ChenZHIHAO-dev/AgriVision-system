@@ -12,6 +12,7 @@ from collections import deque
 from copy import deepcopy
 from threading import Lock
 import uuid
+from .request_transaction import CURRENT
 
 LIMIT = 500
 
@@ -22,6 +23,14 @@ class CropFeedback:
         self._lock = Lock()
 
     def add(self, event):
+        staged=CURRENT.get()
+        if staged is not None:
+            saved=deepcopy(event)
+            staged.effects.append(lambda:self._append(saved))
+            return deepcopy(saved)
+        return self._append(event)
+
+    def _append(self,event):
         with self._lock:
             self.events.append(deepcopy(event))
         return deepcopy(event)

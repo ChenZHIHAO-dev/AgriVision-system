@@ -6,6 +6,12 @@ from pathlib import Path
 import re
 
 
+def artifact_sha256(path):
+    """Full verification by default; an immutable generation may supply proof."""
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 def _linked(path):
     return path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction())
 
@@ -76,7 +82,7 @@ def read_bundle_metadata(directory):
     return read_bundle(directory).metadata
 
 
-def read_bundle(directory, *, previous_identity=None, for_prediction=False):
+def read_bundle(directory, *, previous_identity=None, for_prediction=False, verify_legacy=False):
     directory = _directory(directory)
     legacy = _file(directory, 'metadata.json')
     weights = _file(directory, 'weights.pt')
@@ -84,6 +90,12 @@ def read_bundle(directory, *, previous_identity=None, for_prediction=False):
         content = legacy.read_bytes()
         if not isinstance(json.loads(content.decode('utf-8')), dict):
             raise ValueError('Legacy model metadata must be an object')
+        if verify_legacy:
+            weight_content=weights.read_bytes() if for_prediction else None
+            actual=(hashlib.sha256(weight_content).hexdigest() if weight_content is not None
+                    else artifact_sha256(weights))
+            identity=('legacy-full-sha',hashlib.sha256(content).hexdigest(),actual)
+            return BundleRead(directory,content,identity,weight_content if identity!=previous_identity else None)
         return BundleRead(directory, content, None)
     descriptor = _file(directory, 'bundle.json')
     descriptor_content = descriptor.read_bytes()
