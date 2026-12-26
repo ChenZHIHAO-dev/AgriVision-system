@@ -24,6 +24,7 @@ from .cached_probe_cv import load_plan, select_head, evaluate_head, logits_for, 
 from .experiment_report import save_confusion
 from .probe_diagnostics import confidence_summary
 from .train import _task_metadata
+from .training_support import require_training_support
 
 MODEL = 'vit_base_patch14_reg4_dinov2.lvd142m'
 WEIGHT_URL = 'https://dl.fbaipublicfiles.com/dinov2/dinov2_vitb14/dinov2_vitb14_reg4_pretrain.pth'
@@ -45,6 +46,7 @@ def prepare_fold(args):
     item = next((entry for entry in plan['folds'] if entry['fold'] == args.fold), None)
     if selected is None or item is None:
         raise ValueError('选择的开发折不存在')
+    require_training_support(selected, labels, context="DINO fold after plan filtering")
     if {row['label'] for row in selected} != set(labels):
         raise ValueError('开发折类别与标签表不一致')
     return config, labels, selected, args.cv_root / item['manifest'], original

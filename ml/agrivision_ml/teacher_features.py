@@ -14,6 +14,8 @@ from importlib.metadata import version
 import json
 import os
 from pathlib import Path
+
+from .training_support import require_training_support
 import shutil
 import subprocess
 import sys
@@ -26,7 +28,7 @@ import numpy as np
 
 
 CODE = ('ml/agrivision_ml/teacher_features.py', 'ml/agrivision_ml/review.py', 'ml/agrivision_ml/gpu_queue.py',
-        'ml/agrivision_ml/sampling.py', 'ml/agrivision_ml/preprocessing/images.py',
+        'ml/agrivision_ml/sampling.py', 'ml/agrivision_ml/training_support.py', 'ml/agrivision_ml/preprocessing/images.py',
         'ml/agrivision_ml/preprocessing/image_sources.py')
 
 
@@ -85,6 +87,7 @@ def checked_rows(root, config, rows, planned_sources=None):
         resolved = (data_root / row['path']).resolve()
         if not resolved.is_relative_to(data_root):
             raise ValueError('Image path escapes declared data root')
+    require_training_support(rows, labels, context='teacher checked manifest rows')
     for split in ('train', 'val'):
         selected = [r for r in rows if r['split'] == split]
         if set(r['label'] for r in selected) != set(labels) or len(selected) != config['counts'][split]:
@@ -396,6 +399,9 @@ def memory_check(torch, config):
 
 
 def extract(root, config, phase, output, deadline):
+    rows = rows_for_plan(root, config)
+    if phase in {"extract", "profile"}:
+        require_training_support(rows, config["labels"], context="teacher after source filtering")
     import torch
     from .preprocessing.images import decode_rgb
     from .preprocessing.image_sources import ImageSourceReader
@@ -417,7 +423,6 @@ def extract(root, config, phase, output, deadline):
               'development_only': True, 'final_test_evaluated': False}
     transform = transform_for(config)
     features = {}
-    rows = rows_for_plan(root, config)
     data_root = confined(root, config['data_root'])
     parent_data, parent_rows = parent_features(root, config) if phase == 'extract' and config.get('feature_parent') else ({}, [])
     report['parent_images_reused'] = len(parent_rows)
@@ -788,6 +793,7 @@ def fit(root, config, output, deadline):
     from sklearn.linear_model import LogisticRegression
 
     rows, labels = rows_for_plan(root, config), config['labels']
+    require_training_support(rows, labels, context='teacher head final train rows')
     cached = config.get('feature_input')
     source = confined(root, cached['path']) if cached else confined(root, config['output']) / 'extract/features.npz'
     data = feature_inputs(source, rows, labels, ladder_metadata=bool(cached and cached.get('ladder_metadata')),
