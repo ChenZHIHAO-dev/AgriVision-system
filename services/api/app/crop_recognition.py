@@ -1,13 +1,13 @@
 """Identify the crop independently of disease classifiers and case records."""
 
 import importlib.util
-import json
 import math
 import sys
 from io import BytesIO
 from threading import Lock
 
 from ml.agrivision_ml import architecture_available
+from ml.agrivision_ml.model_bundle import read_bundle
 
 from .schemas import CropCandidate, CropOODEvidence, CropRecognitionResponse
 from .owner_trial import deployment_eligible, is_owner_trial
@@ -27,8 +27,13 @@ class CropRecognizer:
         self._lock = Lock()
 
     def metadata(self):
+        return self._metadata()[0]
+
+    def _metadata(self, *, for_prediction=False):
         try:
-            raw = json.loads(self.metadata_path.read_text(encoding="utf-8"))
+            read = read_bundle(self.bundle, previous_identity=self._cache[0] if self._cache else None,
+                               for_prediction=for_prediction)
+            raw = read.metadata
             labels = raw["labels"]
             names = raw["label_names"]
             temperature = raw.get("temperature", 1.0)
@@ -55,9 +60,9 @@ class CropRecognizer:
                 and importlib.util.find_spec("torch") is not None
                 and importlib.util.find_spec("torchvision") is not None
             )
-            return raw if valid else None
+            return (raw, read) if valid else (None, None)
         except (OSError, ValueError, KeyError, TypeError):
-            return None
+            return None, None
 
     def status(self):
         metadata = self.metadata()
@@ -82,7 +87,7 @@ class CropRecognizer:
         return runtime.eligible_crop_labels if runtime is not None else None
 
     def predict(self, image: BytesIO) -> CropRecognitionResponse:
-        metadata = self.metadata()
+        metadata, read = self._metadata(for_prediction=True)
         if metadata is None:
             return CropRecognitionResponse(status="model_unavailable")
         try:
@@ -90,15 +95,17 @@ class CropRecognizer:
                 sys.path.insert(0, str(self.settings.root))
             from ml.agrivision_ml.inference import Predictor
 
-            stamp = (self.weights.stat().st_mtime_ns, self.metadata_path.stat().st_mtime_ns)
+            metadata_file = self.metadata_path if self.metadata_path.is_file() else self.bundle / "bundle.json"
+            stamp = read.identity if read.identity is not None else (self.weights.stat().st_mtime_ns, metadata_file.stat().st_mtime_ns)
             with self._lock:
                 if self._cache is None or self._cache[0] != stamp:
+                    kwargs = {"_bundle_read": read} if read.identity is not None else {}
                     if getattr(self.settings, "allow_experimental_leaf_gate", False):
                         if not self.settings.allow_experimental_models:
                             raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
-                        candidate = Predictor(self.bundle, self.settings.device, allow_experimental_leaf_gate=True)
+                        candidate = Predictor(self.bundle, self.settings.device, allow_experimental_leaf_gate=True, **kwargs)
                     else:
-                        candidate = Predictor(self.bundle, self.settings.device)
+                        candidate = Predictor(self.bundle, self.settings.device, **kwargs)
                     self._cache = stamp, candidate
                 predictor = self._cache[1]
             if predictor.metadata != metadata:

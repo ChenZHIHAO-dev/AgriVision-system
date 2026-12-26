@@ -1,9 +1,9 @@
 import importlib.util
-import json
 from pathlib import Path
 import sys
 
 from ml.agrivision_ml import architecture_available
+from ml.agrivision_ml.model_bundle import read_bundle, read_bundle_metadata
 from ml.agrivision_ml.detection import DETECTION_TASK, DetectorPredictor, valid_detection_metadata
 
 from .crops import CROP_NAMES
@@ -17,9 +17,15 @@ class ModelRegistry:
         self.cache = {}
 
     def metadata(self, crop):
+        return self._metadata(crop)[0]
+
+    def _metadata(self, crop, *, for_prediction=False):
         path = self.settings.models / crop / "metadata.json"
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            previous = self.cache.get(crop)
+            read = read_bundle(path.parent, previous_identity=previous[0] if previous else None,
+                               for_prediction=for_prediction)
+            raw = read.metadata
             labels = raw["labels"]
             detection = raw.get("task") == DETECTION_TASK
             valid = (
@@ -39,15 +45,15 @@ class ModelRegistry:
                 and 0 < raw.get("threshold", 0) < 1
                 and (detection or 0 <= raw.get("margin", -1) < 1)
             )
-            return raw if valid else None
+            return (raw, read) if valid else (None, None)
         except (OSError, ValueError, KeyError, TypeError):
-            return None
+            return None, None
 
     def unavailable_reason(self, crop):
-        """Why `metadata` rejected an expert; never loads weights or evidence files."""
+        """Why `metadata` rejected an expert; never builds a predictor; v2 verifies its bound weight hash."""
         path = self.settings.models / crop / "metadata.json"
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw = read_bundle_metadata(path.parent)
         except FileNotFoundError:
             return "expert_not_found"
         except (OSError, ValueError):
@@ -82,7 +88,7 @@ class ModelRegistry:
         return statuses
 
     def predict(self, crop, image_path: Path):
-        metadata = self.metadata(crop)
+        metadata, read = self._metadata(crop, for_prediction=True)
         if metadata is None or importlib.util.find_spec("torch") is None:
             return {"status": "needs_model", "title": "图片已保存，识别模型准备中", "candidates": [], "disease_id": None, "model_version": None}
         try:
@@ -90,11 +96,15 @@ class ModelRegistry:
                 sys.path.insert(0, str(self.settings.root))
             from ml.agrivision_ml.inference import Predictor, rejection_indices
             weights = self.settings.models / crop / "weights.pt"
-            stamp = (weights.stat().st_mtime_ns, (weights.parent / "metadata.json").stat().st_mtime_ns)
+            metadata_file = weights.parent / "metadata.json"
+            if not metadata_file.is_file():
+                metadata_file = weights.parent / "bundle.json"
+            stamp = read.identity if read.identity is not None else (weights.stat().st_mtime_ns, metadata_file.stat().st_mtime_ns)
             cached = self.cache.get(crop)
             if cached is None or cached[0] != stamp:
                 predictor = DetectorPredictor if metadata.get("task") == DETECTION_TASK else Predictor
-                cached = (stamp, predictor(weights.parent, self.settings.device))
+                kwargs = {"_bundle_read": read} if read.identity is not None else {}
+                cached = (stamp, predictor(weights.parent, self.settings.device, **kwargs))
                 self.cache[crop] = cached
             if is_owner_trial(metadata) and getattr(cached[1], "metadata", None) != metadata:
                 raise ValueError("Owner trial metadata changed during predictor loading")
