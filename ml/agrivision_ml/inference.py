@@ -14,6 +14,7 @@ import torch
 from .model import build_model, preprocessing
 from .organ import load_organ_head, unavailable_organ
 from .preprocessing.images import decode_rgb
+from .model_bundle import prediction_read
 
 
 # 作物种类识别和某作物的病害分类使用不同的标签表。
@@ -57,14 +58,16 @@ def select_device(value="auto"):
 
 # 模型包需要同一版本的 metadata.json 和 weights.pt。配置决定架构、输出类别顺序和输入大小。
 class Predictor:
-    def __init__(self, bundle: Path, device="auto", *, allow_experimental_leaf_gate=False):
+    def __init__(self, bundle: Path, device="auto", *, allow_experimental_leaf_gate=False, _bundle_read=None):
         if type(allow_experimental_leaf_gate) is not bool:
             raise ValueError("Leaf-gate opt-in must be an explicit boolean")
+        read = prediction_read(bundle, _bundle_read)
+        metadata = read.metadata
         self.bundle = Path(bundle).resolve()
         bundle = self.bundle
-        metadata = json.loads((bundle / "metadata.json").read_text(encoding="utf-8"))
         self._initialize(metadata, device,
-                         lambda: torch.load(bundle / "weights.pt", map_location="cpu", weights_only=True),
+                         lambda: torch.load(BytesIO(read.weights_content) if read.identity is not None else bundle / "weights.pt",
+                                            map_location="cpu", weights_only=True),
                          allow_experimental_leaf_gate=allow_experimental_leaf_gate)
 
     @classmethod

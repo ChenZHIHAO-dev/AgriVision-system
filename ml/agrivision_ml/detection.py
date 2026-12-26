@@ -7,6 +7,8 @@ import math
 import shutil
 from datetime import datetime, timezone
 
+from .model_bundle import prediction_read
+
 DETECTION_TASK = "disease_detection"
 DETECTION_ARCHITECTURE = "fasterrcnn_mobilenet_v3_large_320_fpn"
 DETECTION_ARCHITECTURES = (DETECTION_ARCHITECTURE, "fasterrcnn_resnet50_fpn_v2")
@@ -216,21 +218,27 @@ def detection_result(output, metadata, width, height):
 
 
 class DetectorPredictor:
-    def __init__(self, bundle, device="auto"):
+    def __init__(self, bundle, device="auto", *, _bundle_read=None):
         import torch
         from .inference import select_device
-        self.metadata = json.loads((bundle / "metadata.json").read_text(encoding="utf-8"))
+        read = prediction_read(bundle, _bundle_read)
+        self.metadata = read.metadata
         if not valid_detection_metadata(self.metadata):
             raise ValueError("Invalid lesion detector metadata")
         self.device = select_device(device)
         self.labels = self.metadata["labels"]
         weights = bundle / "weights.pt"
         if self.metadata.get("weights_sha256"):
-            with weights.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != self.metadata["weights_sha256"]:
-                    raise ValueError("Lesion detector weights identity changed")
+            if read.identity is not None:
+                actual = read.identity[2]
+            else:
+                with weights.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            if actual != self.metadata["weights_sha256"]:
+                raise ValueError("Lesion detector weights identity changed")
         self.model = build_detector(self.metadata)
-        self.model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
+        self.model.load_state_dict(torch.load(BytesIO(read.weights_content) if read.identity is not None else weights,
+                                              map_location="cpu", weights_only=True))
         self.model.to(self.device).eval()
 
     def predict(self, path):
