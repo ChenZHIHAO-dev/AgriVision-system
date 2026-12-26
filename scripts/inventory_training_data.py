@@ -5,6 +5,11 @@ from datetime import datetime, timezone, timedelta
 from collections import Counter
 from pathlib import Path
 
+try:
+    from scripts.audit_dataset_layout import manifest_catalog
+except ModuleNotFoundError:
+    from audit_dataset_layout import manifest_catalog
+
 ROOT = Path(__file__).resolve().parents[1]
 STATUS_DOCUMENT = 'docs/model-status.md'
 CURRENT_CROP_BUNDLE = 'artifacts/experiments/crop-expansion/round2/internal-preview'
@@ -317,6 +322,7 @@ def inventory():
           'status':'source acquisition inventory; actual approved role and subset are fixed by corresponding manifest/sources tables'})
     return {'schema_version':2,'generated_at':datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds'),'policy':'Machine index only; never moves images, rewrites splits or registers models. Archived hashes come from the once-verified cleanup manifest and are not rehashed on each index generation. Regenerate with python scripts/inventory_training_data.py.',
       'usage_document':'README.md','status_document':STATUS_DOCUMENT,
+      'manifest_catalog':manifest_catalog(ROOT),
       'history_archive':{'path':'artifacts/history.zip','exists':history.archive.is_file(),'entries':len(history.entries),
         'manifest':'_cleanup/manifest.json'if history.manifest else None,
         'verification_recorded_at':history.manifest.get('verified_at')or history.manifest.get('created_utc')or history.manifest.get('created_at')or history.manifest.get('generated_at'),

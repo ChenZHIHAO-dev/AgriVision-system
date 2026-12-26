@@ -575,3 +575,5 @@ npm run test:frontend
 - 401先重新登录；429等待额度/并发释放；语音503检查`speech.reason`。不要将登录或网络错误解释为模型预测结果。
 
 本项目源码使用 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) 声明的非商业许可。数据、图标、照片、预训练/派生权重分别遵守各自来源授权；保留 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、许可、作者署名和必要来源表，不能因整理文档一并删除。
+
+两项数据索引工具共享 prepared CSV、检测 JSON 和 3.0 JSONL 元数据发现范围。3.0 仅登记元数据，未执行物理路径及跨集隔离核查。
