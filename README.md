@@ -592,3 +592,13 @@ v2 预测器缓存以已验证的完整权重 SHA256 和描述符内容/格式�
 ```
 
 CSV、JSON 行数组及 JSONL 共用已有元数据读取器；不扫描图片、不改原件、不重划、不覆写已有输出。`training_allowed` 始终为 `false`，示例配置与规范化成功均不代表真实来源已获准。
+
+
+EvalCard v2 只汇总功能证据，不给模型科学指标、L2/L3或田间质量背书。`configs/routing/eval_suite.json` 是明确标注的合成契约示例；`evidence_scope=synthetic-only` 的 PASS 仅表示调用者列出的合成检查通过。真实装载、API及视觉调用分别声明 `model-load`、`api-functional`、`vision` 类型，须在调用者本地套件中预先绑定相对 JSON 回执入口及 SHA256，并用 `--evidence-root` 显式限定根。装载另绑定 v2 描述符身份，API另绑定源码快照；缺回执、身份变化或类型降级均不产生真实操作 PASS。回执身份检查不能代替其出具者真实性审查，私有回执和绑定套件不入 Git，工具不启动这些操作。
+
+```powershell
+.venv/Scripts/python.exe -m ml.agrivision_ml.eval_card --suite configs/routing/eval_suite.json --observations <本次合成检查.json> --output <不存在的卡片.json>
+.venv/Scripts/python.exe -m pytest tests/ml/test_eval_card_guard.py tests/ml/test_eval_card_cli.py -q
+```
+
+v1 无类型或仅凭 `passed` 的旧套件须显式迁移到 v2，不自动当成真实证据。卡片保留 `quality_gate_passed=false`、`field_verified=false`、`scientific_metrics=null`；功能失败写出 FAIL 卡片并以非零退出，已有输出不覆写。测试仅生成临时模拟回执，未请求真实服务、加载真实包或付费。
