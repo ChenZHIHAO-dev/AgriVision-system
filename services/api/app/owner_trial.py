@@ -18,6 +18,7 @@ from ml.agrivision_ml.review import has_accepted_reviewer
 
 STAGE = "owner_local_trial"
 _CONTEXT = ContextVar("agrivision_owner_trial", default=None)
+_BOUND_MODELS = ContextVar('agrivision_bound_model_generations', default=())
 _MUTABLE = frozenset({"version", "release_stage", "experimental", "validated", "field_verified",
     "quality_gate_passed", "internal_acceptance_passed", "development_only", "development_ready",
     "owner_local_trial", "leaf_gate"})
@@ -83,7 +84,20 @@ def owner_trial_context(settings, *, purpose="manual"):
 def trial_context_active(settings):
     current = _CONTEXT.get()
     return bool(getattr(settings, "allow_owner_local_trial", False) and current
-                and current[0] == _context_key(settings))
+                and (current[0] == _context_key(settings) or _context_key(settings) in _BOUND_MODELS.get()))
+
+
+@contextmanager
+def owner_trial_binding(settings):
+    """Bind one controlled model directory to the already authenticated runtime."""
+    current=_CONTEXT.get()
+    validate_trial_settings(settings)
+    key=_context_key(settings)
+    if not current or (current[0][0],current[0][2])!=(key[0],key[2]):
+        raise ValueError('A model binding cannot cross application or runtime scope')
+    token=_BOUND_MODELS.set((*_BOUND_MODELS.get(),key))
+    try:yield
+    finally:_BOUND_MODELS.reset(token)
 
 
 def is_owner_trial(metadata):
@@ -240,7 +254,9 @@ class OwnerTrialMiddleware(BaseHTTPMiddleware):
                 403 if viewer else 401, headers={"Cache-Control": "private, no-store", "WWW-Authenticate": "Bearer"})
         if admin:
             with owner_trial_context(self.settings):
-                response = await call_next(request)
+                runtime = getattr(request.app.state, 'verified_runtime', None)
+                response = (await runtime.dispatch(request, call_next) if runtime is not None
+                            else await call_next(request))
         else:
             response = await call_next(request)
         response.headers["Cache-Control"] = "private, no-store"

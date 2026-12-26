@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
+from .request_transaction import for_store
 
 
 class Store:
@@ -28,6 +29,11 @@ class Store:
 
     @contextmanager
     def connection(self):
+        staged=for_store(self.path)
+        if staged is not None:
+            with staged.connection() as db:
+                yield db
+            return
         with self.lock:
             db = sqlite3.connect(self.path, timeout=20)
             db.row_factory = sqlite3.Row
