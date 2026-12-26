@@ -9,7 +9,7 @@ import { Window } from 'happy-dom'
 const compiled = await build({
   stdin: {
     contents:
-      "export * from './apps/client/src/lib/cropChoice.ts'; export * from './apps/client/src/lib/cropCorrection.ts'; export { statusLabel } from './apps/client/src/lib/options.ts'; export { default as RecognitionResult } from './apps/client/src/components/RecognitionResult.vue'; export { default as RecognitionSummary } from './apps/client/src/components/RecognitionSummary.vue'; export { createApp, h, nextTick, ref, isRef } from 'vue'",
+      "export * from './apps/client/src/lib/recognitionGuidance.ts'; export * from './apps/client/src/lib/cropChoice.ts'; export * from './apps/client/src/lib/cropCorrection.ts'; export { statusLabel } from './apps/client/src/lib/options.ts'; export { default as RecognitionResult } from './apps/client/src/components/RecognitionResult.vue'; export { default as RecognitionSummary } from './apps/client/src/components/RecognitionSummary.vue'; export { createApp, h, nextTick, ref, isRef } from 'vue'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -55,6 +55,104 @@ function load() {
     createRequire(import.meta.url),
   )
   return module.exports
+}
+
+for (const [crop, name] of [
+  ['potato', '土豆'],
+  ['radish', '萝卜'],
+  ['carrot', '胡萝卜'],
+]) {
+  test(`${crop}: unready organ capability preserves confirmation and offers local actions without submitting`, async () => {
+    const route = routing({
+      crop_id: crop,
+      crop_name: name,
+      crop_source: 'user_confirmed',
+      organ: 'unknown',
+      organ_status: 'unvalidated',
+      organ_verified: false,
+      stop_reason: 'organ_not_model_certified',
+    })
+    let back = 0,
+      consult = 0,
+      vision = 0
+    const record = caseRecord('needs_leaf_photo', route, 'organ_not_verified')
+    const original = JSON.stringify(record)
+    const view = await render(record, {
+      onBack: () => back++,
+      onConsult: () => consult++,
+      onVision: () => vision++,
+    })
+    try {
+      assert.match(view.host.textContent, new RegExp('已保留你确认的' + name))
+      assert.match(view.host.textContent, /系统暂不能核实照片部位/)
+      assert.equal(view.host.querySelector('[aria-label="确认照片中的作物"]'), null)
+      const local = [...view.host.querySelectorAll('.guidance-actions button')]
+      assert.equal(local.length, 2)
+      local[0].click()
+      local[1].click()
+      assert.equal(back, 1)
+      assert.equal(consult, 1)
+      assert.equal(vision, 0)
+      assert.deepEqual(view.calls, [])
+      assert.equal(JSON.stringify(record), original)
+      assert.equal(view.host.textContent.includes('我确认这是该作物的清晰叶片照片'), false)
+    } finally {
+      await view.close()
+    }
+  })
+  test(`${crop}: per-image uncertain organ differs from unavailable system capability`, async () => {
+    const route = routing({
+      crop_id: crop,
+      crop_name: name,
+      crop_source: 'user_confirmed',
+      organ: 'unknown',
+      organ_source: 'model',
+      organ_status: 'uncertain',
+      organ_verified: false,
+      stop_reason: 'organ_not_model_certified',
+    })
+    const view = await render(caseRecord('needs_leaf_photo', route, 'organ_not_verified'))
+    try {
+      assert.match(view.host.textContent, /本图部位未判明/)
+      assert.match(view.host.textContent, /补拍一张清晰的叶片近照/)
+      assert.equal(view.host.querySelector('.guidance-actions'), null)
+      assert.deepEqual(view.calls, [])
+    } finally {
+      await view.close()
+    }
+  })
+  test(`${crop}: recognized non-leaf and missing expert have distinct explanations`, async () => {
+    const route = routing({
+      crop_id: crop,
+      crop_name: name,
+      crop_source: 'user_confirmed',
+      organ: 'edible_organ',
+      organ_name: '食用部位',
+      organ_source: 'model',
+      organ_status: 'recognized',
+      organ_verified: true,
+      stop_reason: 'organ_not_leaf',
+    })
+    const view = await render(caseRecord('needs_leaf_photo', route, 'leaf_photo_needed'))
+    try {
+      assert.match(view.host.textContent, /仅支持叶片/)
+      view.state.value = caseRecord(
+        'unsupported_crop_disease',
+        {
+          ...route,
+          organ: 'leaf',
+          organ_name: '叶片',
+          stop_reason: 'expert_not_found',
+        },
+        'unsupported_crop_disease',
+      )
+      await view.nextTick()
+      assert.match(view.host.textContent, /当前未提供该作物的病害专家/)
+      assert.deepEqual(view.calls, [])
+    } finally {
+      await view.close()
+    }
+  })
 }
 
 const options = [
@@ -365,7 +463,7 @@ test('an unverified organ check is reported as unavailable verification, with no
   const view = await render(caseRecord('needs_leaf_photo', route, 'organ_not_verified'))
   const { host, calls } = view
   try {
-    assert.equal(host.querySelector('.result-state').textContent.includes('暂无法验证叶片'), true)
+    assert.equal(host.querySelector('.result-state').textContent.includes('暂不能核实部位'), true)
     assert.equal(host.querySelector('.result-state').textContent.includes('请补充叶片近照'), false)
     assert.equal(host.textContent.includes('我确认这是该作物的清晰叶片照片'), false)
     assert.equal(host.querySelector('[aria-label="更正照片中的作物"]'), null)
@@ -676,7 +774,7 @@ test('each photo shows its own stop reason, and an unverified organ check never 
   try {
     assert.deepEqual(
       [...host.querySelectorAll('.receipt-state')].map((item) => item.textContent.trim()),
-      ['暂无法验证叶片', '需叶片近照', '需叶片近照'],
+      ['暂不能核实部位', '需叶片近照', '需叶片近照'],
     )
   } finally {
     await restore()
@@ -1191,4 +1289,81 @@ test('a 401 on reload reaches the error handler as the original error without ap
     await controller.run({ caseId: 'case-one', imageId: 'img', cropId: 'maize' }, '处理中')
     assert.deepEqual(log, [true, 'send', 'reload', 'restored', 'expired', false])
   }
+})
+
+
+for (const [reason, expected] of [
+  ['expert_not_found', '当前未提供'], ['expert_disabled', '已停用'],
+  ['expert_not_permitted', '未获准'], ['expert_unreadable', '无法读取'],
+]) {
+  test(`serialized API ${reason} without expert_ready: single and multi image`, async () => {
+    const route = routing({ stop_reason: reason, organ: 'unknown', organ_verified: false })
+    delete route.expert_ready
+    const record = caseRecord('unsupported_crop_disease', route, reason)
+    const before = JSON.stringify(record)
+    const { recognitionGuidance } = load()
+    const image = record.recognition.image_results[0]
+    assert.match(recognitionGuidance(image).summary, new RegExp(expected))
+    const view = await render(record)
+    try {
+      assert.match(view.host.textContent, new RegExp(expected))
+      assert.equal(view.host.querySelectorAll('.guidance-actions button').length, 2)
+      assert.deepEqual(view.calls, [])
+    } finally { await view.close() }
+    const { restore } = installDom()
+    const { createApp, h, RecognitionSummary } = load()
+    const host = document.createElement('div'); document.body.append(host)
+    const app = createApp({render:()=>h(RecognitionSummary,{result:{...record.recognition,image_count:2,image_results:[image,{...image,image_id:'second',image_index:2}]}})})
+    try {
+      app.mount(host)
+      const states=[...host.querySelectorAll('.receipt-state')].map(x=>x.textContent)
+      assert.deepEqual(states,[0,1].map(()=>reason === 'expert_not_permitted' ? '病害识别暂未开放' : '病害专家未就绪'))
+      assert.equal(host.textContent.includes('本次已确认叶片'), false)
+    } finally { app.unmount(); await restore() }
+    assert.equal(JSON.stringify(record), before)
+  })
+}
+
+test('crop model unavailable is distinct; no-routing preview and unknown reasons retain original hints', async () => {
+  const { recognitionGuidance } = load()
+  const route = routing({crop_id:null,crop_name:'作物待确认',stop_reason:'crop_model_unavailable'})
+  const record = caseRecord('needs_model',route,'crop_model_unavailable')
+  const image = record.recognition.image_results[0]
+  const hint = recognitionGuidance(image)
+  assert.match(hint.title,/作物识别模型/)
+  assert.equal(hint.summary.includes('作物信息已保留'),false)
+  assert.equal(hint.summary.includes('病害专家'),false)
+  assert.equal(recognitionGuidance({...image,routing:null}),null)
+  assert.equal(recognitionGuidance({...image,routing:undefined}),null)
+  assert.equal(recognitionGuidance({...image,quality_issues:['blurred']}),null)
+  assert.equal(recognitionGuidance({...image,status:'unsupported_crop_disease',routing:{...route,crop_id:'maize',stop_reason:'unknown_reason'}}),null)
+  const view=await render(record)
+  try { assert.match(view.host.textContent,/作物识别模型尚未就绪/);assert.deepEqual(view.calls,[]) } finally {await view.close()}
+  const preview=caseRecord('needs_model',null,'needs_model')
+  preview.title='图片已保存，等待模型接入';preview.advice.summary='目前未连接图片识别服务'
+  const original=await render(preview)
+  try {assert.match(original.host.textContent,/目前未连接图片识别服务/);assert.equal(original.host.querySelector('.guidance-actions'),null)} finally {await original.close()}
+})
+
+
+test('mixed multi-image receipt keeps crop failure, no-routing preview and quality hints separate', async () => {
+  const { restore }=installDom()
+  const { createApp,h,RecognitionSummary }=load()
+  const base=caseRecord('needs_model',null,'needs_model').recognition
+  const image=base.image_results[0]
+  const images=[
+    {...image,image_id:'crop',image_index:1,routing:routing({crop_id:null,stop_reason:'crop_model_unavailable'})},
+    {...image,image_id:'preview',image_index:2,title:'图片已保存，等待模型接入',routing:null},
+    {...image,image_id:'quality',image_index:3,title:'照片不清晰',quality_issues:['blurred'],routing:routing({crop_id:null,stop_reason:'crop_model_unavailable'})},
+  ]
+  const host=document.createElement('div');document.body.append(host)
+  const app=createApp({render:()=>h(RecognitionSummary,{result:{...base,summary:'多图分别核对',image_count:3,image_results:images}})})
+  try {
+    app.mount(host)
+    assert.deepEqual([...host.querySelectorAll('.receipt-state')].map(e=>e.textContent),['作物识别未就绪','模型未就绪','模型未就绪'])
+    assert.match(host.textContent,/图片已保存，等待模型接入/)
+    assert.match(host.textContent,/照片不清晰/)
+    assert.equal(host.textContent.includes('病害专家'),false)
+    assert.equal(host.querySelector('.receipt-summary').textContent,'多图分别核对')
+  } finally {app.unmount();await restore()}
 })

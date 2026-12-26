@@ -8,6 +8,7 @@ import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
 import { dateLabel, statusLabel } from '../lib/options'
 import { filterCropOptions, leafConfirmationApplies, type CropOption } from '../lib/cropChoice'
+import { recognitionGuidance } from '../lib/recognitionGuidance'
 const props = defineProps<{
   record: CaseRecord
   receipt?: RecognitionReceipt
@@ -29,6 +30,8 @@ const emit = defineEmits<{
   'confirm-crop': [imageId: string, cropId: string, manualTrial?: boolean, leafConfirmed?: boolean]
   scope: []
   vision: [imageId: string]
+  back: []
+  consult: []
 }>()
 const details = ref(false)
 const visionConsent = ref(false)
@@ -193,6 +196,9 @@ const retryable = computed(
     props.receipt &&
     ['service_error', 'mixed_model_versions', 'model_unavailable'].includes(props.receipt.outcome),
 )
+const guidance = computed(() =>
+  props.record.images.length === 1 ? recognitionGuidance(photoEvidence.value) : null,
+)
 </script>
 <template>
   <view class="recognition-result">
@@ -262,19 +268,29 @@ const retryable = computed(
           }}
         </text>
         <view class="result-state"
-          ><text>{{ statusLabel(record.status, (receipt || record.recognition)?.outcome) }}</text
+          ><text>{{
+            guidance?.state || statusLabel(record.status, (receipt || record.recognition)?.outcome)
+          }}</text
           ><text v-if="record.experimental">实验识别</text></view
         >
         <text v-if="pending" class="correction-pending" role="status">{{ pending }}</text>
         <template v-else>
           <view class="diagnosis-heading"
-            ><text class="diagnosis-name">{{ record.title }}</text
+            ><text class="diagnosis-name">{{ guidance?.title || record.title }}</text
             ><view v-if="score !== null" class="diagnosis-score"
               ><text>{{ (score * 100).toFixed(1) }}<text>%</text></text
               ><text>模型匹配分数</text></view
             ></view
           >
-          <text class="diagnosis-summary">{{ record.advice.summary }}</text>
+          <text class="diagnosis-summary">{{ guidance?.summary || record.advice.summary }}</text>
+          <view v-if="guidance?.systemLimited" class="guidance-actions">
+            <button class="button quiet" :disabled="busy" @click="emit('back')">
+              保留观察并返回
+            </button>
+            <button class="button quiet" :disabled="busy" @click="emit('consult')">
+              主动文字咨询
+            </button>
+          </view>
           <view
             v-if="confirmingCrop"
             class="crop-confirmation"
@@ -432,7 +448,9 @@ const retryable = computed(
           >
           <view class="brief-advice"
             ><text class="advice-title">建议</text
-            ><view v-for="(action, index) in record.advice.actions.slice(0, 3)" :key="action"
+            ><view
+              v-for="(action, index) in (guidance?.actions || record.advice.actions).slice(0, 3)"
+              :key="action"
               ><text>{{ index + 1 }}</text
               ><text>{{ action }}</text></view
             ></view

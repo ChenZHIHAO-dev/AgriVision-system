@@ -4,13 +4,15 @@ import AppIcon from './AppIcon.vue'
 import ContentReference from './ContentReference.vue'
 import type { ImageEvidence, RecognitionReceipt } from '../lib/api'
 import { leafStopReason } from '../lib/cropChoice'
+import { recognitionGuidance } from '../lib/recognitionGuidance'
 defineProps<{ result: RecognitionReceipt; compact?: boolean }>()
 const expanded = ref(false)
 // 每张照片按自己的停止原因显示；只有器官验证未开放的那张不提示补拍。
 function imageState(image: ImageEvidence) {
-  return leafStopReason(image) === 'organ_not_model_certified'
-    ? '暂无法验证叶片'
-    : state(image.status)
+  return (
+    recognitionGuidance(image)?.state ||
+    (leafStopReason(image) === 'organ_not_model_certified' ? '暂无法验证叶片' : state(image.status))
+  )
 }
 function state(status: string) {
   return (
@@ -37,13 +39,17 @@ function state(status: string) {
       ><AppIcon name="image" :size="17" /><text class="strong">图片识别结果</text
       ><text class="receipt-count">{{ result.image_count }} 张照片</text></view
     >
-    <text class="receipt-summary">{{ result.summary }}</text>
+    <text class="receipt-summary">{{
+      result.image_results?.length === 1
+        ? recognitionGuidance(result.image_results[0])?.summary || result.summary
+        : result.summary
+    }}</text>
     <ContentReference kind="recognition" />
     <view v-if="result.image_results?.length" class="receipt-images"
       ><view v-for="image in result.image_results" :key="image.image_id" class="receipt-image-row"
         ><text class="receipt-number">图 {{ image.image_index }}</text
         ><view class="receipt-image-info"
-          ><text>{{ image.title }}</text
+          ><text>{{ recognitionGuidance(image)?.title || image.title }}</text
           ><text v-if="image.quality_issues?.length" class="receipt-issue">{{
             image.quality_issues.join('；')
           }}</text></view
