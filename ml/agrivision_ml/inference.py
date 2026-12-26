@@ -21,6 +21,14 @@ CROP_IDENTIFICATION_TASK = "crop_identification"
 CROP_REJECTION_LABELS = frozenset({"other", "unknown"})
 
 
+def candidates_from_probabilities(scores, labels, names=None):
+    """The candidate precision and stable label-order ties used by API acceptance."""
+    if names is None:
+        names = {label: label for label in labels}
+    return sorted([{"id": label, "name": names[label], "score": round(scores[i], 6)}
+                   for i, label in enumerate(labels)], key=lambda row: row["score"], reverse=True)[:3]
+
+
 # 把拒识标签换成当前模型输出中的下标，供评估、校准或服务判断明确结果。
 def rejection_indices(metadata):
     if "rejection_labels" in metadata:
@@ -52,12 +60,33 @@ class Predictor:
     def __init__(self, bundle: Path, device="auto", *, allow_experimental_leaf_gate=False):
         if type(allow_experimental_leaf_gate) is not bool:
             raise ValueError("Leaf-gate opt-in must be an explicit boolean")
-        self._leaf_gate_runtime = None
         self.bundle = Path(bundle).resolve()
         bundle = self.bundle
+        metadata = json.loads((bundle / "metadata.json").read_text(encoding="utf-8"))
+        self._initialize(metadata, device,
+                         lambda: torch.load(bundle / "weights.pt", map_location="cpu", weights_only=True),
+                         allow_experimental_leaf_gate=allow_experimental_leaf_gate)
+
+    @classmethod
+    def from_package_bytes(cls, metadata_content: bytes, weights_content: bytes, device="cpu"):
+        """Load the caller's verified immutable snapshot without reopening a bundle or sidecar."""
+        if type(metadata_content) is not bytes or type(weights_content) is not bytes:
+            raise ValueError("Package snapshots must be immutable bytes")
+        metadata = json.loads(metadata_content)
+        if metadata.get("ood") is not None:
+            raise ValueError("Snapshot loading does not admit external OOD inputs")
+        instance = cls.__new__(cls)
+        instance.bundle = None
+        instance._initialize(metadata, device,
+                             lambda: torch.load(BytesIO(weights_content), map_location="cpu", weights_only=True),
+                             allow_experimental_leaf_gate=False)
+        return instance
+
+    def _initialize(self, metadata, device, load_state, *, allow_experimental_leaf_gate):
+        self._leaf_gate_runtime = None
         self._inference_lock = RLock()
         self._ood_runtime = None
-        self.metadata = json.loads((bundle / "metadata.json").read_text(encoding="utf-8"))
+        self.metadata = metadata
         self.device = select_device(device)
         self.labels = self.metadata["labels"]
         if len(self.labels) < 2:
@@ -67,12 +96,12 @@ class Predictor:
         self.model = build_model(
             self.metadata["architecture"], len(self.labels), input_size=self.metadata["input_size"],
         )
-        state = torch.load(bundle / "weights.pt", map_location="cpu", weights_only=True)
+        state = load_state()
         self._organ_runtime = load_organ_head(self.model, self.metadata, state)
         self.model.load_state_dict(state)
         if allow_experimental_leaf_gate:
             from .leaf_gate import load_leaf_gate
-            self._leaf_gate_runtime = load_leaf_gate(bundle, self.metadata, state, allow_experimental_leaf_gate=True)
+            self._leaf_gate_runtime = load_leaf_gate(self.bundle, self.metadata, state, allow_experimental_leaf_gate=True)
         self.model.to(self.device).eval()
         # 新包从 metadata 还原等比补边方式；历史包缺少 resize 时沿用原来的拉伸规则。
         self.transform = preprocessing(
@@ -84,6 +113,12 @@ class Predictor:
     def predict(self, path):
         logits, _ = self._forward(path)
         return self._candidates(logits)
+
+    @torch.inference_mode()
+    def probabilities(self, path):
+        """Every class score in label order, for offline evaluation that keeps the full output."""
+        logits, _ = self._forward(path)
+        return (logits/float(self.metadata.get('temperature', 1.0))).softmax(1)[0].cpu().tolist()
 
     @torch.inference_mode()
     def predict_context(self, path):
@@ -143,8 +178,7 @@ class Predictor:
 
     def _candidates(self, logits):
         scores = (logits/float(self.metadata.get('temperature',1.0))).softmax(1)[0].cpu().tolist()
-        names = self.metadata["label_names"]
-        return sorted([{"id": label, "name": names[label], "score": round(scores[i], 6)} for i, label in enumerate(self.labels)], key=lambda row: row["score"], reverse=True)[:3]
+        return candidates_from_probabilities(scores, self.labels, self.metadata["label_names"])
 
     def _load_ood(self):
         from .ood import KNNIndex, ViMScorer

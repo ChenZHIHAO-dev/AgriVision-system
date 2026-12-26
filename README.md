@@ -460,6 +460,38 @@ npm run build:app
 
 上述历史入口绑定各自固定配方，不能直接换数据当通用训练器。实际执行参数、精确批准、资源边界及失败尝试记录随配方和本地执行证据保存；源码/输入变化后旧批准失效。GPU阶段串行，不重置已有实验或下载预算。诊断不构造编码器、不回放图像；无未知队列的任务保持未测，已见病例不恢复独立验收身份。
 
+现网版本的本机代理基线入口是 `scripts/production_baseline.py`，配置在 `configs/models/production-baseline.json`。真实输入访问与运行继续暂停，须由 owner/数据保管者另行明确输入、字段、用途和固定身份并审核。本机脚本不签发授权；配置、许可证字符串和收据里的署名文字都不证明真实批准。操作者须在配置之外显式提供已获独立批准的收据路径及固定 SHA256；`scripts/production_baseline_access.py` 在跟随任何配置、协议或输入路径之前，完整核对收据schema、允许决定、用途、版本、身份、路径及所有角色范围。配置一次读取，先与外部固定摘要比较，再从同一份字节解析；后续摘要与授权上下文复用该快照。代码只检查绑定和范围，不认证保管者本人，不能自行生成收据补齐准入。
+
+plan/freeze缺少成对收据参数时，解析参数即拒绝；load_config缺少对应的合格收据也在任何read/hash/parse前拒绝。不因配置位于仓库或docs/local而先读配置再返回unknown。
+
+输出父目录不授予协议读取权限。收据的 `protocol_access` 须明确 `purpose=current_baseline_protocol`、精确 `read_path`，以及允许创建时的精确 `new_directory`；两路径必须一致。只读准入时 `new_directory` 为 null，不能借此冻结。邻接历史目录和未明确列入的同名 protocol.json 在打开前拒绝，不先读取辨别schema。freeze只独占创建精确的新目录及文件，已有空目录也不认领；旧状态只由已有审计记录表达。
+
+T 池在任何行选择、解析、原表摘要、许可、暴露或类别统计前分流，只引用已批准聚合收据中的池、版本、划分、批准总数、来源身份和既有收据摘要。缺失、重复、失配或用途不明时显示 unknown，完整协议阻断，不填0或回扫原表。A/B 及其 rights/strata/许可证据、模型包和训练血缘须先整体通过收据准入；混合或保护来源只能引用当前独立获准的开放投影，不能先读全表再筛。暴露表只允许 train-only 投影及明确声明的 train-only 来源物料，不自动寻找邻接 sources.csv。旧混合训练清单的血缘摘要只能引用既有批准身份，不重新计算原表摘要。输入/模型/图像访问均按角色检查固定身份，数据读取权限和逐行评估许可分别校验。
+
+评估许可仍由 `evaluation_authorizations` 绑定来源、版本、证据和具体运行范围，并要求行状态明确允许；缺失、歧义、冲突或待核行不能送入模型，零授权在加载前停止。合格图的预处理、预热和正式调用复用同一份校验字节；保留完整原始向量，候选与 API 共用六位小数及稳定排序。病害标签不能用于作物种类评分，缺类/零样本指标写 NA，声明组数不作为独立采集数。协议版本1至4只保留历史审计，装载时先拒绝，不重开其配置或输入；版本5绑定外部访问收据，旧输出不补身份。真实合规版本5协议尚未交付；此前 j 是越界尝试审计，原位隔离保留，不能用于训练、选型或评估。脚本仅用于已授权本机 CPU 代理诊断，不训练、上传、部署或更改现用包，不作为线上实测、验收或发布依据。CPU intra-op 由配置固定，实际 intra-op/interop 写入摘要，interop 和 torchvision/timm 等版本纳入身份检查。
+
+全协议的包身份仍完整校验：权重逐次请求64KiB有界流式摘要，元数据检查上限1MiB；身份缓存仅保留摘要、所需身份字段与血缘，不存整包。plan/freeze/load/report及批次父方不隐式捕获完整权重。显式单项和每个批次子进程传递活跃run，完成全协议校验及现场预检后才捕获当前模型的不可变metadata/weights快照，最多保留这一份；其他模型只有有界身份检查。构造仍从同一快照的BytesIO加载，不再传包路径二读；缺快照或错身份拒绝，不隐式回退读盘。普通Predictor入口和图片/完整向量/六位候选规则保持。
+
+`peak_rss_bytes`仍是进程生命周期高水位，不是模型净内存或云端RSS。新增`before_package_snapshot`/`after_package_snapshot`记录当前包捕获前后，原`before_model_load`/`after_model_load`/`peak`保留；模型前点位已包含当前快照，前置协议/开放数据检查、库、流式缓冲、当前权重快照及反序列化等都可能贡献高水位，不能将两个峰值之差当成当前模型内存差。本次仅静态/假模型验证，不声称任何旧实际指标已错。
+
+```powershell
+# 以下仅说明获准后接口；当前真实命令暂停。收据和摘要须来自独立授权，不能从本配置生成。
+.\.venv\Scripts\python.exe scripts/production_baseline.py plan --assets-root <获准输入检出> --access-approval <获准收据> --access-approval-sha256 <固定摘要>
+# 固定协议到新目录；评分代码有未提交改动时拒绝
+.\.venv\Scripts\python.exe scripts/production_baseline.py freeze --assets-root <同上> --access-approval <同上> --access-approval-sha256 <同上> --output artifacts/experiments/production-baseline/<新目录>
+# 默认仅调度冻结授权计数大于0的A/B项；全零时只计数，不启动模型进程
+.\.venv\Scripts\python.exe scripts/production_baseline.py measure --protocol artifacts/experiments/production-baseline/<目录>/protocol.json --access-approval <同上> --access-approval-sha256 <同上>
+.\.venv\Scripts\python.exe scripts/production_baseline.py report --protocol artifacts/experiments/production-baseline/<目录>/protocol.json --access-approval <同上> --access-approval-sha256 <同上>
+```
+
+默认批次跳过零授权 A/B 项后继续调度有授权项，封存池始终只计数；显式 `--run` 的零授权项仍在加载模型前拒绝，实际执行也保留逐行权限检查。全零批次返回 `count_only`，不创建测量目录或执行记录。含有授权项的批次将状态记入绑定协议身份的 `execution-state.json`，已有记录不覆盖；报告据冻结协议展示零授权的具体原因，据匹配的批次记录区分未启动、失败与中断，没有记录时标为未知，不凭空目录推断。
+
+独立 `measure --run <id>` 在现场预检后按 run 独占创建 `run-execution-<run ID 的 SHA256>.json`，与默认 `batch` 共用成功、失败、中断和输出哈希收尾。同一当前有效协议中，A 执行后可直接启动另一个未执行、未被批次占用的正授权 B，不需要再次 freeze；B 不回写 A 的记录或输出。注册时短暂互斥，防止单项与批次竞争领取；批次的全局 `execution-state.json` 和同 run 的已有记录/输出仍不接管。旧全局 standalone 记录只读保留，其中未归属的 not_started 占位不占用其他 run。报告只读汇总各自记录，不把占位当成真实执行归属。修源码后仍须另版固定协议，这与有效协议内连续启动不同 run 是两件事。
+
+默认批次为子进程显式传入绑定协议路径/指纹、run 与父方归属的一次性 `--parent-token`；子进程只读父执行记录，排他领取后执行，不竞争写父记录。该标记不授予样本评估权限；领取文件保留以阻止重放。没有父标记的单项不会自动变成子进程。独立单项与批次均受同一结果完整性校验，模型前的零授权拒绝不生成执行记录或领取文件。
+
+批次正常退出不等于结果已经核验。报告先采用匹配的失败、中断或运行中记录；双输出文件不能覆盖这些状态。只有执行记录绑定当前协议且正常退出、两份输出哈希与记录相符，且 run/评分提交/完整模型包/开放投影/样本选择身份与冻结开发分母一致，并逐行核对数量、权限与暴露状态、全类别向量、决策、分层指标及时延后，才显示“完成”。这些校验也受相同访问收据约束，不能借报告或摘要核验重开保护表。无匹配执行记录或缺字段的旧输出只作审计，不补写身份，也不只凭文件名或 summary 自述判完成。
+
 大Teacher入口用`--phase profile`、`extract`、`fit`分别生成精确身份；未加`--execute --approval <收据>`时只读取元数据与校验值。DINO-L使用本地timm权重，BioCLIP 2只加载视觉塔；两者不导出重复骨干。`fit`只在train拟合并由固定val选C，最终图像不参与。可选BioCLIP、ONNX依赖放隔离训练环境，普通API不依赖它们。前景掩码是单份可再生缓存；通用saliency不能直接当作已经验证的叶片分割或器官真值。
 
 共享分类训练器可通过`--distillation`读取已审核的JSON配方，须同时使用`--development-only`。配方绑定训练清单、Teacher训练目标NPZ及元数据的SHA，并声明蒸馏温度与三项损失权重；可绑定原Teacher的来源均衡配方，沿用分来源验证选轮。Teacher不驻留GPU，训练投影单独保存，在线仍只加载标准Student的`weights.pt`和`metadata.json`。普通CE默认行为不变；实际训练仍须独立审核数据、配方和预算。
