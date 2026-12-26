@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 
 
@@ -14,26 +15,72 @@ def relative(path: Path, root: Path) -> str:
 
 
 def read_rows(path: Path):
+    if path.suffix == '.jsonl':
+        return [json.loads(line) for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
     if path.suffix == '.json':
         return json.loads(path.read_text(encoding='utf-8-sig'))
     with path.open(encoding='utf-8-sig', newline='') as stream:
         return list(csv.DictReader(stream))
 
 
+MANIFEST_COVERAGE = {
+    'formats': ['prepared*/manifest.csv', 'prepared*/manifest.json (detection)',
+                'datasets/**/manifest.jsonl (3.0)'],
+    'excluded_trees': ['sources','raw','raw_data','images','archive','_downloads','cache','.cache',
+                       'review','reviews','quarantine'],
+    'limits': 'Metadata manifests only; no image byte scan. Unregistered source/evaluation trees and history ZIP are outside this discovery.'}
+
+
+def discover_manifests(data):
+    """Shared metadata discovery, pruning original/image/cache trees before descent."""
+    def linked(path):
+        return path.is_symlink() or (hasattr(path,'is_junction') and path.is_junction())
+    if linked(data):
+        return []
+    found=[]
+    for directory, dirs, files in os.walk(data, followlinks=False):
+        parent=Path(directory)
+        dirs[:]=sorted(d for d in dirs if d.casefold() not in MANIFEST_COVERAGE['excluded_trees']
+                       and not linked(parent/d))
+        if parent.name.startswith('prepared'):
+            found.extend(parent/n for n in ('manifest.csv','manifest.json') if n in files and not linked(parent/n))
+        if ('datasets' in parent.relative_to(data).parts and 'manifest.jsonl' in files
+                and not linked(parent/'manifest.jsonl')):
+            found.append(parent/'manifest.jsonl')
+    return sorted(found)
+
+
+def manifest_catalog(root):
+    """Small common index; declared groups never imply verified independence."""
+    items=[]
+    for path in discover_manifests(root/'data'):
+        rows=read_rows(path)
+        items.append(dict(path=relative(path,root),format=path.suffix,
+            manifest_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),rows=len(rows),
+            labels=dict(Counter(r.get('label',r.get('disease','unknown')) for r in rows)),
+            sources=dict(Counter(r.get('source_version',r.get('source','unknown')) for r in rows)),
+            splits=dict(Counter(r.get('split','unknown') for r in rows)),
+            uses=dict(Counter(r.get('usage','unknown') for r in rows)),
+            independent_collection_groups=None))
+    return {'coverage':MANIFEST_COVERAGE,'manifests':items}
+
+
 def audit(root: Path):
     root = root.resolve()
     data = root / 'data'
-    manifests = sorted(p for p in data.glob('**/prepared/manifest.csv')
-                       if not {'sources', 'archive'}.intersection(p.relative_to(data).parts))
-    detection = data / 'carrot/optima-detection/prepared/manifest.json'
-    if detection.exists():
-        manifests.append(detection)
+    manifests = discover_manifests(data)
     workspaces, errors = [], []
     physical = defaultdict(list)
     hashes = defaultdict(set)
     path_hashes = defaultdict(set)
     for manifest in manifests:
         workspace = relative(manifest.parent, root)
+        if manifest.suffix == '.jsonl':
+            workspaces.append({'workspace':workspace,'task':'declared_3_0_metadata',
+                'manifest':relative(manifest,root),'rows':len(read_rows(manifest)),
+                'physical_checks':'not performed; 3.0 paths require explicitly bound data roots',
+                'independent_collection_groups':None})
+            continue
         report_path = manifest.with_name('manifest.report.json')
         report = json.loads(report_path.read_text(encoding='utf-8-sig')) if report_path.exists() else {}
         if manifest.suffix == '.json':
@@ -117,6 +164,7 @@ def audit(root: Path):
         if len(identities) > 1:
             errors.append({'kind': 'conflicting_image_identity', 'path': path})
     return {'schema_version': 1, 'read_only': True, 'workspaces': workspaces, 'errors': errors,
+            'manifest_coverage':MANIFEST_COVERAGE,
             'shared_image_paths': len(reused), 'cross_workspace_split_reuse': len(cross),
             'cross_workspace_split_examples': dict(list(cross.items())[:10]),
             'declared_identical_bytes_in_multiple_paths': len(copies),
