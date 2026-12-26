@@ -11,7 +11,7 @@ const root = process.cwd()
 const compiled = await build({
   stdin: {
     contents:
-      "export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { crops,mentionedCrops,diseaseModelReady } from './apps/client/src/lib/crops.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { default as Result } from './apps/client/src/components/RecognitionResult.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
+      "export { chatPhotoContext } from './apps/client/src/lib/chatPhoto.ts'; export { crops,mentionedCrops,diseaseModelReady } from './apps/client/src/lib/crops.ts'; export { default as CropIdentificationDialog } from './apps/client/src/components/CropIdentificationDialog.vue'; export { default as ScopeDialog } from './apps/client/src/components/RecognitionScopeDialog.vue'; export { default as PhotoCapture } from './apps/client/src/components/PhotoCapture.vue'; export { default as DiseaseExamples } from './apps/client/src/components/DiseaseExamples.vue'; export { diseaseExamples } from './apps/client/src/lib/diseaseExamples.ts'; export { default as Result } from './apps/client/src/components/RecognitionResult.vue'; export { compactPageHeader, desktopPhotoUpload } from './apps/client/src/lib/platformChrome.ts'; export { createApp, h, ref, nextTick } from 'vue'",
     resolveDir: root,
   },
   bundle: true,
@@ -604,4 +604,87 @@ test('owner manual leaf trial is post-photo, explicit, quality-bound and resets 
     for (const [name, original] of originals)
       original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]
   }
+})
+
+test('dataset originals are absent and no-image disease cards retain reading and attribution', async () => {
+  const window = new Window(),
+    originals = new Map()
+  for (const name of ['window', 'document', 'Element', 'SVGElement', 'HTMLElement', 'Node']) {
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: name === 'window' ? window : window[name],
+    })
+  }
+  const { createApp, h, nextTick, DiseaseExamples, diseaseExamples } = load()
+  const host = document.createElement('div'),
+    opened = [],
+    sources = []
+  document.body.append(host)
+  const cards = diseaseExamples.map((example) => ({
+    id: example.cardId,
+    crop: example.crop,
+    title: example.cardId,
+  }))
+  const app = createApp({
+    render: () =>
+      h(DiseaseExamples, {
+        cards,
+        onOpen: (card) => opened.push(card.id),
+        onSource: (source) => sources.push(source),
+      }),
+  })
+  try {
+    app.mount(host)
+    const removed = ['tomato_early_blight', 'tomato_late_blight', 'tomato_leaf_mold']
+    for (const id of removed) {
+      assert.equal(diseaseExamples.find((example) => example.cardId === id).path, null)
+      await assert.rejects(
+        readFile(path.join(root, 'apps/client/src/static/diseases', id + '.jpg')),
+        { code: 'ENOENT' },
+      )
+    }
+    assert.equal(host.querySelectorAll('.example-no-image').length, 3)
+    assert.equal(host.querySelectorAll('.example-open image').length, 11)
+    assert.equal(
+      host.querySelectorAll('image').length,
+      diseaseExamples.filter((example) => example.path).length,
+    )
+    assert.ok([...host.querySelectorAll('image')].every((image) => image.getAttribute('src')))
+    const card = [...host.querySelectorAll('.example-card')].find((card) =>
+      card.textContent.includes('tomato_early_blight'),
+    )
+    card.querySelector('.example-open').click()
+    card.querySelector('.example-source').click()
+    assert.deepEqual(opened, ['tomato_early_blight'])
+    assert.ok(sources[0].url.includes('PlantVillage-Dataset'))
+    assert.ok(sources[0].title.includes('CC BY-SA 3.0'))
+    const tomato = [...host.querySelectorAll('.examples-filters button')].find(
+      (button) => button.textContent.trim() === '番茄',
+    )
+    tomato.click()
+    await nextTick()
+    assert.equal(host.querySelectorAll('.example-no-image').length, 3)
+    assert.equal(host.querySelectorAll('.example-open image').length, 0)
+  } finally {
+    app.unmount()
+    await window.happyDOM.close()
+    for (const [name, value] of originals)
+      value ? Object.defineProperty(globalThis, name, value) : delete globalThis[name]
+  }
+})
+
+test('capture guidance does not reference removed dataset images', async () => {
+  const source = await readFile(
+    path.join(root, 'apps/client/src/components/PhotoCapture.vue'),
+    'utf8',
+  )
+  for (const filename of [
+    'tomato_early_blight.jpg',
+    'tomato_late_blight.jpg',
+    'tomato_leaf_mold.jpg',
+  ])
+    assert.ok(!source.includes(filename))
+  assert.ok(source.includes('拍清异常部位'))
+  assert.ok(source.includes('guide-symbol'))
 })

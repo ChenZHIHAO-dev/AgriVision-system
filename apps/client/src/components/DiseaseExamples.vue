@@ -35,7 +35,7 @@ function openSource(example: (typeof examples.value)[number]) {
 <template>
   <view v-if="examples.length" class="disease-examples"
     ><text class="examples-title">看看病斑的样子</text
-    ><text class="examples-caption">真实病斑图像参考 · 数据集标签示例，不能单凭外观确诊</text>
+    ><text class="examples-caption">授权缩略图与病害资料 · 作者标签不等于确诊</text>
     <scroll-view scroll-x class="examples-filter-scroll"
       ><view class="examples-filters" role="group" aria-label="病斑示例作物分类"
         ><button
@@ -55,10 +55,13 @@ function openSource(example: (typeof examples.value)[number]) {
         ><view v-for="example in visible" :key="example.cardId" class="example-card"
           ><button hover-class="none" class="example-open" @click="emit('open', example.card)">
             <image
+              v-if="example.path"
               :src="asset(example.path)"
               mode="aspectFill"
               :aria-label="cropNames[example.crop] + '：' + example.observation"
-            /><view
+            /><view v-else class="example-no-image" role="note">
+              <AppIcon name="info" :size="20" /><text>暂无配图 · 可查阅资料</text> </view
+            ><view
               ><text class="example-name">{{ example.card.title }}</text
               ><text class="example-observation">{{ example.observation }}</text
               ><text class="example-read">查阅症状资料</text></view
@@ -67,7 +70,7 @@ function openSource(example: (typeof examples.value)[number]) {
             ><text>{{ example.credit }}</text
             ><view
               ><button hover-class="none" class="example-source" @click="openSource(example)">
-                <AppIcon name="external" :size="14" /><text>原图与署名</text></button
+                <AppIcon name="external" :size="14" /><text>来源与署名</text></button
               ><button
                 hover-class="none"
                 class="example-source"
@@ -86,7 +89,9 @@ function openSource(example: (typeof examples.value)[number]) {
         ></view
       ></scroll-view
     >
-    <text class="examples-credit">照片按原作者标签归类，点击每张图下方查看来源与许可。</text>
+    <text class="examples-credit"
+      >示例沿用作者标签；有图示例可查看缩略图，资料卡保留来源与许可。</text
+    >
   </view>
 </template>
 <style scoped>
@@ -159,6 +164,13 @@ function openSource(example: (typeof examples.value)[number]) {
 }
 .example-open > view {
   padding: 12px 16px 0;
+}
+.example-no-image {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .example-name {
   display: block;
