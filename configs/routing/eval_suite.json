@@ -1,0 +1,11 @@
+{
+  "schema_version": 2,
+  "id": "synthetic-contract-checks",
+  "scope": "functional-only",
+  "required_cases": [
+    {
+      "id": "contract_check",
+      "evidence_kind": "unit-check"
+    }
+  ]
+}
