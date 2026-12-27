@@ -137,6 +137,10 @@ function openCropLookup() {
     requestBusinessLogin('crop')
     return
   }
+  if (mode.value === 'live' && meta.value?.field_trial?.enabled) {
+    openPhotoSources('identify')
+    return
+  }
   cropLookup.value = { busy: false, photo: '', result: null, error: '' }
 }
 function useCropLookup(value: Crop) {
@@ -166,6 +170,9 @@ const meta = ref<Meta | null>(null),
   busy = ref(false),
   busyText = ref(''),
   error = ref('')
+const retentionNotice = computed(() => mode.value === 'live' && meta.value?.field_trial?.enabled
+  ? '仅限授权测试员。上传前将逐图征求同意：受限留存原图、预测和另行提交的反馈，仅供内测复核，不自动入训。外部视觉另行授权，可能计费。'
+  : '')
 const correctionCrops = computed(() => {
   const options: Record<string, CropOption> = {}
   for (const item of crops)
@@ -913,6 +920,34 @@ function choosePhoto(
     },
   })
 }
+async function collectionConsent(): Promise<Record<string, string> | null> {
+  if (mode.value !== 'live' || !meta.value?.field_trial?.enabled) return {}
+  const trial = meta.value.field_trial
+  if (!trial.authorized || !user.value) {
+    showToast('此上传入口仅限获准实地测试员')
+    return null
+  }
+  const userId = user.value.id
+  const accepted = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: '本张照片的内测留存同意',
+      content:
+        '将上传并受限留存本张原图、预测版本及你另行提交的纠错，仅供授权内测复核，不自动入训。请勿上传含人脸、定位或个人资料的图片。结果为内部测试参考，非确诊；这不是外部视觉或付费授权。',
+      confirmText: '同意上传',
+      cancelText: '暂不上传',
+      success: (result) => resolve(result.confirm),
+      fail: () => resolve(false),
+    })
+  })
+  if (
+    !accepted ||
+    mode.value !== 'live' ||
+    user.value?.id !== userId ||
+    !meta.value?.field_trial?.authorized
+  )
+    return null
+  return { retention_consent: trial.retention_consent_version }
+}
 async function startCase() {
   if (businessLoginRequired(mode.value, !!user.value)) {
     requestBusinessLogin('photo')
@@ -920,6 +955,8 @@ async function startCase() {
   }
   const selected = selectedPhoto.value
   if (!selected?.path || busy.value) return
+  const retention = await collectionConsent()
+  if (retention === null || selectedPhoto.value?.path !== selected.path || busy.value) return
   // #ifdef H5
   if (mode.value === 'live' && navigator.onLine === false) {
     waitingForNetwork.value = true
@@ -933,7 +970,7 @@ async function startCase() {
   busyText.value = mode.value === 'preview' ? '正在保存本次观察…' : '正在上传并处理照片…'
   error.value = ''
   try {
-    current.value = await upload('/api/cases', selected.path, {})
+    current.value = await upload('/api/cases', selected.path, retention)
     clearComposer()
     lastPhotoCase.value = current.value
     viewPath.value = showResult(viewPath.value, current.value.id)
@@ -1043,11 +1080,14 @@ function openResultScope() {
 }
 async function addPhoto(path: string) {
   if (!current.value || busy.value) return
+  const caseId = current.value.id
+  const retention = await collectionConsent()
+  if (retention === null || current.value?.id !== caseId || busy.value) return
   scanPhoto.value = path
   busy.value = true
   busyText.value = '正在保存补充照片…'
   try {
-    current.value = await upload(`/api/cases/${current.value.id}/images`, path, {})
+    current.value = await upload(`/api/cases/${caseId}/images`, path, retention)
     await refresh()
     showToast('补充照片已保存')
   } catch (value) {
@@ -1075,7 +1115,8 @@ function openChat() {
 function consultFromResult() {
   if (!current.value) return
   // Only this result action dismisses its inspector; other chat entry points keep their semantics.
-  if (viewPath.value.layers[viewPath.value.layers.length - 1] === 'inspector') viewPath.value = popView(viewPath.value)
+  if (viewPath.value.layers[viewPath.value.layers.length - 1] === 'inspector')
+    viewPath.value = popView(viewPath.value)
   openChat()
 }
 async function startConsultation(selectedCrop: Crop | null = null) {
@@ -1200,6 +1241,9 @@ async function confirmChatPhoto() {
     return
   }
   if (!chatPhoto.value || busy.value) return
+  const photo = chatPhoto.value
+  const retention = await collectionConsent()
+  if (retention === null || chatPhoto.value !== photo || busy.value) return
   if (!current.value || current.value.is_demo) await startConsultation()
   if (!current.value) return
   scanPhoto.value = chatPhoto.value
@@ -1208,6 +1252,7 @@ async function confirmChatPhoto() {
   error.value = ''
   try {
     current.value = await upload(`/api/cases/${current.value.id}/images`, chatPhoto.value, {
+      ...retention,
       stage: photoStage.value,
       variety: photoVariety.value,
     })
@@ -1719,6 +1764,7 @@ function newFromDrawer() {
     <GuidedCamera
       v-if="cameraTarget"
       :purpose="cameraTarget === 'crop' ? 'crop' : 'diagnosis'"
+      :retention-notice="retentionNotice"
       @close="cameraTarget = null"
       @photo="cameraPhoto"
       @album="cameraAlternative('album')"
@@ -2054,6 +2100,7 @@ function newFromDrawer() {
           <view :key="tab" class="page-content" :style="profilePageStyle">
             <template v-if="tab === 'identify'"
               ><PhotoCapture
+                :retention-notice="retentionNotice"
                 :cards="cards"
                 @card="selectedCard = $event"
                 @source="openSource"
@@ -2192,6 +2239,7 @@ function newFromDrawer() {
         :receipt="currentReceipt"
         :busy="busy || visionBusy"
         :pending="cropPending"
+        :field-trial="dataMode() === 'live' && !!meta?.field_trial?.authorized"
         :vision-available="
           dataMode() === 'live' && !!meta?.vision?.enabled && !!meta?.vision?.configured
         "
@@ -2282,6 +2330,7 @@ function newFromDrawer() {
     />
     <view v-if="toast" class="toast" role="status">{{ toast }}</view>
     <AuthDialog
+      :field-trial="!!meta?.field_trial?.enabled"
       v-if="authOpen"
       :reason="authReason"
       :continue-case-id="authIntent?.record?.id"
@@ -3303,4 +3352,16 @@ function newFromDrawer() {
   width: 100%;
 }
 /* #endif */
+</style>
+
+<style scoped>
+.result-footer {
+  display: flex;
+  gap: 12px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.result-footer button {
+  min-height: 44px;
+  flex: 1;
+}
 </style>

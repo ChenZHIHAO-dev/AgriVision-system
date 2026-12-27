@@ -5,6 +5,7 @@ AuthManager 负责凭证与签名，security 负责计数和并发控制；本�
 """
 
 import re
+from contextlib import nullcontext
 
 from fastapi import HTTPException, Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -30,14 +31,21 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self.auth = auth
         self.settings = settings
+        self.field_trial = getattr(auth, "field_trial", None)
         self.limits = RequestLimits()
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path, method = request.url.path, request.method
+        trial = self.field_trial
+        if trial and trial.enabled and not trial.host_allowed(request):
+            return JSONResponse(status_code=403, content={"detail": "此内测入口不接受当前主机或代理来源"})
         if not path.startswith("/api/") or method == "OPTIONS":
             return await call_next(request)
         async def business_response():
-            response = await call_next(request)
+            # Qualification is evaluated on every request, independently from
+            # inference caches. Signed image grants never become login tokens.
+            with trial.context() if trial and trial.authorized(viewer) else nullcontext():
+                response = await call_next(request)
             response.headers["Cache-Control"] = "private, no-store"
             return response
 
@@ -65,6 +73,12 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
                 headers={"WWW-Authenticate": "Bearer", "Cache-Control": "private, no-store"},
             )
         scope = "u_" + viewer["id"] if viewer else image_owner or ""
+        if trial and trial.enabled and not public and not (
+            trial.authorized(viewer) or (image_owner and trial.authorized_id(image_owner.removeprefix("u_")))
+        ):
+            return JSONResponse(status_code=403, content={"detail": "此入口仅限获准实地测试员"})
+        if trial and trial.enabled and method == 'POST' and path == '/api/crop-recognition':
+            return JSONResponse(status_code=409, content={"detail": "内测照片须通过逐图同意的病例上传入口采集"})
         request.state.viewer = viewer
         request.state.owner = scope
         request.state.token = token

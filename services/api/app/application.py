@@ -27,6 +27,8 @@ from .crop_feedback import CropFeedback, correction_event
 from .conversation_policy import apply_context_choices, conversation_scope
 from .crop_recognition import UNRECOGNIZED_LABELS, CropRecognizer
 from .evidence import aggregate_images
+from .field_trial import FieldTrial, CONSENT_VERSION, NOTICE
+from .field_feedback_routes import create_feedback_router
 from .imaging import prepare_image
 from .intake import optional_context_response
 from .crops import DEMO_CARDS
@@ -118,8 +120,9 @@ def create_app(settings=None):
     validate_trial_settings(settings)
     if getattr(settings, "allow_experimental_leaf_gate", False) and not settings.allow_experimental_models:
         raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
+    field_trial = FieldTrial(settings)
     store = CaseRepository(settings.runtime / "agrivision.sqlite3")
-    auth = AuthManager(settings.admin_password_hash, database=store.persistent)
+    auth = AuthManager(settings.admin_password_hash, database=store.persistent, field_trial=field_trial)
     credentials = settings.get_wechat_credentials()
     wechat = WechatLogin(auth, WechatProvider(*credentials) if credentials else None)
     knowledge = Knowledge(settings.root)
@@ -131,11 +134,12 @@ def create_app(settings=None):
     case_locks = {}
     lock_guard = Lock()
 
-    app = FastAPI(title="AgriVision API", version="1.5.0-beta.8")
+    app = FastAPI(title="AgriVision API", version="1.5.0-beta.9")
     app.add_middleware(RequestBodyLimit, max_upload=settings.max_upload)
     # 注册顺序与原实现一致：CORS 在最外层，其次鉴权/额度，再检查请求体。
     app.add_middleware(AccountScopeMiddleware, auth=auth, settings=settings)
     app.state.registry = registry
+    app.state.field_trial = field_trial
     if getattr(settings, "allow_experimental_leaf_gate", False):
         @app.middleware("http")
         async def isolate_selective_leaf_service(request, call_next):
@@ -192,11 +196,23 @@ def create_app(settings=None):
         case.update(aggregate_images(case))
         return case
 
+    def save_case(client, case):
+        store.save(client, case)
+        field_trial.save_predictions(client, case)
+
+    app.include_router(create_feedback_router(
+        policy=field_trial, get_case=get_case, mutation=mutation, knowledge=knowledge,
+        crop_ids=lambda: set(CROP_NAMES) | set((crop_recognizer.status().get('label_names') or {})),
+    ))
+
     def serialize(case, request):
-        return serialize_case(
+        result = serialize_case(
             case, store=store, auth=auth, knowledge=knowledge,
             session_token=request.state.token,
         )
+        if field_trial.enabled:
+            result.update(experimental=True, field_verified=False, trial_notice=NOTICE)
+        return result
 
     def base_case(crop, location="", stage="不清楚", note=""):
         timestamp = now()
@@ -221,7 +237,7 @@ def create_app(settings=None):
             "model_version": None,
         }
 
-    async def read_processed_photo(upload):
+    async def read_processed_photo(upload, *, original=False):
         try:
             content = await upload.read(settings.max_upload + 1)
         finally:
@@ -229,7 +245,8 @@ def create_app(settings=None):
         if len(content) > settings.max_upload:
             raise HTTPException(413, "图片不能超过 8MB，请压缩后重试")
         try:
-            return await run_in_threadpool(prepare_image, content)
+            normalized, quality = await run_in_threadpool(prepare_image, content)
+            return (normalized, quality, content) if original else (normalized, quality)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -284,8 +301,12 @@ def create_app(settings=None):
             raise HTTPException(410, "原始照片已不可用，请重新上传")
         return path
 
-    async def apply_upload(case, upload, client, organ="unknown", *, automatic=False):
-        normalized, quality = await read_processed_photo(upload)
+    async def apply_upload(case, upload, client, organ="unknown", *, automatic=False, retention_consent=None):
+        if field_trial.enabled and retention_consent != CONSENT_VERSION:
+            await upload.close()
+            raise HTTPException(422, '上传前须明确同意内测原图及独立纠错留存用途')
+        processed = await read_processed_photo(upload, original=field_trial.enabled)
+        normalized, quality = processed[:2]
         image_id = uuid.uuid4().hex
         folder = settings.runtime / "images" / case["id"]
         path = folder / (image_id + ".jpg")
@@ -307,6 +328,9 @@ def create_app(settings=None):
                 "automatic_routing": automatic,
             }
         )
+        if field_trial.enabled:
+            case['images'][-1]['retention'] = field_trial.retain_original(client, case['id'], image_id, processed[2])
+            case.update(experimental=True, field_verified=False, field_trial=True)
         if quality["issues"]:
             prediction = {
                 "status": "needs_retake",
@@ -319,6 +343,8 @@ def create_app(settings=None):
             prediction = await classify_photo(case, model_input, automatic=automatic, organ=organ,
                 expected_crop=case["crop"] if len(case["images"]) > 1 else None)
         prediction.setdefault("organ", organ)
+        if field_trial.enabled:
+            prediction.update(experimental=True, field_verified=False, field_trial=True)
         update_photo_scope(case, case["images"][-1], prediction)
         # The record shows the latest photo's result, not a mix with the earlier photos' fields.
         replace_result(case, prediction)
@@ -368,6 +394,9 @@ def create_app(settings=None):
             "product_count": len([p for p in knowledge.products if p.approved]),
             "max_upload_mb": 8,
             "mode": "local-development",
+            "field_trial": {"enabled": field_trial.enabled, "authorized": field_trial.authorized(request.state.viewer),
+                            "experimental": True, "field_verified": False,
+                            "retention_consent_version": CONSENT_VERSION, "notice": NOTICE},
             "chat_models": ["deepseek-flash", "deepseek-v4-pro"],
             "thinking_supported": True,
             "document_types": ["txt", "md", "pdf", "docx"],
@@ -422,7 +451,7 @@ def create_app(settings=None):
                 "disease_id": disease,
             }
         )
-        store.save(client, case)
+        save_case(client, case)
         return serialize(case, request)
 
     @app.post("/api/crop-recognition", response_model=CropRecognitionResponse)
@@ -440,11 +469,13 @@ def create_app(settings=None):
         stage: str = Form(default="不清楚", max_length=40),
         note: str = Form(default="", max_length=2000),
         organ: PhotoOrgan = Form(default="unknown"),
+        retention_consent: str | None = Form(default=None),
         x_client_id: str = Header(default=""),
     ):
         client = owner(x_client_id)
-        case = await apply_upload(base_case(crop, location, stage, note), file, client, organ, automatic=crop is None)
-        store.save(client, case)
+        case = await apply_upload(base_case(crop, location, stage, note), file, client, organ,
+                                  automatic=crop is None, retention_consent=retention_consent)
+        save_case(client, case)
         seed_photo_transcript(case, store=store, knowledge=knowledge)
         return serialize(case, request)
 
@@ -461,7 +492,7 @@ def create_app(settings=None):
                 "variety": body.variety,
             }
         )
-        store.save(client, case)
+        save_case(client, case)
         return serialize(case, request)
 
     @app.get("/api/cases/{case_id}")
@@ -485,7 +516,7 @@ def create_app(settings=None):
                 fields["conversation_title"] = " ".join(body.conversation_title.split())
             apply_context_choices(case, fields)
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return serialize(case, request)
 
     @app.post("/api/cases/{case_id}/images")
@@ -496,6 +527,7 @@ def create_app(settings=None):
         stage: str | None = Form(default=None, max_length=40),
         variety: str | None = Form(default=None, max_length=80),
         organ: PhotoOrgan = Form(default="unknown"),
+        retention_consent: str | None = Form(default=None),
         x_client_id: str = Header(default=""),
     ):
         with mutation(case_id):
@@ -520,8 +552,9 @@ def create_app(settings=None):
                 case["stage"] = stage
             if variety is not None:
                 case["variety"] = variety
-            case = await apply_upload(case, file, owner(x_client_id), organ, automatic=crop is None)
-            store.save(x_client_id, case)
+            case = await apply_upload(case, file, owner(x_client_id), organ, automatic=crop is None,
+                                      retention_consent=retention_consent)
+            save_case(x_client_id, case)
             return serialize(case, request)
 
     def trial_admin(request):
@@ -701,7 +734,7 @@ def create_app(settings=None):
                                original_request_id=original_request_id)
             case.update(aggregate_images(case))
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return serialize(case, request)
 
     @app.delete("/api/cases/{case_id}/images/{image_id}")
@@ -750,7 +783,9 @@ def create_app(settings=None):
                 )
                 case.pop("evidence", None)
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
+            if field_trial.enabled:
+                field_trial.erase_image(x_client_id, case_id, image_id)
             return serialize(case, request)
 
     @app.post("/api/cases/{case_id}/retry")
@@ -793,7 +828,7 @@ def create_app(settings=None):
                 replace_result(case, prediction)
             case.update(aggregate_images(case))
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return serialize(case, request)
 
     @app.post(
@@ -826,7 +861,7 @@ def create_app(settings=None):
             item.update({"id": uuid.uuid4().hex, "created_at": now()})
             case.setdefault("documents", []).append(item)
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return serialize(case, request)
 
     @app.delete(
@@ -850,7 +885,7 @@ def create_app(settings=None):
                 if document["id"] != attachment_id
             ]
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
 
     @app.get("/api/cases/{case_id}/images/{image_id}")
     def image(request: Request, case_id: str, image_id: str, access_token: str = ""):
@@ -927,7 +962,7 @@ def create_app(settings=None):
                 case.pop("pending_question", None)
                 store.add_message(case_id, assistant)
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return assistant
 
     @app.post(
@@ -1018,7 +1053,7 @@ def create_app(settings=None):
                 assistant["request_id"] = body.request_id
             store.add_exchange(case_id, user_message, assistant)
             case["updated_at"] = now()
-            store.save(x_client_id, case)
+            save_case(x_client_id, case)
             return assistant
 
     @app.post("/api/cases/{case_id}/vision", status_code=201, dependencies=[Depends(require_account)])
@@ -1060,7 +1095,7 @@ def create_app(settings=None):
                 # Persist the auxiliary conversation only; do not replace classifier
                 # crop/status/disease, confidence, admission or quality-gate fields.
                 case["updated_at"] = now()
-                store.save(x_client_id, case)
+                save_case(x_client_id, case)
                 vision_audit(event_id, "completed", answer)
                 return assistant
         except HTTPException as error:
@@ -1079,6 +1114,8 @@ def create_app(settings=None):
             # Only generated image paths referenced by this owned case are removed.
             for img in case["images"]:
                 (folder / (img["id"] + ".jpg")).unlink(missing_ok=True)
+                if field_trial.enabled:
+                    field_trial.erase_image(x_client_id, case_id, img['id'])
             if folder.is_dir() and not any(folder.iterdir()):
                 folder.rmdir()
             return
