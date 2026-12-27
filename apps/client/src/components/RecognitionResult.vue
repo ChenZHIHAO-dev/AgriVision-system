@@ -4,6 +4,7 @@ import AppIcon from './AppIcon.vue'
 import RecognitionSummary from './RecognitionSummary.vue'
 import DetectedPhoto from './DetectedPhoto.vue'
 import ContentReference from './ContentReference.vue'
+import FieldFeedback from './FieldFeedback.vue'
 import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
 import { dateLabel, statusLabel } from '../lib/options'
@@ -21,6 +22,7 @@ const props = defineProps<{
   // 作物确认或纠正提交后、收到回应前显示的文字；此时旧结果不显示。
   pending?: string
   visionAvailable?: boolean
+  fieldTrial?: boolean
 }>()
 const emit = defineEmits<{
   photo: [id?: string]
@@ -34,6 +36,13 @@ const emit = defineEmits<{
   consult: []
 }>()
 const details = ref(false)
+const selectedPhoto = ref('')
+const selectedIndex = computed(() =>
+  Math.max(
+    0,
+    props.record.images.findIndex((image) => image.id === photoEvidence.value?.image_id),
+  ),
+)
 const visionConsent = ref(false)
 const correctingCrop = ref(false)
 const cropQuery = ref('')
@@ -51,11 +60,12 @@ const percent = (value?: number | null) =>
   value === undefined || value === null ? '' : Math.round(value * 100) + '%'
 // 作物可信、等待用户确认；排名靠前的作物不会被自动提交。
 const confirmingCrop = computed(
-  () => props.record.status === 'awaiting_crop_confirmation' && !!routing.value?.crop_id,
+  () => photoEvidence.value?.status === 'awaiting_crop_confirmation' && !!routing.value?.crop_id,
 )
 const choosingCrop = computed(
   () =>
-    props.record.status === 'needs_crop_confirmation' && !!routing.value?.crop_candidates.length,
+    photoEvidence.value?.status === 'needs_crop_confirmation' &&
+    !!routing.value?.crop_candidates.length,
 )
 const cropChoices = computed(() => filterCropOptions(props.cropOptions || [], cropQuery.value))
 const leafConfirmationAllowed = computed(() => {
@@ -69,12 +79,14 @@ const leafConfirmationAllowed = computed(() => {
 })
 // 作物不可信时直接给出可搜索的列表，不默认提交排在前面的作物。
 const cropListOpen = computed(
-  () => correctingCrop.value || leafConfirmationAllowed.value || choosingCrop.value,
+  () => correctingCrop.value || leafConfirmationAllowed.value || choosingCrop.value || (props.fieldTrial && confirmingCrop.value),
 )
 const manualTrialOpen = ref(false)
 const leafConfirmed = ref(false)
 const photoEvidence = computed(() => {
-  const id = props.record.images[props.record.images.length - 1]?.id
+  const id = props.record.images.some((image) => image.id === selectedPhoto.value)
+    ? selectedPhoto.value
+    : props.record.images[props.record.images.length - 1]?.id
   return (props.receipt || props.record.recognition)?.image_results?.find(
     (image) => image.image_id === id,
   )
@@ -123,6 +135,19 @@ watch([() => props.record.id, resultCount], () => {
   correctingCrop.value = false
   cropQuery.value = ''
 })
+watch(
+  () => props.record.id,
+  () => {
+    selectedPhoto.value = ''
+  },
+)
+function selectPhoto(id: string) {
+  if (props.busy) return
+  selectedPhoto.value = id
+  correctingCrop.value = false
+  cropQuery.value = ''
+  visionConsent.value = false
+}
 function sendVision() {
   const imageId = photoEvidence.value?.image_id
   if (
@@ -185,10 +210,8 @@ function confirmManualTrial(id: string) {
   }
 }
 const score = computed(() =>
-  props.record.images.length === 1 &&
-  props.record.status === 'identified' &&
-  props.record.candidates.length
-    ? props.record.candidates[0].score
+  photoEvidence.value?.status === 'identified' && photoEvidence.value.candidates.length
+    ? photoEvidence.value.candidates[0].score
     : null,
 )
 const retryable = computed(
@@ -196,12 +219,16 @@ const retryable = computed(
     props.receipt &&
     ['service_error', 'mixed_model_versions', 'model_unavailable'].includes(props.receipt.outcome),
 )
-const guidance = computed(() =>
-  props.record.images.length === 1 ? recognitionGuidance(photoEvidence.value) : null,
-)
+const guidance = computed(() => recognitionGuidance(photoEvidence.value))
 </script>
 <template>
   <view class="recognition-result">
+    <view v-if="fieldTrial && !record.is_demo" class="sample-note"
+      >内部实地测试参考 · 非确诊 · 未经田间认证。逐图核对并独立反馈。</view
+    >
+    <text v-if="photoEvidence" class="selected-photo-label"
+      >第 {{ selectedIndex + 1 }} / {{ record.images.length }} 张照片</text
+    >
     <view v-if="record.is_demo" class="sample-note">演示样例 · 不是对用户照片的识别</view>
     <view
       v-if="visionAvailable && !record.is_demo && photoEvidence"
@@ -224,14 +251,23 @@ const guidance = computed(() =>
     </view>
     <view class="recognition-layout">
       <view class="result-photo-area"
-        ><button class="result-image" aria-label="查看症状图片" @click="emit('photo')">
-          <DetectedPhoto :src="imageUrl(record)" :evidence="photoEvidence" /></button
+        ><button
+          class="result-image"
+          aria-label="放大当前照片"
+          @click="emit('photo', photoEvidence?.image_id)"
+        >
+          <DetectedPhoto
+            :src="imageUrl(record, photoEvidence?.image_id)"
+            :evidence="photoEvidence"
+          /></button
         ><view v-if="record.images.length > 1" class="photo-strip"
           ><button
             v-for="(image, index) in record.images"
             :key="image.id"
-            :aria-label="'查看第' + (index + 1) + '张照片'"
-            @click="emit('photo', image.id)"
+            :aria-label="'选择第' + (index + 1) + '张照片'"
+            :aria-pressed="photoEvidence?.image_id === image.id"
+            :disabled="busy"
+            @click="selectPhoto(image.id)"
           >
             <image :src="imageUrl(record, image.id)" mode="aspectFill" /><text>{{
               index + 1
@@ -244,7 +280,7 @@ const guidance = computed(() =>
       >
       <view class="result-copy">
         <text v-if="routing?.crop_id" class="photo-route">
-          <template v-if="confirmingCrop">照片可能是</template>{{ routing.crop_name
+          <template v-if="confirmingCrop && !fieldTrial">照片可能是</template>{{ routing.crop_name
           }}<template v-if="routing.crop_source === 'model' && routing.crop_score != null">
             （作物判断分数 {{ percent(routing.crop_score) }}）</template
           >
@@ -269,14 +305,22 @@ const guidance = computed(() =>
         </text>
         <view class="result-state"
           ><text>{{
-            guidance?.state || statusLabel(record.status, (receipt || record.recognition)?.outcome)
+            guidance?.state ||
+            statusLabel(
+              photoEvidence?.status || record.status,
+              (receipt || record.recognition)?.outcome,
+            )
           }}</text
           ><text v-if="record.experimental">实验识别</text></view
         >
         <text v-if="pending" class="correction-pending" role="status">{{ pending }}</text>
         <template v-else>
           <view class="diagnosis-heading"
-            ><text class="diagnosis-name">{{ guidance?.title || record.title }}</text
+            ><text class="diagnosis-name">{{
+              guidance?.title ||
+              (record.images.length === 1 ? record.title : photoEvidence?.title) ||
+              record.title
+            }}</text
             ><view v-if="score !== null" class="diagnosis-score"
               ><text>{{ (score * 100).toFixed(1) }}<text>%</text></text
               ><text>模型匹配分数</text></view
@@ -292,7 +336,7 @@ const guidance = computed(() =>
             </button>
           </view>
           <view
-            v-if="confirmingCrop"
+            v-if="confirmingCrop && !fieldTrial"
             class="crop-confirmation"
             role="group"
             aria-label="确认照片中的作物"
@@ -317,7 +361,7 @@ const guidance = computed(() =>
               </button>
             </view>
           </view>
-          <view v-if="choosingCrop" class="crop-confirmation">
+          <view v-if="choosingCrop && !fieldTrial" class="crop-confirmation">
             <text>暂不能确认作物。请从列表中选择，不会自动采用排在前面的作物。</text>
             <view
               ><button
@@ -343,10 +387,28 @@ const guidance = computed(() =>
             </button>
             <view
               v-if="cropListOpen"
-              class="crop-confirmation"
+              class="crop-confirmation field-crop-group"
               role="group"
               aria-label="更正照片中的作物"
             >
+              <view
+            v-if="fieldTrial && routing?.crop_candidates?.length"
+            class="crop-confirmation"
+            aria-label="作物候选前两项"
+          >
+            <text>作物候选 Top2 · 分数不是正确率</text>
+            <view
+              ><button
+                v-for="item in routing.crop_candidates.slice(0, 2)"
+                :key="item.id"
+                class="button quiet"
+                :disabled="busy"
+                @click="pickCrop(item.id)"
+              >
+                {{ item.name }} {{ percent(item.score) }}
+              </button></view
+            >
+          </view>
               <template v-if="leafConfirmationAllowed">
                 <text class="crop-score-note"
                   >叶片确认只对当前照片和你选中的作物有效，换作物后需要重新勾选。</text
@@ -365,6 +427,7 @@ const guidance = computed(() =>
                   }}
                 </button>
               </template>
+              <text v-if="fieldTrial" class="crop-score-note">更换作物或选择不确定：完整列表如下，确认只作用于当前照片。</text>
               <input
                 v-model="cropQuery"
                 class="crop-search"
@@ -373,7 +436,7 @@ const guidance = computed(() =>
                 aria-label="搜索作物"
                 confirm-type="search"
               />
-              <view>
+              <view class="crop-actions">
                 <button
                   v-for="item in cropChoices"
                   :key="item.id"
@@ -413,7 +476,7 @@ const guidance = computed(() =>
             </button>
             <view
               v-if="manualTrialAllowed && manualTrialOpen"
-              class="crop-confirmation"
+              class="crop-confirmation field-crop-group"
               role="group"
               aria-label="手动试用叶病模型"
             >
@@ -442,6 +505,13 @@ const guidance = computed(() =>
               已按你确认的作物与叶片试用模型，原自动判断记录继续保留。
             </text>
           </view>
+          <FieldFeedback
+            v-if="fieldTrial && photoEvidence && !record.is_demo"
+            :case-id="record.id"
+            :image-id="photoEvidence.image_id"
+            :busy="busy"
+            :crops="cropOptions || []"
+          />
           <ContentReference kind="recognition" />
           <text v-if="score !== null" class="score-explanation"
             >分数用于比较候选类别，不代表确诊概率。</text
@@ -816,4 +886,34 @@ const guidance = computed(() =>
     font-size: 10px;
   }
 }
+</style>
+
+<style scoped>
+.selected-photo-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  margin: 12px 0;
+}
+.photo-strip button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--accent, #26734d);
+  border-color: var(--accent, #26734d);
+}
+.recognition-result button {
+  min-height: 44px;
+}
+.recognition-result {
+  padding-bottom: 20px;
+}
+.guidance-actions,
+.crop-confirmation > view {
+  gap: 10px;
+}
+</style>
+
+<style scoped>
+.field-crop-group { flex-direction: column; gap: 12px; }
+.crop-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.photo-strip { padding: 3px; }
+@media (max-width: 760px) { .result-image { height: 145px; } .photo-metadata, .photo-metadata > button { font-size: 12px; } }
 </style>

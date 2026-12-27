@@ -24,7 +24,7 @@ const compiled = await build({
       name: 'photo-context-components',
       setup(builder) {
         builder.onLoad({ filter: /[\\/]lib[\\/]api\.ts$/ }, () => ({
-          contents: 'export const imageUrl=()=>""',
+          contents: 'export const imageUrl=()=>""; export const request=()=>Promise.reject(new Error("not enabled in this fixture"))',
           loader: 'js',
         }))
         builder.onLoad({ filter: /\.vue$/ }, async ({ path: filename }) => {

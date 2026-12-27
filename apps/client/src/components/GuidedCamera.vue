@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { syncModalInert } from '../lib/modal'
-defineProps<{ purpose: 'crop' | 'diagnosis' }>()
+defineProps<{ purpose: 'crop' | 'diagnosis'; retentionNotice?: string }>()
 const emit = defineEmits<{ close: []; photo: [path: string]; album: []; system: [] }>()
 const ready = ref(false),
   failed = ref(false),
@@ -293,6 +293,7 @@ onUnmounted(() => {
       }}</text
       ><button class="system-camera-action" @click="leave('system')">打开系统相机</button></view
     >
+    <cover-view v-if="retentionNotice" class="camera-retention-notice">{{ retentionNotice }}</cover-view>
     <cover-view class="camera-controls"
       ><cover-view
         class="camera-album"
@@ -316,6 +317,9 @@ onUnmounted(() => {
     /></cover-view>
   </view>
 </template>
+<style scoped>
+.camera-retention-notice { position: absolute; top: calc(80px + env(safe-area-inset-top)); left: 16px; right: 16px; padding: 12px; white-space: normal; background: #111e; color: #fff; border-radius: 12px; font-size: 13px; line-height: 1.7; z-index: 4; }
+</style>
 <style scoped>
 .guided-camera {
   position: fixed;

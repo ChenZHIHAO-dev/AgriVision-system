@@ -230,6 +230,14 @@ export interface VoiceTranscript {
   processing_seconds: number
 }
 export interface Meta {
+  field_trial?: {
+    enabled: boolean
+    authorized: boolean
+    experimental: true
+    field_verified: false
+    retention_consent_version: string
+    notice: string
+  }
   vision?: {
     enabled: boolean
     configured: boolean

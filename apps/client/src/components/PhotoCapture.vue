@@ -15,6 +15,7 @@ const props = defineProps<{
   lastResult?: CaseRecord | null
   desktopWeb?: boolean
   pausedUpload?: string
+  retentionNotice?: string
 }>()
 const emit = defineEmits<{
   card: [card: KnowledgeCard]
@@ -59,6 +60,7 @@ const recent = computed(() =>
               <text class="camera-visual-caption">番茄植株展示 · 请另拍清晰异常近照</text>
               <text class="camera-title">拍照识别作物病症</text>
               <text class="camera-description">对准病症部位，保持清晰、光线充足</text>
+              <text v-if="retentionNotice" class="capture-retention-note">{{ retentionNotice }}</text>
               <view class="capture-actions">
                 <button
                   class="button primary capture-primary"
@@ -155,6 +157,9 @@ const recent = computed(() =>
     <text class="photo-tip">识别后可继续补充叶背和整株照片，帮助了解实际情况。</text>
   </view>
 </template>
+<style scoped>
+.capture-retention-note { display: block; margin: 12px 0; padding: 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.8; color: var(--ink); }
+</style>
 <style scoped>
 .photo-page {
   width: 100%;

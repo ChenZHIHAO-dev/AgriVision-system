@@ -32,8 +32,17 @@ def hash_admin_password(password: str) -> str:
     return f"{HASH_PREFIX}:{salt.hex()}:{_password_digest(password, salt).hex()}"
 
 
+def verify_password_hash(value, password):
+    match = ADMIN_HASH_FORMAT.fullmatch(value)
+    if match is None or not 1 <= len(password) <= 64:
+        return False
+    salt, digest = (bytes.fromhex(part) for part in match.groups())
+    return hmac.compare_digest(digest, _password_digest(password, salt))
+
+
 class AuthManager:
-    def __init__(self, admin_password_hash: str = "", *, database: Store):
+    def __init__(self, admin_password_hash: str = "", *, database: Store, field_trial=None):
+        self.field_trial = field_trial
         configured_hash = admin_password_hash.strip()
         self.sessions = SessionStore(database, hashlib.sha256(configured_hash.encode()).hexdigest())
         self.signing_key = self.sessions.signing_key
@@ -48,6 +57,10 @@ class AuthManager:
         )
 
     def login(self, username, password, remember=False):
+        if self.field_trial and self.field_trial.enabled:
+            result = self.field_trial.login(username, password, remember, verify_password_hash)
+            if result is not None:
+                return result
         if not self.password_hashes:
             raise RuntimeError("管理员登录尚未配置，请联系维护人员")
         valid_password = False
@@ -69,12 +82,18 @@ class AuthManager:
 
     def verify(self, token):
         key = hashlib.sha256(token.encode()).hexdigest()
-        return dict(ADMIN_USER) if self.sessions.active(key) else self.members.active_user(key)
+        return self.verify_digest(key)
+
+    def verify_digest(self, key):
+        user = dict(ADMIN_USER) if self.sessions.active(key) else self.members.active_user(key)
+        return user or (self.field_trial.verify(key) if self.field_trial else None)
 
     def logout(self, token):
         key = hashlib.sha256(token.encode()).hexdigest()
         self.sessions.revoke(key)
         self.members.revoke(key)
+        if self.field_trial and self.field_trial.enabled:
+            self.field_trial.logout(key)
 
     def member_login(self, user, remember=False):
         token = secrets.token_urlsafe(40)
@@ -85,6 +104,8 @@ class AuthManager:
 
     @staticmethod
     def account_provider(user):
+        if user["role"] == "tester":
+            return "field-trial"
         return "wechat-mini-program" if user["role"] == "member" else ACCOUNT_PROVIDER
 
     def format_user(self, user, token):
@@ -125,7 +146,7 @@ class AuthManager:
             owner, stored_case, stored_image, expires, session_key = json.loads(
                 base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
             )
-            user = dict(ADMIN_USER) if self.sessions.active(session_key) else self.members.active_user(session_key)
+            user = self.verify_digest(session_key)
             return (
                 owner
                 if user is not None

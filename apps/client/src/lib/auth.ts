@@ -17,7 +17,7 @@ export interface User {
   id: string
   username: string
   name: string
-  role: 'member' | 'admin'
+  role: 'member' | 'admin' | 'tester'
   preview?: boolean
   phone_masked?: string | null
   avatar_url?: string | null

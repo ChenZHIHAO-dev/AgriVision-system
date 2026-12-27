@@ -6,10 +6,13 @@ import WechatLogin from './WechatLogin.vue'
 // #endif
 import { auth, type AuthSuccess } from '../lib/auth'
 import { dataMode } from '../lib/api'
-const props = withDefaults(defineProps<{ reason?: string; continueCaseId?: string }>(), {
-  reason: '',
-  continueCaseId: '',
-})
+const props = withDefaults(
+  defineProps<{ reason?: string; continueCaseId?: string; fieldTrial?: boolean }>(),
+  {
+    reason: '',
+    continueCaseId: '',
+  },
+)
 const emit = defineEmits<{ close: []; success: [result: AuthSuccess] }>()
 const preview = dataMode() === 'preview'
 const maintenanceLogin = ref(false)
@@ -95,7 +98,7 @@ async function usePreview() {
   </UiDialog>
   <!-- #ifdef MP-WEIXIN -->
   <WechatLogin
-    v-else-if="!maintenanceLogin"
+    v-else-if="!maintenanceLogin && !fieldTrial"
     :reason="reason"
     :continue-case-id="continueCaseId"
     @close="close"
@@ -107,8 +110,11 @@ async function usePreview() {
     v-else
     class="auth-dialog"
     :focus-target="focusTarget"
-    title="管理员登录"
-    :subtitle="reason || '当前测试版本仅开放管理员账号。'"
+    :title="fieldTrial ? '授权测试员登录' : '管理员登录'"
+    :subtitle="
+      reason ||
+      (fieldTrial ? '仅限维护者明确授权的内测账户，不开放注册。' : '当前测试版本仅开放管理员账号。')
+    "
     @close="close"
   >
     <view v-if="error" class="inline-alert danger-alert" role="alert">{{ error }}</view>

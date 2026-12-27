@@ -309,6 +309,39 @@ const labels = (host) =>
     item.textContent.trim(),
   )
 
+test('photo selection changes per-image controls and clears consent and unsaved crop choices', async () => {
+  const record = caseRecord('awaiting_crop_confirmation', routing())
+  record.images.push({ id: 'photo-two', quality: { issues: [] } })
+  record.recognition.image_results.push({
+    ...record.recognition.image_results[0],
+    image_id: 'photo-two',
+    image_index: 2,
+    routing: routing({ crop_id: 'wheat', crop_name: '小麦' }),
+  })
+  const emitted = []
+  const view = await render(record, {
+    fieldTrial: true,
+    visionAvailable: true,
+    onVision: (id) => emitted.push(id),
+  })
+  try {
+    const box = () => view.host.querySelector('.vision-consent [role=checkbox]')
+    box().click()
+    await view.nextTick()
+    view.host.querySelector('[aria-label="选择第1张照片"]').click()
+    await view.nextTick()
+    assert.match(view.host.querySelector('.selected-photo-label').textContent, /1 \/ 2/)
+    assert.equal(box().getAttribute('aria-checked'), 'false')
+    assert.match(view.host.querySelector('.photo-route').textContent, /玉米/)
+    view.host.querySelector('[aria-label="作物候选前两项"] button').click()
+    await view.nextTick()
+    assert.equal(view.calls[0][0], 'photo-one')
+    assert.deepEqual(emitted, [])
+  } finally {
+    await view.close()
+  }
+})
+
 test('external vision is opt-in for one selected photo and resets when the photo changes', async () => {
   const record = caseRecord('awaiting_crop_confirmation', routing())
   const emitted = []
