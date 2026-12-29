@@ -1,6 +1,14 @@
-# 宛田观叶 · AgriVision
+<p align="center">
+  <img src="docs/images/agrivision-logo.png" alt="宛田观叶 · AgriVision 标志：取景框中的作物叶穗" width="144" height="144" />
+</p>
 
-把作物照片、观察记录和农业知识放在一起，从拍下一片叶子到知道下一步该做什么。
+<h1 align="center">宛田观叶 · AgriVision</h1>
+
+<p align="center">把作物照片、观察记录和农业知识放在一起，从拍下一片叶子到知道下一步该做什么。</p>
+
+<p align="center">
+  <a href="#五分钟体验">开始体验</a> · <a href="#产品预览">看看界面</a> · <a href="#开发入口">开发指南</a>
+</p>
 
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm_Noncommercial-267a5d)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-267a5d)](requirements-lock.txt)
@@ -14,6 +22,8 @@
 [产品预览](#产品预览) · [能做什么](#能做什么) · [五分钟体验](#五分钟体验) · [开发入口](#开发入口) · [开源边界声明](#开源边界声明)
 
 ## 产品预览
+
+首页标志沿用[项目既有品牌设计](apps/client/branding/wan-nong-logo-v1.png)，仅等比例缩小压缩。原品牌文件于 2026-11-26 首次入库（非设计创作日期）。
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/mobile-chat-preview.png" />
