@@ -5,11 +5,12 @@ import RecognitionSummary from './RecognitionSummary.vue'
 import DetectedPhoto from './DetectedPhoto.vue'
 import ContentReference from './ContentReference.vue'
 import FieldFeedback from './FieldFeedback.vue'
-import type { CaseRecord, RecognitionReceipt, Source } from '../lib/api'
+import type { AdminTrialCrop, CaseRecord, KnowledgeCard, RecognitionReceipt, Source } from '../lib/api'
 import { imageUrl } from '../lib/api'
 import { dateLabel, statusLabel } from '../lib/options'
 import { filterCropOptions, leafConfirmationApplies, type CropOption } from '../lib/cropChoice'
 import { recognitionGuidance } from '../lib/recognitionGuidance'
+import { adminLeafApplies, latestImagePrediction, lowConfidenceReference } from '../lib/adminFieldTrial'
 const props = defineProps<{
   record: CaseRecord
   receipt?: RecognitionReceipt
@@ -19,6 +20,9 @@ const props = defineProps<{
   manualTrialCrops?: { id: string; name: string }[]
   // 仅本机 live 模式的管理员试用：器官检查未经认证时可勾选“这是清晰的叶片照片”。
   leafConfirmation?: boolean
+  adminTrialCrops?: AdminTrialCrop[]
+  feedbackContext?: string
+  knowledgeCards?: KnowledgeCard[]
   // 作物确认或纠正提交后、收到回应前显示的文字；此时旧结果不显示。
   pending?: string
   visionAvailable?: boolean
@@ -55,7 +59,7 @@ const draftCropName = computed(
 )
 // 只有带就绪试用专家的作物才会带叶片确认标记；其余作物不带，避免误报专家未就绪。
 const leafTrialCrops = computed(
-  () => new Set((props.manualTrialCrops || []).map((item) => item.id)),
+  () => new Set([...(props.manualTrialCrops || []).map((item) => item.id), ...(props.adminTrialCrops || []).map((item) => item.crop)]),
 )
 const percent = (value?: number | null) =>
   value === undefined || value === null ? '' : Math.round(value * 100) + '%'
@@ -72,10 +76,10 @@ const cropChoices = computed(() => filterCropOptions(props.cropOptions || [], cr
 const leafConfirmationAllowed = computed(() => {
   const photo = props.record.images.find((item) => item.id === photoEvidence.value?.image_id)
   return (
-    !!props.leafConfirmation &&
     !!photo &&
     photo.quality?.issues?.length === 0 &&
-    leafConfirmationApplies(routing.value)
+    ((!!props.adminTrialCrops?.length && adminLeafApplies(photoEvidence.value)) ||
+      (!!props.leafConfirmation && leafConfirmationApplies(routing.value)))
   )
 })
 // 作物不可信时直接给出可搜索的列表，不默认提交排在前面的作物。
@@ -93,6 +97,14 @@ const photoEvidence = computed(() => {
   )
 })
 const routing = computed(() => photoEvidence.value?.routing)
+const latestVersion = computed(() => latestImagePrediction(props.record, photoEvidence.value?.image_id))
+const lowReference = computed(() => props.legacyApi ? null : lowConfidenceReference(
+  props.record, photoEvidence.value?.image_id, props.adminTrialCrops || [],
+))
+const adminDeclaration = computed(() => !!props.adminTrialCrops?.length)
+const declarationRequired = computed(() => adminDeclaration.value && leafConfirmationAllowed.value &&
+  (props.adminTrialCrops || []).some(item => item.crop === draftCrop.value))
+
 const manualTrialAllowed = computed(() => {
   if (!props.ownerManualTrial || props.record.is_demo || !props.manualTrialCrops?.length)
     return false
@@ -127,7 +139,8 @@ watch([() => props.record.id, () => photoEvidence.value?.image_id, manualTrialAl
   leafConfirmed.value = false
 })
 // 叶片确认只对当前这张照片和选中的作物有效；换照片、换作物或结果更新后要重新勾选。
-watch([() => props.record.id, () => photoEvidence.value?.image_id, resultCount], () => {
+watch([() => props.record.id, () => photoEvidence.value?.image_id, resultCount,
+  () => JSON.stringify(props.adminTrialCrops)], () => {
   cropLeafConfirmed.value = false
   draftCrop.value = ''
 })
@@ -180,10 +193,12 @@ function pickCrop(id: string) {
     cropLeafConfirmed.value = false
     return
   }
+  if (declarationRequired.value && !cropLeafConfirmed.value) return
   confirmCrop(id, cropLeafConfirmed.value)
 }
 function confirmDraft() {
-  if (draftCrop.value && !props.busy) confirmCrop(draftCrop.value, cropLeafConfirmed.value)
+  if (draftCrop.value && !props.busy && (!declarationRequired.value || cropLeafConfirmed.value))
+    confirmCrop(draftCrop.value, cropLeafConfirmed.value)
 }
 function toggleCropCorrection() {
   correctingCrop.value = !correctingCrop.value
@@ -222,6 +237,32 @@ const retryable = computed(
     ['service_error', 'mixed_model_versions', 'model_unavailable'].includes(props.receipt.outcome),
 )
 const guidance = computed(() => recognitionGuidance(photoEvidence.value))
+// Case advice may still describe a different image while this image awaits confirmation.
+// Disease-specific case text and citations are usable only for an identified matching result.
+const currentAdvice = computed(() => {
+  const photo = photoEvidence.value
+  const matchingResult = photo?.status === 'identified' &&
+    (props.record.images.length === 1 ||
+      (!!photo.disease_id && photo.disease_id === props.record.disease_id && props.record.status === 'identified'))
+  if (matchingResult && !guidance.value) return props.record.advice
+  const diseaseId = photo?.disease_id || latestVersion.value?.disease_id
+  const cropId = photo?.routing?.crop_id || latestVersion.value?.crop
+  const card = photo?.status === 'identified' && diseaseId
+    ? props.knowledgeCards?.find(item => item.id === diseaseId && (!cropId || item.crop === cropId))
+    : undefined
+  if (card) return { summary: card.summary, actions: card.actions, sources: card.sources, products: [] }
+  // Keep the existing single-image offline/no-routing hint, without disease citations.
+  if (props.record.images.length === 1 && photo?.status === 'needs_model' &&
+      !photo.routing && !props.fieldTrial && !props.adminTrialCrops?.length)
+    return { ...props.record.advice, products: [], sources: [] }
+  return {
+    summary: guidance.value?.summary || photo?.title || '本张照片尚未形成独立病害判断，请先核对当前图。',
+    actions: guidance.value?.actions || ['核对当前照片的作物、部位与逐图回执，或主动文字咨询。'],
+    products: [],
+    sources: [],
+  }
+})
+
 </script>
 <template>
   <view class="recognition-result">
@@ -328,7 +369,18 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
               ><text>模型匹配分数</text></view
             ></view
           >
-          <text class="diagnosis-summary">{{ guidance?.summary || record.advice.summary }}</text>
+          <text class="diagnosis-summary">{{ currentAdvice.summary }}</text>
+          <view v-if="lowReference" class="crop-confirmation low-reference" role="note" aria-label="本张低置信疑似参考">
+            <text class="strong">疑似参考 Top3 · 原识别仍为低置信拒识</text>
+            <text>仅供管理员内测观察，非确诊、未经田间认证；原预测与拒识原因保留，分数不是正确率。</text>
+            <view v-for="item in lowReference.candidates?.slice(0, 3)" :key="item.id" class="reference-score">
+              <text>{{ item.name }}</text><text>{{ (item.score * 100).toFixed(1) }}%</text>
+            </view>
+            <text>专家版本：{{ lowReference.model_version }}</text>
+          </view>
+          <text v-if="adminDeclaration && latestVersion?.routing?.organ_source === 'user_confirmed' && latestVersion?.routing?.organ_verified === false" class="crop-score-note">
+            本张按管理员人工叶片声明处理；不是模型器官认证，原器官判断继续保留。
+          </text>
           <view v-if="guidance?.systemLimited" class="guidance-actions">
             <button class="button quiet" :disabled="busy" @click="emit('back')">
               保留观察并返回
@@ -424,8 +476,8 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
                   {{ cropLeafConfirmed ? '✓ ' : ''
                   }}{{
                     draftCrop
-                      ? `我确认这是${draftCropName}的清晰叶片照片（本机试用）`
-                      : '先选择作物，再确认这是它的清晰叶片照片（本机试用）'
+                      ? `我确认这是${draftCropName}的清晰叶片照片（${adminDeclaration ? '管理员内测声明，非器官验证' : '本机试用'}）`
+                      : `先选择作物，再确认这是它的清晰叶片照片（${adminDeclaration ? '管理员内测声明，非器官验证' : '本机试用'}）`
                   }}
                 </button>
               </template>
@@ -457,7 +509,7 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
                 <button
                   v-if="leafConfirmationAllowed && draftCrop"
                   class="button primary"
-                  :disabled="busy"
+                  :disabled="busy || (declarationRequired && !cropLeafConfirmed)"
                   @click="confirmDraft"
                 >
                   确认{{ draftCropName }}并识别
@@ -512,6 +564,8 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
             v-if="fieldTrial && photoEvidence && !record.is_demo"
             :case-id="record.id"
             :image-id="photoEvidence.image_id"
+            :expected-request-id="latestVersion?.request_id"
+            :context-key="feedbackContext"
             :busy="busy"
             :crops="cropOptions || []"
           />
@@ -522,14 +576,14 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
           <view class="brief-advice"
             ><text class="advice-title">建议</text
             ><view
-              v-for="(action, index) in (guidance?.actions || record.advice.actions).slice(0, 3)"
+              v-for="(action, index) in currentAdvice.actions.slice(0, 3)"
               :key="action"
               ><text>{{ index + 1 }}</text
               ><text>{{ action }}</text></view
             ></view
           >
-          <view v-if="record.advice.products.length" class="matched-products"
-            ><view v-for="product in record.advice.products" :key="product.id"
+          <view v-if="currentAdvice.products.length" class="matched-products"
+            ><view v-for="product in currentAdvice.products" :key="product.id"
               ><text>{{ product.name }}</text
               ><text>{{ product.instructions }}</text
               ><button
@@ -561,10 +615,10 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
           >
             {{ details ? '收起识别详情' : '查看识别详情' }}<text>{{ details ? '−' : '＋' }}</text>
           </button>
-          <view v-if="record.advice.sources.length" class="brief-sources"
+          <view v-if="currentAdvice.sources.length" class="brief-sources"
             ><text>参考资料</text
             ><button
-              v-for="source in record.advice.sources"
+              v-for="source in currentAdvice.sources"
               :key="source.url"
               @click="emit('source', source)"
             >
@@ -577,6 +631,9 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
   </view>
 </template>
 <style scoped>
+.reference-score { display: flex; justify-content: space-between; gap: 16px; }
+.low-reference { display: grid; gap: 10px; line-height: 1.7; overflow-wrap: anywhere; }
+
 .correction-pending {
   display: block;
   margin: 14px 0 22px;

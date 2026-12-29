@@ -45,7 +45,17 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
             # Qualification is evaluated on every request, independently from
             # inference caches. Signed image grants never become login tokens.
             with trial.context() if trial and trial.authorized(viewer) else nullcontext():
-                response = await call_next(request)
+                try:
+                    response = await call_next(request)
+                except BaseException:
+                    if trial and trial.enabled and scope:
+                        try:
+                            trial.reconcile_retention(request.app.state.store, owner=scope or None)
+                        except Exception:
+                            # A durable reservation still names every original;
+                            # startup/operator recovery can finish after storage returns.
+                            pass
+                    raise
             response.headers["Cache-Control"] = "private, no-store"
             return response
 

@@ -16,6 +16,7 @@ STOP_REASONS = {
     "crop_ood_uncalibrated": "crop_out_of_scope",
     "crop_ood": "crop_out_of_scope",
     "crop_uncertain": "crop_not_confirmed",
+    "crop_rejection_label": "crop_out_of_scope",
     "crop_mismatch": "crop_not_confirmed",
     # No expert, a disabled expert and an expert this caller may not load are different states.
     "expert_not_found": "expert_not_found",
@@ -42,7 +43,7 @@ def stop_reason(routing):
 
 
 def routing_decision(recognition, registry, *, override=None, label_names=None, expected_crop=None,
-                     selective_leaf_labels=None, auto=True, organ_override=None):
+                     selective_leaf_labels=None, auto=True, organ_override=None, preserve_crop_rejection=False):
     data = recognition if isinstance(recognition, dict) else recognition.model_dump()
     candidates = [item for item in data.get("candidates", []) if item["id"] not in UNRECOGNIZED_LABELS]
     crop_id = override or (data.get("crop_id") if data.get("status") == "recognized" else None)
@@ -99,15 +100,17 @@ def routing_decision(recognition, registry, *, override=None, label_names=None, 
     # A named crop does not stand in for a crop model that failed: the stop names
     # the failure instead of the unverified leaf check. Only an administrator's
     # request with a leaf confirmation goes on.
-    if not leaf_confirmation and data.get("status") == "service_error":
+    if (preserve_crop_rejection or not leaf_confirmation) and data.get("status") == "service_error":
         return outcome("model_error", "作物识别暂时不可用，照片已保存", "crop_service_error")
-    if not leaf_confirmation and data.get("status") == "model_unavailable":
+    if (preserve_crop_rejection or not leaf_confirmation) and data.get("status") == "model_unavailable":
         return outcome("needs_model", "作物识别模型尚未就绪，照片已保存", "crop_model_unavailable")
+    if preserve_crop_rejection and (data.get('candidates') or [{}])[0].get('id') in UNRECOGNIZED_LABELS:
+        return outcome("uncertain", "照片不属于本版可确认的作物范围，人工选择不替代未知校验", "crop_rejection_label")
     if data.get("ood") is not None:
         # 尚未覆盖（有意延后）：一张照片里多种作物的检测；独立于作物模型的非植物检查
         # （目前只靠作物模型的未知拒识，手动选择作物后即被跳过）；裁剪工具（只有提示文字）。
         evidence = data["ood"]
-        if override:
+        if override and not preserve_crop_rejection:
             # A manual crop choice replaces the crop judgement, including its
             # out-of-scope check; the evidence is kept above for traceability.
             routing["crop_ood_skipped"] = True

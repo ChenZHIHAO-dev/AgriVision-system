@@ -25,6 +25,7 @@ import { usePlatformChrome } from '../../lib/platformChrome'
 import { chatPhotoContext } from '../../lib/chatPhoto'
 import { createLegacyPhotoUpload, usesLegacyPhotoContract } from '../../lib/legacyPhoto'
 import { accessToken } from '../../lib/transport'
+import { adminTrialCrops as allowedAdminCrops } from '../../lib/adminFieldTrial'
 import ContentReference from '../../components/ContentReference.vue'
 // #ifdef H5
 import GlobalNavigation from '../../components/GlobalNavigation.vue'
@@ -184,6 +185,10 @@ const correctionCrops = computed(() => {
     if (!['other', 'unknown'].includes(id) && !options[id])
       options[id] = { id, name: meta.value?.crop_recognition?.label_names?.[id] || id }
   }
+  for (const item of meta.value?.admin_field_trial?.crops || []) {
+    if (typeof item.crop === 'string' && item.name && !options[item.crop])
+      options[item.crop] = { id: item.crop, name: item.name }
+  }
   // 没有就绪病害专家的作物仍可选择，结果页会标明暂不支持。
   const choices = Object.values(options).map((item) => ({
     ...item,
@@ -270,6 +275,10 @@ watch(
   },
 )
 const mode = ref<DataMode>(dataMode())
+watch(() => JSON.stringify([user.value?.id, accessToken(), mode.value, meta.value?.admin_field_trial]), () => {
+  cropCorrection.invalidate()
+  if (cropPending.value) { cropPending.value = ''; busy.value = false }
+}, { flush: 'sync' })
 const location = ref(''),
   province = ref('河南省'),
   city = ref('南阳市'),
@@ -309,9 +318,11 @@ const historyDrawerOpen = ref(false),
   photoSourceOpen = ref(false),
   photoTarget = ref<'identify' | 'chat' | 'supplement'>('identify')
 const isAdmin = computed(() => user.value?.role === 'admin')
+const adminTrialCrops = computed(() => allowedAdminCrops(meta.value, user.value, mode.value, legacyProtocol.value))
 const manualTrialCrops = computed(() =>
   mode.value === 'live' &&
   isAdmin.value &&
+  !meta.value?.admin_field_trial?.enabled &&
   meta.value?.owner_local_trial?.manual_leaf_trial === true
     ? meta.value.owner_local_trial.crops.map((item) => ({ id: item.crop, name: item.name }))
     : [],
@@ -1115,12 +1126,16 @@ async function confirmPhotoCrop(
   if (legacyProtocol.value) { showToast('旧接口不支持在已上传照片上改选或撤回作物'); return }
   if (!current.value || busy.value) return
   if (manualTrial && !manualTrialCrops.value.some((item) => item.id === cropId)) return
-  // 叶片确认只在本机 live 模式的管理员试用中发送；服务端还会独立校验身份与环境。
-  const confirmedLeaf = !manualTrial && leafConfirmed && isAdmin.value && mode.value === 'live'
+  // Team declaration and local-owner trial are separate capabilities; the server rechecks both.
+  const mayDeclare = adminTrialCrops.value.some((item) => item.crop === cropId) ||
+    manualTrialCrops.value.some((item) => item.id === cropId)
+  if (leafConfirmed && !manualTrial && !mayDeclare) { showToast('本张叶片声明未获准，请刷新后核对'); return }
+  const confirmedLeaf = !manualTrial && leafConfirmed && mayDeclare
   const caseId = current.value.id
   // 告诉服务端这次操作基于哪一次识别结果；结果已被更新时，服务端会拒绝覆盖。
   const seenVersions = current.value.versions.filter((item) => item.image_id === imageId)
   const seen = seenVersions.length ? seenVersions[seenVersions.length - 1].request_id : undefined
+  if (meta.value?.admin_field_trial?.enabled && !seen) { showToast('本张结果版本缺失，请重新读取记录'); return }
   const cropName = correctionCrops.value.find((item) => item.id === cropId)?.name || ''
   const outcome = await cropCorrection.run(
     { caseId, imageId, cropId, expectedRequestId: seen, manualTrial, leafConfirmed: confirmedLeaf },
@@ -2305,7 +2320,7 @@ function newFromDrawer() {
         :receipt="currentReceipt"
         :busy="busy || visionBusy"
         :pending="cropPending"
-        :field-trial="!legacyProtocol && dataMode() === 'live' && !!meta?.field_trial?.authorized"
+        :field-trial="!legacyProtocol && !!user && dataMode() === 'live' && !!meta?.field_trial?.authorized"
         :vision-available="
           !legacyProtocol && dataMode() === 'live' && !!meta?.vision?.enabled && !!meta?.vision?.configured
         "
@@ -2313,6 +2328,9 @@ function newFromDrawer() {
         :owner-manual-trial="!legacyProtocol && manualTrialCrops.length > 0"
         :manual-trial-crops="manualTrialCrops"
         :leaf-confirmation="!legacyProtocol && manualTrialCrops.length > 0"
+        :admin-trial-crops="adminTrialCrops"
+        :knowledge-cards="cards"
+        :feedback-context="`${user?.id || ''}:${!!meta?.field_trial?.authorized}`"
         @photo="viewPhoto"
         @source="openSource"
         @edit="editCase"

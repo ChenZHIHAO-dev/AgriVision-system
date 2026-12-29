@@ -133,3 +133,20 @@ Python测试按修改范围执行；`requirements-dev.txt` 为开发依赖，不
 - 画质失败才改善拍摄；部位未认证或专家未启用时先按回执处理，不让用户反复重拍制造可用假象。
 
 `scripts/verify_local_pipeline.py` 默认只读健康与匿名边界；启用其用户或外部服务参数前先核权限、写入及计费范围。完整选项用 `--help` 查看。
+
+### 管理员逐图内测协议
+
+这是与旧上传合同及本机 owner 试用分开的可选客户端协议，须配套兼容后端，默认不启用。
+服务端配置、回退和可复现 API 回归见[管理员内测说明](admin-field-trial.md)。
+仅 live 模式的已登录管理员且服务端 `admin_field_trial` 明示 schema_version=1、
+`enabled`、`authorized`、`leaf_declaration_allowed` 为 true、scope 为
+`authenticated-admin-field-trial` 时，才按独立 `crops` 列表显示人工叶片声明。
+列表绑定作物及专家版本，不从 `models.ready` 或 `owner_local_trial` 推断资格。
+每张照片上传前另行同意原图及预测留存；拍后核对 Top2 或更换作物，只对当前图提交
+`crop`、最新 `expected_request_id` 与主动勾选的 `leaf_confirmed`，不发送 `manual_trial`。
+该声明不构成器官模型认证；画质、明确非叶、未知、权限及包内拒识继续生效。
+当前图最新请求若明确为低置信拒识，只展示原 Top3 分数作为疑似参考，保留原拒识，非确诊。
+待确认或被拒识的照片不继承其他照片的病害说明、产品或来源；已识别图片按自身病名匹配资料。
+纠错独立保存、可撤回和重新打开，绑定图像及预测版本，不覆盖原预测、不自动入训。
+外部视觉仍默认关闭，需另行权限、逐图主动同意及可能计费说明，不自动发送照片。
+客户端编译和合成契约检查不代表真包联调、资源达标或已部署；旧 API 必须继续使用匹配的旧合同构建。

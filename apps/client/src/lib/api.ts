@@ -92,6 +92,7 @@ export interface PhotoRouting {
   model_organ_status?: string
 }
 export interface ImageEvidence {
+  disease_id?: string | null
   image_id: string
   image_index: number
   status: string
@@ -197,8 +198,35 @@ export interface CaseRecord {
     created_at: string
   }[]
   messages: Message[]
-  versions: { title: string; created_at: string; image_id?: string; request_id?: string }[]
+  versions: PredictionVersion[]
   advice: { summary: string; actions: string[]; sources: Source[]; products: Product[] }
+}
+export interface PredictionVersion {
+  title: string
+  created_at: string
+  image_id?: string
+  request_id?: string
+  crop?: string | null
+  status?: string
+  model_version?: string | null
+  candidates?: { id: string; name: string; score: number }[]
+  disease_id?: string | null
+  expert_called?: boolean
+  rejection_reason?: string | null
+  reference_only?: boolean
+  experimental?: boolean
+  field_verified?: boolean
+  validation_scope?: string
+  routing?: PhotoRouting
+  ood?: ImageEvidence['ood']
+}
+export interface AdminTrialCrop {
+  crop: string
+  name: string
+  version: string
+  organ: 'leaf'
+  declaration_source: 'admin_declaration'
+  model_organ_verified: false
 }
 export interface CropIdentification {
   experimental?: boolean
@@ -230,6 +258,14 @@ export interface VoiceTranscript {
   processing_seconds: number
 }
 export interface Meta {
+  admin_field_trial?: {
+    schema_version: number
+    enabled: boolean
+    authorized: boolean
+    leaf_declaration_allowed: boolean
+    scope: string
+    crops: AdminTrialCrop[]
+  }
   field_trial?: {
     enabled: boolean
     authorized: boolean

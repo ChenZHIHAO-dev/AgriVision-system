@@ -11,6 +11,7 @@ from ml.agrivision_ml.model_bundle import read_bundle
 
 from .schemas import CropCandidate, CropOODEvidence, CropRecognitionResponse
 from .owner_trial import deployment_eligible, is_owner_trial
+from .admin_field_trial import admin_trial_active
 
 
 BUNDLE_NAME = "crop-identification"
@@ -32,7 +33,8 @@ class CropRecognizer:
     def _metadata(self, *, for_prediction=False):
         try:
             read = read_bundle(self.bundle, previous_identity=self._cache[0] if self._cache else None,
-                               for_prediction=for_prediction)
+                               for_prediction=for_prediction,
+                               **({'verify_legacy': True} if admin_trial_active(self.settings) else {}))
             raw = read.metadata
             labels = raw["labels"]
             names = raw["label_names"]

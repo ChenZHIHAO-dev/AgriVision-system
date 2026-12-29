@@ -41,7 +41,8 @@ def no_links(path):
 
 def active(settings=None):
     value = ACTIVE.get()
-    return value if value and (settings is None or value.settings is settings) else None
+    return value if value and (settings is None or value.settings is settings
+                              or getattr(value, 'source_settings', None) is settings) else None
 
 
 class FieldTrial:
@@ -90,6 +91,12 @@ class FieldTrial:
                     owner TEXT NOT NULL, case_id TEXT NOT NULL, image_id TEXT NOT NULL,
                     request_id TEXT NOT NULL, payload TEXT NOT NULL,
                     PRIMARY KEY(owner,case_id,image_id,request_id)
+                );
+                CREATE TABLE IF NOT EXISTS trial_retention_journal (
+                    owner TEXT NOT NULL, case_id TEXT NOT NULL, image_id TEXT NOT NULL,
+                    relative_path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL,
+                    state TEXT NOT NULL, updated_at TEXT NOT NULL, error TEXT,
+                    PRIMARY KEY(owner,case_id,image_id)
                 );
             """)
         if os.name != 'nt':
@@ -228,17 +235,59 @@ class FieldTrial:
             raise ValueError("Invalid original image identity")
         relative=f'originals/{case_id}/{image_id}.bin'
         path=no_links(self.settings.runtime/relative)
+        timestamp=datetime.now(UTC).isoformat()
+        digest=hashlib.sha256(content).hexdigest()
+        # Reserve a durable, private recovery index BEFORE a filesystem side effect.
+        # Failed/cancelled uploads keep their original bytes in managed quarantine.
+        with self.connection() as db:
+            db.execute('INSERT INTO trial_retention_journal VALUES(?,?,?,?,?,?,?,?,?)',
+                (owner,case_id,image_id,relative,digest,len(content),'reserved',timestamp,None))
         path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
-        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
         try:
-            with os.fdopen(fd,'wb') as f:f.write(content)
-            timestamp=datetime.now(UTC).isoformat()
+            fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
+            with os.fdopen(fd,'wb') as f:
+                f.write(content);f.flush();os.fsync(f.fileno())
             with self.connection() as db:
-                db.execute("INSERT INTO trial_originals VALUES(?,?,?,?,?,?,?,?)",(owner,case_id,image_id,relative,hashlib.sha256(content).hexdigest(),len(content),CONSENT_VERSION,timestamp))
+                db.execute("INSERT INTO trial_originals VALUES(?,?,?,?,?,?,?,?)",(owner,case_id,image_id,relative,digest,len(content),CONSENT_VERSION,timestamp))
+                db.execute("UPDATE trial_retention_journal SET state='indexed' WHERE owner=? AND case_id=? AND image_id=?",(owner,case_id,image_id))
         except BaseException:
-            path.unlink(missing_ok=True)
+            # The reserved row remains even if this status update is unavailable.
+            # Never mask the original failure or delete a retained user original.
+            try:
+                with self.connection() as db:
+                    db.execute("UPDATE trial_retention_journal SET state='quarantined',error='retention_failed' WHERE owner=? AND case_id=? AND image_id=?",(owner,case_id,image_id))
+            except Exception:
+                pass
             raise
         return {'version':CONSENT_VERSION,'consented_at':timestamp,'retained':True}
+
+    def reconcile_retention(self, store, *, owner=None, include_quarantined=False):
+        """Recover indexed originals after a failed request/startup, without deleting bytes."""
+        if not self.enabled:
+            return
+        with self.connection() as db:
+            query="SELECT * FROM trial_retention_journal WHERE state IN ('reserved','indexed'"+(",'quarantined')" if include_quarantined else ')')
+            rows=db.execute(query+(' AND owner=?' if owner else ''),
+                            (owner,) if owner else ()).fetchall()
+        for row in rows:
+            durable=getattr(store,'persistent',store)
+            case=durable.get(row['owner'],row['case_id'])
+            linked=bool(case and any(i.get('id')==row['image_id'] for i in case.get('images',[])))
+            original=self.original(row['owner'],row['case_id'],row['image_id'])
+            path=no_links(self.settings.runtime/row['relative_path'])
+            valid=False
+            if linked and original and path.is_file() and path.stat().st_size==row['bytes']:
+                with path.open('rb') as stream:
+                    valid=hashlib.file_digest(stream,'sha256').hexdigest()==row['sha256']
+            if linked and original and valid:
+                with self.context():
+                    self.save_predictions(row['owner'],case)
+                state,error='linked',None
+            else:
+                state,error='quarantined',('case_not_committed' if not linked else 'retention_index_or_bytes_unavailable')
+            with self.connection() as db:
+                db.execute('UPDATE trial_retention_journal SET state=?,error=?,updated_at=? WHERE owner=? AND case_id=? AND image_id=?',
+                    (state,error,datetime.now(UTC).isoformat(),row['owner'],row['case_id'],row['image_id']))
 
     def save_predictions(self, owner, case):
         if not self.enabled or active(self.settings) is not self:

@@ -231,3 +231,21 @@ test('switching photos discards unsaved input and ignores late read and save res
     await h.close()
   }
 })
+
+
+test('feedback rejects stale request snapshots and clears consent on request or session changes', async()=>{
+ const h=await harness()
+ try{
+  h.state.value={...h.state.value,expectedRequestId:'4'.repeat(32),contextKey:'admin-one'};await h.flush()
+  await h.click(opener);resolveRead(h);await h.flush()
+  assert.match(h.host.textContent,/预测版本已变化/)
+  assert.equal(h.calls.filter(x=>x.method==='POST').length,0)
+  h.state.value={...h.state.value,expectedRequestId:'3'.repeat(32)};await h.flush()
+  await h.click(opener);resolveRead(h);await h.flush()
+  h.host.querySelector('[role=checkbox]').click();await h.flush()
+  assert.equal(h.host.querySelector('[role=checkbox]').getAttribute('aria-checked'),'true')
+  h.state.value={...h.state.value,contextKey:'admin-two'};await h.flush()
+  assert.equal(h.host.querySelector('.feedback-form'),null)
+  assert.equal(h.calls.filter(x=>x.method==='POST').length,0)
+ }finally{await h.close()}
+})
