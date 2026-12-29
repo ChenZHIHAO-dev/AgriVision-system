@@ -13,6 +13,8 @@ const props = defineProps<{
   photo: string
   result: CropIdentification | null
   error: string
+  localOnly?: boolean
+  boundCrop?: Crop | null
 }>()
 const emit = defineEmits<{
   close: []
@@ -30,10 +32,13 @@ const diagnosisReady = computed(() =>
   diseaseModelReady(props.diagnosisModels, supportedCrop.value?.id),
 )
 function chooseDiagnosisCrop(crop: Crop) {
-  if (!props.busy && diseaseModelReady(props.diagnosisModels, crop)) emit('select', crop)
+  if (!props.busy && (!props.boundCrop || props.boundCrop === crop) && diseaseModelReady(props.diagnosisModels, crop)) emit('select', crop)
 }
-const manualOpen = ref(false)
+const manualOpen = ref(!!props.localOnly)
 const status = computed(() => {
+  if (props.localOnly) return props.boundCrop
+    ? '照片仍在本机。本记录已绑定作物，请明确确认；换作物请取消后新建记录。'
+    : '照片仍在本机，尚未发送。请明确选择照片中的作物，选择后仅上传一次；不确定请取消。'
   if (props.busy) return '正在识别作物…'
   if (props.error) return props.error
   if (!props.ready || props.result?.status === 'model_unavailable')
@@ -53,8 +58,8 @@ const status = computed(() => {
 
 <template>
   <UiDialog
-    title="识别作物"
-    subtitle="可拍叶片、整株或果实识别种类；每张只拍一种作物。"
+    :title="localOnly ? '上传前确认本张作物' : '识别作物'"
+    :subtitle="localOnly ? '旧版接口兼容流程 · 本地选择不代表模型认证' : '可拍叶片、整株或果实识别种类；每张只拍一种作物。'"
     @close="emit('close')"
   >
     <image v-if="photo" class="crop-lookup-photo" :src="photo" mode="aspectFit" />
@@ -77,7 +82,7 @@ const status = computed(() => {
     <text v-if="result?.candidates.length" class="crop-lookup-status">
       百分比为模型候选分数，不代表实际识别正确率。
     </text>
-    <view v-if="ready" class="crop-lookup-actions">
+    <view v-if="ready && !localOnly" class="crop-lookup-actions">
       <button
         v-if="!desktopWeb"
         class="button secondary"
@@ -105,13 +110,21 @@ const status = computed(() => {
       >
         {{ accepted ? '更正作物' : '手动选择作物' }}<AppIcon name="chevron" :size="16" />
       </button>
-      <scroll-view v-if="manualOpen" scroll-x class="manual-scroll"
+      <view v-if="manualOpen && localOnly" class="local-crops">
+        <button v-for="item in crops" :key="item.id" class="button quiet"
+          :disabled="busy || (!!boundCrop && boundCrop !== item.id) || !diseaseModelReady(diagnosisModels, item.id)"
+          @click="chooseDiagnosisCrop(item.id)">
+          {{ item.name }}<text v-if="boundCrop === item.id">（本记录作物）</text>
+          <text v-else-if="!diseaseModelReady(diagnosisModels, item.id)">未接入</text>
+        </button>
+      </view>
+      <scroll-view v-if="manualOpen && !localOnly" scroll-x class="manual-scroll"
         ><view class="manual-track">
           <button
             v-for="item in crops"
             :key="item.id"
             class="button quiet"
-            :disabled="!diseaseModelReady(diagnosisModels, item.id)"
+            :disabled="busy || (!!boundCrop && boundCrop !== item.id) || !diseaseModelReady(diagnosisModels, item.id)"
             @click="chooseDiagnosisCrop(item.id)"
           >
             <AppIcon :name="item.id" :size="20" />{{ item.name }}
@@ -122,10 +135,14 @@ const status = computed(() => {
         </view></scroll-view
       >
     </view>
+    <button v-if="localOnly" class="button quiet full-width" @click="emit('close')">取消，暂不上传</button>
   </UiDialog>
 </template>
 
 <style scoped>
+.local-crops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.local-crops button { min-width: 0; min-height: 44px; padding: 10px 8px; white-space: normal; line-height: 1.6; }
+.local-crops button text { display: block; font-size: 12px; }
 .crop-lookup-photo {
   width: 100%;
   height: 160px;
