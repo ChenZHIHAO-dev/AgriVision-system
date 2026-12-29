@@ -1,8 +1,12 @@
 """Explicit authenticated-admin collection; no model-admission or runtime grant."""
 from dataclasses import replace
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from .auth import ADMIN_USER, ADMIN_HASH_FORMAT
 from .field_trial import FieldTrial, active
+
+_BOUND=ContextVar('admin_trial_bound_models',default=())
 
 
 class AdminFieldTrial(FieldTrial):
@@ -36,6 +40,20 @@ class AdminFieldTrial(FieldTrial):
 
     def authorized(self, user):
         return bool(user and user.get('role') == 'admin' and self.authorized_id(user.get('id')))
+
+    def bound_settings(self):return _BOUND.get()
+
+    @contextmanager
+    def bind_models(self,settings):
+        original=self.source_settings
+        keys=('root','runtime','admin_field_trial_enabled','admin_field_trial_admin_ids',
+              'admin_field_trial_hosts','admin_field_trial_trust_loopback_proxy','admin_password_hash',
+              'allow_owner_local_trial','allow_experimental_leaf_gate','allow_experimental_models','device')
+        if active(original) is not self or any(getattr(settings,k)!=getattr(original,k) for k in keys):
+            raise ValueError('Controlled models cannot cross administrator or application authority')
+        token=_BOUND.set((*_BOUND.get(),settings))
+        try:yield
+        finally:_BOUND.reset(token)
 
 
 def admin_trial_active(settings):

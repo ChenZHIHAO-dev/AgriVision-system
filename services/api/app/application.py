@@ -267,7 +267,7 @@ def create_app(settings=None):
             raise HTTPException(422, str(exc)) from exc
 
     async def classify_photo(case, model_input, *, automatic=False, organ="unknown", override=None, expected_crop=None,
-                            leaf_confirmed=False):
+                            leaf_confirmed=False,image_id=None):
         if not automatic:
             # A photo declared as a non-leaf organ is stopped before any model runs.
             rejected = organ_rejection(organ)
@@ -277,7 +277,23 @@ def create_app(settings=None):
             # does. The organ check below still runs on the server: a crop or an
             # organ declared by the client never verifies that the photo is a leaf.
             override = override or case["crop"]
-        recognition = await run_in_threadpool(crop_recognizer.predict, model_input)
+        controlled=getattr(app.state,'verified_runtime',None)
+        scope=controlled.observation_scope(case['id'],image_id) if controlled is not None else nullcontext()
+        if controlled is not None and controlled.linux and controlled.reuse_observations:
+            content=model_input.getvalue() if isinstance(model_input,BytesIO) else model_input.read_bytes()
+            _normalized,current_quality=await run_in_threadpool(prepare_image,content)
+            if current_quality['issues']:
+                return {'status':'needs_retake','title':'需要一张更清晰的症状照片','candidates':[],
+                    'disease_id':None,'model_version':None,'expert_called':False,'rejection_reason':'quality',
+                    'routing':{'crop_id':override,'crop_name':CROP_NAMES.get(override,'作物待确认'),
+                        'crop_source':'user_confirmed' if override else 'model','organ':'unknown',
+                        'organ_source':'unavailable','organ_status':'unavailable','decision':'quality_rejected','stop_reason':'quality'},
+                    'organ':'unknown','organ_source':'unavailable',
+                    'request_id':uuid.uuid4().hex,'experimental':True,'field_verified':False}
+            # Quality is re-evaluated; inference still consumes the original
+            # normalized bytes, not a second JPEG encoding.
+            model_input=BytesIO(content)
+        with scope:recognition = await run_in_threadpool(crop_recognizer.predict, model_input)
         selective_options = ({"selective_leaf_labels": crop_recognizer.selective_leaf_labels()}
                              if getattr(settings, "allow_experimental_leaf_gate", False) else {})
         prediction = routing_decision(recognition, registry, override=override,
@@ -363,7 +379,7 @@ def create_app(settings=None):
             }
         else:
             prediction = await classify_photo(case, model_input, automatic=automatic, organ=organ,
-                expected_crop=case["crop"] if len(case["images"]) > 1 else None)
+                expected_crop=case["crop"] if len(case["images"]) > 1 else None,image_id=image_id)
         prediction.setdefault("organ", organ)
         if field_trial.enabled:
             prediction.update(experimental=True, field_verified=False, field_trial=True)
@@ -772,7 +788,7 @@ def create_app(settings=None):
                     if body.leaf_confirmed:
                         limits.reserve(("recognition", x_client_id), settings.recognition_per_minute, 60)
                     prediction = await classify_photo(case, stored_photo(case, image, owner(x_client_id)),
-                                                      automatic=True, override=body.crop, leaf_confirmed=body.leaf_confirmed)
+                                                      automatic=True, override=body.crop, leaf_confirmed=body.leaf_confirmed,image_id=image_id)
                 for key in IMAGE_RESULT_KEYS:
                     image.pop(key, None)
                 # The confirmation belongs to this photo and this crop only, and is

@@ -71,6 +71,20 @@ class Predictor:
                          allow_experimental_leaf_gate=allow_experimental_leaf_gate)
 
     @classmethod
+    def from_verified_stream(cls, metadata_content, weights_stream, device="cpu", *, allow_experimental_leaf_gate=False):
+        """Internal single-load handoff; caller must verify and kernel-seal this stream."""
+        if type(metadata_content) is not bytes or not weights_stream.readable() or not weights_stream.seekable():
+            raise ValueError('Verified binary seekable stream and immutable metadata required')
+        if type(allow_experimental_leaf_gate) is not bool:raise ValueError('Explicit leaf-gate option required')
+        metadata=json.loads(metadata_content)
+        if metadata.get('ood') is not None:raise ValueError('Sealed stream cannot reopen external OOD inputs')
+        instance=cls.__new__(cls);instance.bundle=None
+        instance._initialize(metadata,device,
+            lambda:torch.load(weights_stream,map_location='cpu',weights_only=True),
+            allow_experimental_leaf_gate=allow_experimental_leaf_gate)
+        return instance
+
+    @classmethod
     def from_package_bytes(cls, metadata_content: bytes, weights_content: bytes, device="cpu"):
         """Load the caller's verified immutable snapshot without reopening a bundle or sidecar."""
         if type(metadata_content) is not bytes or type(weights_content) is not bytes:

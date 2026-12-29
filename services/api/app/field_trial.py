@@ -42,7 +42,8 @@ def no_links(path):
 def active(settings=None):
     value = ACTIVE.get()
     return value if value and (settings is None or value.settings is settings
-                              or getattr(value, 'source_settings', None) is settings) else None
+                              or getattr(value, 'source_settings', None) is settings
+                              or any(settings is item for item in getattr(value,'bound_settings',lambda:())())) else None
 
 
 class FieldTrial:
@@ -265,6 +266,13 @@ class FieldTrial:
         """Recover indexed originals after a failed request/startup, without deleting bytes."""
         if not self.enabled:
             return
+        from .request_transaction import CURRENT as transaction_current
+        staged=transaction_current.get()
+        if staged is not None and not staged.committed:
+            def reconcile_committed():
+                with self.context():self.reconcile_retention(store,owner=owner,include_quarantined=include_quarantined)
+            staged.defer_durable(('retention',str(self.database),owner),reconcile_committed)
+            return
         with self.connection() as db:
             query="SELECT * FROM trial_retention_journal WHERE state IN ('reserved','indexed'"+(",'quarantined')" if include_quarantined else ')')
             rows=db.execute(query+(' AND owner=?' if owner else ''),
@@ -291,6 +299,15 @@ class FieldTrial:
 
     def save_predictions(self, owner, case):
         if not self.enabled or active(self.settings) is not self:
+            return
+        from .request_transaction import CURRENT as transaction_current
+        staged=transaction_current.get()
+        if staged is not None and not staged.committed:
+            from copy import deepcopy
+            snapshot=deepcopy(case)
+            def save_committed():
+                with self.context():self.save_predictions(owner,snapshot)
+            staged.defer_durable(('predictions',str(self.database),owner,case['id']),save_committed)
             return
         with self.connection() as db:
             for version in case.get('versions', []):
