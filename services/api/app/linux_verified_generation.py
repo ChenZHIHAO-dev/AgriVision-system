@@ -92,14 +92,18 @@ class LinuxProcessGuard:
 
 
 class LinuxGeneration(Generation):
-    def __init__(self,root,pins,*,scope,bundle_module):
+    def __init__(self,root,pins,*,scope,bundle_module,bounded_experts=False):
         if sys.platform!='linux':raise RuntimeError('Linux sealing unsupported')
         self.root=bundle_module._directory(root).resolve(strict=True)
         if not scope or not isinstance(scope,str) or not pins:raise ValueError('Explicit scope and complete pins required')
         self.scope,self.bundle_module=scope,bundle_module
         self.pins=dict(pins)
         packages={Path(n).parts[0] for n in pins}
-        if 'crop-identification' not in packages or len(packages)>2:
+        self.bounded_experts=bounded_experts is True
+        supported={'crop-identification','tomato','cucumber','maize','peanut','wheat'}
+        if ('crop-identification' not in packages
+            or (not self.bounded_experts and len(packages)>2)
+            or (self.bounded_experts and not packages <= supported)):
             raise ValueError('Linux residence is bounded to M2 plus one expert')
         self.contents,self.reads,self.sealed,self.source_stats={},{},{},{}
         self.lock,self.revoked=RLock(),Event()
@@ -116,7 +120,11 @@ class LinuxGeneration(Generation):
                 path=self.root/name
                 self._no_links(path)
                 self.source_stats[name]=self._stat(path)
-                if path.name=='weights.pt':
+                if path.name=='weights.pt' and self.bounded_experts and Path(name).parts[0]!='crop-identification':
+                    if not 0<path.stat().st_size<=512*1024*1024:raise ValueError('Expert artifact exceeds bound')
+                    with path.open('rb') as stream:
+                        if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:raise ValueError('Expert content pin mismatch')
+                elif path.name=='weights.pt':
                     with path.open('rb') as stream:
                         self.sealed[name]=SealedArtifact(stream,expected,max_bytes=512*1024*1024,enabled=True)
                 else:
@@ -180,8 +188,33 @@ class LinuxGeneration(Generation):
         from ml.agrivision_ml.inference import Predictor
         read=self.read_bundle(directory)
         name=Path(directory).relative_to(self.root).as_posix()+'/weights.pt'
+        if name not in self.sealed and self.bounded_experts:
+            self.check()
+            with (self.root/name).open('rb') as stream:
+                artifact=SealedArtifact(stream,self.pins[name],max_bytes=512*1024*1024,enabled=True)
+            try:self.check()
+            except BaseException:
+                artifact.close();raise
+            self.sealed[name]=artifact
+            self.lease.stats['full_hashes']+=1
         artifact=self.sealed.pop(name)
         return artifact.load_once(lambda stream:Predictor.from_verified_stream(read.metadata_content,stream,device,**options))
+
+    def ensure_expert(self,package,device):
+        """One bound catalog, one resident expert; pending weights are never retained."""
+        if not self.bounded_experts:raise RuntimeError('Bounded catalog is disabled')
+        if package=='crop-identification' or package+'/weights.pt' not in self.pins:
+            raise ValueError('Expert is outside the verified catalog')
+        with self.lock:
+            self.check()
+            registry,_=self.components
+            if package in registry.cache:return
+            # Remove the old predictor before sealing/loading another expert.
+            registry.cache.clear()
+            read=self.read_bundle(self.root/package)
+            predictor=self.load_predictor(self.root/package,device)
+            self.check()
+            registry.cache[package]=(read.identity,predictor)
 
     def _release(self):
         if self.closed:return

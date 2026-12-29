@@ -8,6 +8,7 @@ verification and no cross-request observation/proof reuse.
 from contextlib import contextmanager, nullcontext, ExitStack
 from contextvars import ContextVar
 import ctypes
+import asyncio
 from ctypes import wintypes
 from dataclasses import replace
 import hashlib
@@ -111,7 +112,12 @@ class ControlledRequestBoundary:
 
 class VerifiedHTTPRuntime:
     def __init__(self,app,settings,*,trusted_control=False,worker_count=None,ledger=None,on_timing=None,
-                 platform_backend='windows',model_reuse=None,reuse_observations=None):
+                 platform_backend='windows',model_reuse=None,reuse_observations=None,bounded_experts=False):
+        if type(bounded_experts) is not bool:raise ValueError('Explicit bounded expert flag required')
+        if bounded_experts and not (platform_backend=='linux-sealed' and model_reuse is True):
+            raise ValueError('Bounded expert catalog requires explicit Linux model reuse')
+        self.bounded_experts=bounded_experts
+        self.inference_gate=asyncio.Lock()
         install_hooks()
         if platform_backend not in {'windows','linux-sealed'}:raise ValueError('Unknown immutable backend')
         if model_reuse is not None and type(model_reuse) is not bool:raise ValueError('Explicit model reuse flag required')
@@ -198,6 +204,12 @@ class VerifiedHTTPRuntime:
                 if __name=='unavailable_reason' and (args[0] if args else kwargs.get('crop')) in self.disabled:
                     return 'expert_disabled'
                 selected=self._selected()[0]
+                generation=CURRENT.get()
+                if self.bounded_experts and __name=='predict' and generation is not None:
+                    wanted=args[0] if args else kwargs.get('crop')
+                    # Native metadata/admission is checked again in predict().
+                    if selected.metadata(wanted) is not None:
+                        generation.ensure_expert(wanted,self.settings.device)
                 if self.linux and __name=='predict' and CURRENT.get() is None:
                     wanted=args[0] if args else kwargs.get('crop')
                     for other in list(selected.cache):
@@ -218,7 +230,7 @@ class VerifiedHTTPRuntime:
                 self.settings.allow_experimental_leaf_gate,self.settings.device,accepted_reviewer_ids(),
                 self.settings.admin_field_trial_enabled,self.settings.admin_field_trial_admin_ids,
                 self.settings.admin_field_trial_hosts,self.settings.admin_field_trial_trust_loopback_proxy,
-                self.settings.admin_password_hash,self.model_reuse,self.reuse_observations)
+                self.settings.admin_password_hash,self.model_reuse,self.reuse_observations,self.bounded_experts)
 
     def _write_ledger(self):
         self.ledger.parent.mkdir(parents=True,exist_ok=True)
@@ -387,7 +399,7 @@ class VerifiedHTTPRuntime:
         try:
             if self.linux:
                 from .linux_verified_generation import LinuxGeneration
-                candidate=LinuxGeneration(root,pins,scope=self.manager.scope,bundle_module=model_bundle)
+                candidate=LinuxGeneration(root,pins,scope=self.manager.scope,bundle_module=model_bundle,bounded_experts=self.bounded_experts)
             else:candidate=Generation(root,pins,scope=self.manager.scope,bundle_module=model_bundle)
         except BaseException:
             if created:guard.close()
@@ -414,6 +426,7 @@ class VerifiedHTTPRuntime:
                             raise ValueError('This immutable runtime only admits classification packages')
                         permitted=(crop.metadata() if package=='crop-identification' else registry.metadata(package))
                         if permitted is None:raise ValueError('Package preparation not permitted')
+                        if self.bounded_experts and package!='crop-identification':continue
                         options={}
                         if package=='crop-identification' and self.settings.allow_experimental_leaf_gate:
                             if not self.settings.allow_experimental_models:
@@ -614,6 +627,14 @@ class VerifiedHTTPRuntime:
             close_contexts();METADATA_STATE.reset(token)
 
     async def dispatch(self,request,call_next):
+        inference=(request.method=='POST' and (request.url.path=='/api/crop-recognition'
+                   or re.fullmatch(r'/api/cases(?:/[^/]+/(?:images(?:/[^/]+/(?:crop|retry))?|retry))?',request.url.path)))
+        if self.bounded_experts and inference:
+            if self.inference_gate.locked():return JSONResponse({'detail':'Recognition is busy; retry later'},429)
+            async with self.inference_gate:return await self._dispatch(request,call_next)
+        return await self._dispatch(request,call_next)
+
+    async def _dispatch(self,request,call_next):
         token=ACTIVE.set(self)
         try:
             inference=(request.method=='POST' and (request.url.path=='/api/crop-recognition'
