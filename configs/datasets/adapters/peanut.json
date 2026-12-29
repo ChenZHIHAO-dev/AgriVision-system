@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "peanut",
+  "task": "disease_classification",
+  "crop": "peanut",
+  "organ": "leaf",
+  "source_release": "must-be-bound-per-manifest",
+  "columns": {
+    "path": "path",
+    "label": "label",
+    "group": "group",
+    "sha256": "sha256",
+    "split": "split",
+    "organ": "organ"
+  },
+  "class_map": {
+    "healthy": "healthy",
+    "peanut_leaf_spot": "peanut_leaf_spot",
+    "peanut_rust": "peanut_rust",
+    "peanut_alternaria_leaf_spot": "peanut_alternaria_leaf_spot",
+    "MYCOAR": "peanut_leaf_spot",
+    "MYCOBE": "peanut_leaf_spot",
+    "PUCCAR": "peanut_rust"
+  },
+  "unknown_group": "unknown",
+  "require_parent_and_protection_receipt": true,
+  "training_allowed": false
+}
