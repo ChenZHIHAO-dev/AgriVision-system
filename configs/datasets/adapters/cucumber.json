@@ -19,7 +19,15 @@
     "cucumber_anthracnose": "cucumber_anthracnose",
     "cucumber_gummy_stem_blight": "cucumber_gummy_stem_blight",
     "cucumber_bacterial_wilt": "cucumber_bacterial_wilt",
-    "healthy": "healthy"
+    "healthy": "healthy",
+    "Downy_mildew": "cucumber_downy_mildew",
+    "Powdery_mildew": "cucumber_powdery_mildew",
+    "Healthy_leaves": "healthy",
+    "Anthracnose": "cucumber_anthracnose",
+    "Bacterial Wilt": "cucumber_bacterial_wilt",
+    "Downy Mildew": "cucumber_downy_mildew",
+    "Fresh Leaf": "healthy",
+    "Gummy Stem Blight": "cucumber_gummy_stem_blight"
   },
   "unknown_group": "unknown",
   "require_parent_and_protection_receipt": true,
