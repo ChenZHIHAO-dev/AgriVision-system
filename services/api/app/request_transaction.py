@@ -56,6 +56,10 @@ class StagedDatabase:
             self.db.close();raise
         self.journal=[];self.images={};self.effects=[];self.closed=False
         self.committed=False;self.finalization_errors=[];self.publish_id=uuid.uuid4().hex
+        self.durable_effects={};self.durable_finalization_errors=[]
+
+    def defer_durable(self,key,callback):
+        with self.lock:self.durable_effects[key]=callback
 
     def execute(self, sql, parameters=()):
         with self.lock:
@@ -128,6 +132,12 @@ class StagedDatabase:
                     raise
                 self.finalization_errors.append(('commit_acknowledgement',type(exc).__name__))
             finally:db.close()
+        # Collection predictions/recovery run only after SQL commit, under the
+        # caller's existing model commit gate. Failure is recoverable, never a
+        # reason to delete a committed photograph or pretend SQL rolled back.
+        for callback in self.durable_effects.values():
+            try:callback()
+            except Exception as exc:self.durable_finalization_errors.append(type(exc).__name__)
         # Effects are explicitly non-transactional, unverified in-memory
         # feedback. Never compensate committed SQL/photos or retry callbacks
         # that may have performed their effect before throwing.
@@ -143,7 +153,7 @@ class StagedDatabase:
     def close(self):
         with self.lock:
             if not self.closed:
-                self.db.close();self.images.clear();self.effects.clear();self.closed=True
+                self.db.close();self.images.clear();self.effects.clear();self.durable_effects.clear();self.closed=True
 
     @contextmanager
     def context(self):

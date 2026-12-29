@@ -46,7 +46,9 @@ class AccountScopeMiddleware(BaseHTTPMiddleware):
             # inference caches. Signed image grants never become login tokens.
             with trial.context() if trial and trial.authorized(viewer) else nullcontext():
                 try:
-                    response = await call_next(request)
+                    runtime=getattr(request.app.state,'verified_runtime',None)
+                    response=(await runtime.dispatch(request,call_next)
+                        if runtime is not None and runtime.linux and runtime.enabled else await call_next(request))
                 except BaseException:
                     if trial and trial.enabled and scope:
                         try:
