@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { request, type KnowledgeCard } from '../lib/api'
 import type { CropOption } from '../lib/cropChoice'
 
-const props = defineProps<{ caseId: string; imageId: string; busy: boolean; crops: CropOption[] }>()
+const props = defineProps<{ caseId: string; imageId: string; busy: boolean; crops: CropOption[]; expectedRequestId?: string; contextKey?: string }>()
 type Diagnosis = 'disease' | 'healthy' | 'other' | 'uncertain'
 const diagnosisOptions: { id: Diagnosis; name: string }[] = [
   { id: 'disease', name: '选择病名' },
@@ -54,7 +54,7 @@ onUnmounted(() => {
 // Every open and photo switch has its own generation. A late read/write cannot
 // fill another photo's form or release its loading lock.
 watch(
-  () => [props.caseId, props.imageId],
+  () => [props.caseId, props.imageId, props.expectedRequestId, props.contextKey],
   () => {
     generation++
     open.value = false
@@ -93,6 +93,8 @@ async function show() {
       request<{ items: KnowledgeCard[] }>('/api/knowledge'),
     ])
     if (current !== generation) return
+    if (props.expectedRequestId && result.expected_request_id !== props.expectedRequestId)
+      throw new Error('本张预测版本已变化，请重新读取记录后再反馈')
     saved.value = result.feedback
     requestId.value = result.expected_request_id
     cards.value = knowledge.items
@@ -114,6 +116,10 @@ async function save(withdrawn = false) {
   if (props.busy || saving.value || loading.value || !requestId.value || (!withdrawn && !consent.value)) return
   if (!withdrawn && diagnosis.value === 'disease' && (!crop.value || !disease.value)) {
     error.value = '请选择对应作物及病名，或选择其他/不确定'
+    return
+  }
+  if (props.expectedRequestId && requestId.value !== props.expectedRequestId) {
+    error.value = '本张预测版本已变化，请重新读取记录后再反馈'
     return
   }
   const current = generation

@@ -711,3 +711,62 @@ test('legacy local picker shows all choices, binds an existing crop and never re
     cancel.click();assert.deepEqual(closed,[true])
   }finally{app.unmount();await window.happyDOM.close();for(const [name,value] of originals)value?Object.defineProperty(globalThis,name,value):delete globalThis[name]}
 })
+
+test('admin field declaration is current-photo explicit, resets on switch/revoke and never emits manual trial', async () => {
+  const window = new Window(), originals = new Map()
+  for (const name of ['window','document','Element','SVGElement','HTMLElement','Node']) {
+    originals.set(name,Object.getOwnPropertyDescriptor(globalThis,name))
+    Object.defineProperty(globalThis,name,{configurable:true,value:name==='window'?window:window[name]})
+  }
+  const {createApp,h,ref,nextTick,Result}=load(),calls=[]
+  const crops=ref([{crop:'cucumber',name:'黄瓜',version:'synthetic-expert',organ:'leaf',declaration_source:'admin_declaration',model_organ_verified:false}])
+  const image=(id,index)=>({image_id:id,image_index:index,status:'needs_leaf_photo',title:'未核部位',candidates:[],quality_issues:[],routing:{crop_id:'cucumber',crop_name:'黄瓜',crop_source:'model',crop_candidates:[{id:'cucumber',name:'黄瓜',score:.6},{id:'tomato',name:'番茄',score:.3}],organ:'unknown',organ_status:'unavailable',organ_source:'unavailable',stop_reason:'organ_not_model_certified'}})
+  const record={id:'synthetic-case',crop:null,crop_name:'待核',is_demo:false,title:'未核',images:[{id:'one',quality:{issues:[]}},{id:'two',quality:{issues:[]}}],versions:[{image_id:'one',request_id:'1'.repeat(32)},{image_id:'two',request_id:'2'.repeat(32)}],advice:{summary:'synthetic',actions:[],sources:[],products:[]},recognition:{image_results:[image('one',1),image('two',2)]}}
+  const host=document.createElement('div');document.body.append(host)
+  const app=createApp({render:()=>h(Result,{record,busy:false,fieldTrial:true,adminTrialCrops:crops.value,cropOptions:[{id:'cucumber',name:'黄瓜'}],onConfirmCrop:(...a)=>calls.push(a)})})
+  const button=text=>[...host.querySelectorAll('button')].find(x=>x.textContent.trim()===text)
+  try{
+    app.mount(host)
+    button('黄瓜 60%').click();await nextTick()
+    assert.equal(button('确认黄瓜并识别').disabled,true)
+    const leaf=()=>[...host.querySelectorAll('button')].find(x=>x.textContent.includes('我确认这是黄瓜的清晰叶片照片'))
+    assert.match(leaf().textContent,/管理员内测声明，非器官验证/)
+    leaf().click();await nextTick();button('确认黄瓜并识别').click();await nextTick()
+    assert.deepEqual(calls,[['two','cucumber',undefined,true]])
+    host.querySelector('[aria-label="选择第1张照片"]').click();await nextTick()
+    button('黄瓜 60%').click();await nextTick();assert.equal(leaf().getAttribute('aria-pressed'),'false')
+    assert.equal(button('确认黄瓜并识别').disabled,true)
+    crops.value=[];await nextTick();assert.equal(leaf(),undefined)
+    assert.deepEqual(calls,[['two','cucumber',undefined,true]])
+  }finally{app.unmount();await window.happyDOM.close();for(const [n,v] of originals)v?Object.defineProperty(globalThis,n,v):delete globalThis[n]}
+})
+
+
+test('a pending or rejected selected image never inherits another photo disease advice, products or sources', async()=>{
+ const window=new Window(), originals=new Map()
+ for(const name of ['window','document','Element','SVGElement','HTMLElement','Node']){
+  originals.set(name,Object.getOwnPropertyDescriptor(globalThis,name));Object.defineProperty(globalThis,name,{configurable:true,value:name==='window'?window:window[name]})
+ }
+ const {createApp,h,ref,nextTick,Result}=load()
+ const first={image_id:'first',image_index:1,status:'identified',disease_id:'disease-a',title:'first accepted',candidates:[],quality_issues:[]}
+ const second={image_id:'second',image_index:2,status:'needs_crop_confirmation',disease_id:null,title:'本图待确认',candidates:[],quality_issues:[]}
+ const record=ref({id:'synthetic-scope',crop:'cucumber',crop_name:'黄瓜',is_demo:false,status:'identified',title:'old case title',disease_id:'disease-a',images:[{id:'first',quality:{issues:[]}},{id:'second',quality:{issues:[]}}],versions:[],advice:{summary:'OLD-DISEASE-SUMMARY',actions:['OLD-DISEASE-ACTION'],products:[{id:'old',name:'OLD-PRODUCT',instructions:'OLD-INSTRUCTIONS',label_url:'https://example.com/label'}],sources:[{title:'OLD-DISEASE-SOURCE',url:'https://example.com/source'}]},recognition:{image_results:[first,second]}})
+ const host=document.createElement('div');document.body.append(host);const app=createApp({render:()=>h(Result,{record:record.value,busy:false,knowledgeCards:[{id:'disease-a',crop:'cucumber',summary:'FIRST-PHOTO-KNOWLEDGE',actions:['FIRST-ACTION'],sources:[{title:'FIRST-SOURCE',url:'https://example.com/first'}]}]})})
+ try{
+  app.mount(host)
+  assert.match(host.querySelector('.diagnosis-summary').textContent,/本图待确认/)
+  assert.equal(host.querySelector('.brief-sources'),null);assert.equal(host.querySelector('.matched-products'),null)
+  assert.doesNotMatch(host.textContent,/OLD-DISEASE|OLD-PRODUCT/)
+  host.querySelector('[aria-label="选择第1张照片"]').click();await nextTick()
+  assert.match(host.textContent,/OLD-DISEASE-SUMMARY/);assert.ok(host.querySelector('.brief-sources'))
+  record.value.status='needs_crop_confirmation';record.value.disease_id=null;await nextTick()
+  assert.match(host.textContent,/FIRST-PHOTO-KNOWLEDGE/);assert.match(host.textContent,/FIRST-SOURCE/)
+  assert.doesNotMatch(host.textContent,/OLD-DISEASE|OLD-PRODUCT/)
+  host.querySelector('[aria-label="选择第2张照片"]').click();await nextTick()
+  for(const status of ['needs_crop_confirmation','needs_leaf_photo','uncertain','needs_retake']){
+   record.value.recognition.image_results[1]={...second,status};await nextTick()
+   assert.doesNotMatch(host.textContent,/OLD-DISEASE|OLD-PRODUCT/)
+   assert.equal(host.querySelector('.brief-sources'),null);assert.equal(host.querySelector('.matched-products'),null)
+  }
+ }finally{app.unmount();await window.happyDOM.close();for(const [n,v] of originals)v?Object.defineProperty(globalThis,n,v):delete globalThis[n]}
+})

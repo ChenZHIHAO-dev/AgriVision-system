@@ -8,6 +8,7 @@ from ml.agrivision_ml.detection import DETECTION_TASK, DetectorPredictor, valid_
 
 from .crops import CROP_NAMES
 from .owner_trial import deployment_eligible, is_owner_trial
+from .admin_field_trial import admin_trial_active
 
 
 class ModelRegistry:
@@ -24,7 +25,8 @@ class ModelRegistry:
         try:
             previous = self.cache.get(crop)
             read = read_bundle(path.parent, previous_identity=previous[0] if previous else None,
-                               for_prediction=for_prediction)
+                               for_prediction=for_prediction,
+                               **({'verify_legacy': True} if admin_trial_active(self.settings) else {}))
             raw = read.metadata
             labels = raw["labels"]
             detection = raw.get("task") == DETECTION_TASK
@@ -84,6 +86,9 @@ class ModelRegistry:
             if is_owner_trial(metadata):
                 status.update(release_stage="owner_local_trial", quality_gate_passed=False,
                               validation_scope="owner-local-functional-trial")
+            if admin_trial_active(self.settings):
+                status.update(experimental=True, field_verified=False,
+                              validation_scope="authenticated-admin-field-trial")
             statuses.append(status)
         return statuses
 
@@ -138,6 +143,8 @@ class ModelRegistry:
                     accepted, rejection = False, "ood_uncalibrated"
                 elif ood["rejected"]:
                     accepted, rejection = False, "ood"
+            if not accepted and rejection is None:
+                rejection = "low_confidence"
             disease_id = top["id"] if accepted and top["id"] != "healthy" else None
             title = "未发现已支持病害的明显特征" if accepted and top["id"] == "healthy" else ("疑似" + top["name"] if accepted else "需要补充信息后再判断")
             if rejection in {"ood", "rejection_label"}:
@@ -148,6 +155,9 @@ class ModelRegistry:
             result = {"status": "identified" if accepted else "uncertain", "title": title, "candidates": candidates, "disease_id": disease_id, "model_version": metadata["version"],'experimental':experimental,'validation_scope':'field-verified' if metadata.get('field_verified') is True else 'public-dataset-internal-test'}
             if is_owner_trial(metadata):
                 result.update(validation_scope="owner-local-functional-trial", quality_gate_passed=False)
+            if admin_trial_active(self.settings):
+                result.update(experimental=True, field_verified=False, reference_only=not accepted,
+                              validation_scope="authenticated-admin-field-trial")
             if rejection:
                 result["rejection_reason"] = rejection
             if ood is not None:

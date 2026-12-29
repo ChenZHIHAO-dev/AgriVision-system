@@ -28,6 +28,7 @@ from .conversation_policy import apply_context_choices, conversation_scope
 from .crop_recognition import UNRECOGNIZED_LABELS, CropRecognizer
 from .evidence import aggregate_images
 from .field_trial import FieldTrial, CONSENT_VERSION, NOTICE
+from .admin_field_trial import AdminFieldTrial, admin_trial_active
 from .field_feedback_routes import create_feedback_router
 from .imaging import prepare_image
 from .intake import optional_context_response
@@ -63,7 +64,7 @@ RESULT_KEYS = ("status", "title", "candidates", "disease_id", "model_version", "
                "organ_source", "rejection_reason", "ood", "decision_policy", "confidence_passed",
                "expert_called", "validation_scope", "quality_gate_passed", "experimental",
                "prediction_type", "detections", "box_format", "image_width", "image_height",
-               "request_id")
+               "request_id", "reference_only", "field_verified")
 # Fields a correction or a retry clears from one photo, so a manual trial and an
 # ordinary confirmation do not leave each other's marks behind.
 IMAGE_RESULT_KEYS = ("manual_trial", "leaf_confirmation")
@@ -120,7 +121,7 @@ def create_app(settings=None):
     validate_trial_settings(settings)
     if getattr(settings, "allow_experimental_leaf_gate", False) and not settings.allow_experimental_models:
         raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
-    field_trial = FieldTrial(settings)
+    field_trial = AdminFieldTrial(settings) if settings.admin_field_trial_enabled else FieldTrial(settings)
     store = CaseRepository(settings.runtime / "agrivision.sqlite3")
     auth = AuthManager(settings.admin_password_hash, database=store.persistent, field_trial=field_trial)
     credentials = settings.get_wechat_credentials()
@@ -154,6 +155,7 @@ def create_app(settings=None):
     app.state.speech = speech
     app.include_router(create_speech_router(speech))
     app.state.store = store
+    field_trial.reconcile_retention(store, include_quarantined=True)
     app.state.chat = chat
     app.state.auth = auth
     app.state.wechat = wechat
@@ -197,8 +199,22 @@ def create_app(settings=None):
         return case
 
     def save_case(client, case):
-        store.save(client, case)
-        field_trial.save_predictions(client, case)
+        try:
+            store.save(client, case)
+            field_trial.save_predictions(client, case)
+            field_trial.reconcile_retention(store, owner=client)
+        except Exception as error:
+            if not field_trial.enabled:
+                raise
+            persisted=None
+            try:
+                durable=getattr(store,'persistent',store)
+                persisted=durable.get(client,case['id']) is not None
+                field_trial.reconcile_retention(store, owner=client)
+            except Exception:
+                pass
+            raise HTTPException(503, {"message":"保存或留存索引待核对；请读取病例，不要重复上传",
+                                     "case_id":case['id'],"case_persisted":persisted}) from error
 
     app.include_router(create_feedback_router(
         policy=field_trial, get_case=get_case, mutation=mutation, knowledge=knowledge,
@@ -267,6 +283,7 @@ def create_app(settings=None):
         prediction = routing_decision(recognition, registry, override=override,
             label_names=crop_recognizer.status().get("label_names", {}), expected_crop=expected_crop,
             auto=settings.auto_routing, organ_override="leaf" if leaf_confirmed else None,
+            preserve_crop_rejection=admin_trial_active(settings),
             **selective_options)
         if prediction["status"] == "route_ready":
             prediction.update(await run_in_threadpool(registry.predict, prediction["routing"]["crop_id"], model_input),
@@ -274,7 +291,10 @@ def create_app(settings=None):
             if prediction["routing"]["organ_source"] == "user_confirmed":
                 # An administrator's leaf confirmation is a trial, never an organ verification.
                 prediction.update(experimental=True, quality_gate_passed=False,
-                                  validation_scope="owner-local-manual-leaf-trial")
+                                  validation_scope=("authenticated-admin-field-trial" if admin_trial_active(settings)
+                                                    else "owner-local-manual-leaf-trial"))
+        if admin_trial_active(settings):
+            prediction.update(experimental=True, field_verified=False)
         prediction["request_id"] = uuid.uuid4().hex
         return prediction
 
@@ -310,6 +330,8 @@ def create_app(settings=None):
         image_id = uuid.uuid4().hex
         folder = settings.runtime / "images" / case["id"]
         path = folder / (image_id + ".jpg")
+        retention = (field_trial.retain_original(client,case['id'],image_id,processed[2])
+                     if field_trial.enabled else None)
         if store.temporary_owner(client):
             store.put_image(client, case["id"], image_id, normalized)
             model_input = BytesIO(normalized)
@@ -329,7 +351,7 @@ def create_app(settings=None):
             }
         )
         if field_trial.enabled:
-            case['images'][-1]['retention'] = field_trial.retain_original(client, case['id'], image_id, processed[2])
+            case['images'][-1]['retention'] = retention
             case.update(experimental=True, field_verified=False, field_trial=True)
         if quality["issues"]:
             prediction = {
@@ -379,6 +401,20 @@ def create_app(settings=None):
     @app.get("/api/meta")
     def meta(request: Request):
         model_statuses = registry.status()
+        admin_authorized = bool(isinstance(field_trial, AdminFieldTrial)
+                                and field_trial.authorized(request.state.viewer))
+        # This is a capability list from the same native admission function used
+        # by confirmation, not a promise inferred from a generic ready flag.
+        declaration_crops = []
+        if admin_authorized:
+            for crop_id, crop_name in CROP_NAMES.items():
+                metadata = registry.metadata(crop_id)
+                if (leaf_expert(metadata) and metadata.get("version")
+                        and importlib.util.find_spec("torch") is not None):
+                    declaration_crops.append({"crop": crop_id, "name": crop_name,
+                        "version": metadata["version"], "organ": "leaf",
+                        "declaration_source": "admin_declaration",
+                        "model_organ_verified": False})
         result = {
             "version": app.version,
             "build_commit": settings.build_commit,
@@ -387,7 +423,7 @@ def create_app(settings=None):
             "knowledge_count": len(knowledge.cards),
             "crop_recognition": crop_recognizer.status(),
             "auto_routing": settings.auto_routing,
-            "vision": {"enabled": bool(settings.allow_external_vision and trial_admin(request)), "configured": bool(settings.get_deepseek_key()),
+            "vision": {"enabled": bool(settings.allow_external_vision and leaf_declarer(request)), "configured": bool(settings.get_deepseek_key()),
                        "requires_explicit_consent": True, "model": "deepseek-flash",
                        "notice": "AI 视觉辅助参考，非确诊"},
             "speech": speech.status(),
@@ -397,6 +433,11 @@ def create_app(settings=None):
             "field_trial": {"enabled": field_trial.enabled, "authorized": field_trial.authorized(request.state.viewer),
                             "experimental": True, "field_verified": False,
                             "retention_consent_version": CONSENT_VERSION, "notice": NOTICE},
+            "admin_field_trial": {"schema_version": 1, "enabled": settings.admin_field_trial_enabled,
+                "authorized": admin_authorized,
+                "leaf_declaration_allowed": bool(declaration_crops),
+                "crops": declaration_crops,
+                "scope": "authenticated-admin-field-trial"},
             "chat_models": ["deepseek-flash", "deepseek-v4-pro"],
             "thinking_supported": True,
             "document_types": ["txt", "md", "pdf", "docx"],
@@ -567,6 +608,15 @@ def create_app(settings=None):
         return (crop_id in OWNER_MANUAL_LEAF_CROPS and leaf_expert(registry.metadata(crop_id))
                 and importlib.util.find_spec("torch") is not None)
 
+    def leaf_declarer(request):
+        return trial_admin(request) or (isinstance(field_trial, AdminFieldTrial)
+                                       and field_trial.authorized(request.state.viewer))
+
+    def declaration_ready(crop_id):
+        if isinstance(field_trial, AdminFieldTrial):
+            return leaf_expert(registry.metadata(crop_id)) and importlib.util.find_spec("torch") is not None
+        return leaf_trial_ready(crop_id)
+
     def declined_result(image):
         """The user could not confirm a crop: no crop is assumed and no model runs."""
         routing = {**(image.get("routing") or {}), "crop_id": None, "crop_name": "作物待确认",
@@ -611,7 +661,7 @@ def create_app(settings=None):
                 raise HTTPException(422, "请先明确确认照片主体是清晰叶片")
             if body.crop in UNRECOGNIZED_LABELS:
                 raise HTTPException(422, "不确定/其他不能用于手动试用，请先选择作物")
-        if body.leaf_confirmed and not trial_admin(request):
+        if body.leaf_confirmed and not leaf_declarer(request):
             raise HTTPException(403, "叶片确认仅供本机管理员试用")
         with mutation(case_id):
             case = get_case(x_client_id, case_id)
@@ -620,6 +670,10 @@ def create_app(settings=None):
                 raise HTTPException(404, "照片不存在")
             if image.get("quality", {}).get("issues"):
                 raise HTTPException(422, "请先补拍清晰照片，再核对作物")
+            if (body.leaf_confirmed and admin_trial_active(settings)
+                    and image.get('organ') in {'edible_organ','whole_plant'}
+                    and image.get('organ_source') in {'user_confirmed','model'}):
+                raise HTTPException(422, "已有明确非叶记录，不能用叶片声明覆盖；请建立正确的照片记录")
             # A photo that already has a result may only be changed against the result
             # the caller saw; a missing id is as stale as a superseded one.
             latest = latest_request_id(case, image_id)
@@ -708,7 +762,7 @@ def create_app(settings=None):
                     # Repeating the unchanged choice neither runs a model nor adds a record.
                     return serialize(case, request)
                 original_request_id = latest_request_id(case, image_id)
-                if body.leaf_confirmed and not leaf_trial_ready(body.crop):
+                if body.leaf_confirmed and not declaration_ready(body.crop):
                     raise HTTPException(422, "该作物的叶病专家尚未就绪")
                 limits = request.state.request_limits
                 # A confirmed-leaf trial runs the expert, so it shares the upload inference quota.
@@ -725,6 +779,9 @@ def create_app(settings=None):
                 # kept only where the routing actually relied on it.
                 if prediction["routing"].get("organ_source") == "user_confirmed":
                     image["leaf_confirmation"] = {"crop": body.crop, "image_id": image_id, "created_at": now()}
+                    if admin_trial_active(settings):
+                        image["leaf_confirmation"].update(source="admin_declaration",
+                            declared_by=request.state.viewer['id'], model_organ_verified=False)
                 image["automatic_routing"] = True
                 update_photo_scope(case, image, prediction)
                 append_prediction_version(case, image_id, prediction, trigger="crop_confirmation")
@@ -1062,8 +1119,8 @@ def create_app(settings=None):
         try:
             if not settings.allow_external_vision or body.allow_external is not True:
                 raise HTTPException(403, "请先明确同意将本张脱敏图片发送至视觉服务；可能产生费用")
-            if not trial_admin(request):
-                raise HTTPException(403, "视觉付费试用仅供本机现有管理员，未外发图片")
+            if not leaf_declarer(request):
+                raise HTTPException(403, "视觉付费试用仅供显式获准管理员，未外发图片")
             if not settings.get_deepseek_key():
                 raise HTTPException(503, "视觉提供商尚未配置，未外发图片")
             with mutation(case_id):

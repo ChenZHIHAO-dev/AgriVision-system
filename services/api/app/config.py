@@ -29,6 +29,10 @@ class Settings:
     field_trial_tester_ids: tuple[str, ...] = field(default=(), repr=False)
     field_trial_hosts: tuple[str, ...] = ()
     field_trial_trust_loopback_proxy: bool = False
+    admin_field_trial_enabled: bool = False
+    admin_field_trial_admin_ids: tuple[str, ...] = field(default=(), repr=False)
+    admin_field_trial_hosts: tuple[str, ...] = ()
+    admin_field_trial_trust_loopback_proxy: bool = False
     # 用户确认作物是正式路径；未经确认自动调用病害专家须显式开启。
     # 尚未覆盖（有意延后）：自动调用的准入门槛（专家正确率、未知作物误送比例、
     # 联合覆盖率）没有接入，所以默认保持关闭。
@@ -96,6 +100,10 @@ class Settings:
             allow_experimental_leaf_gate=os.getenv("AGRIVISION_ALLOW_EXPERIMENTAL_LEAF_GATE", "0") == "1",
             allow_owner_local_trial=os.getenv("AGRIVISION_ALLOW_OWNER_LOCAL_TRIAL", "0") == "1",
             field_trial_enabled=os.getenv("AGRIVISION_FIELD_TRIAL_ENABLED", "0") == "1",
+            admin_field_trial_enabled=os.getenv("AGRIVISION_ADMIN_FIELD_TRIAL_ENABLED", "0") == "1",
+            admin_field_trial_admin_ids=tuple(filter(None, os.getenv("AGRIVISION_ADMIN_FIELD_TRIAL_ADMIN_IDS", "").split(","))),
+            admin_field_trial_hosts=tuple(filter(None, os.getenv("AGRIVISION_ADMIN_FIELD_TRIAL_HOSTS", "").lower().split(","))),
+            admin_field_trial_trust_loopback_proxy=os.getenv("AGRIVISION_ADMIN_FIELD_TRIAL_TRUST_LOOPBACK_PROXY", "0") == "1",
             field_trial_accounts_file=Path(os.environ["AGRIVISION_FIELD_TRIAL_ACCOUNTS_FILE"]) if os.getenv("AGRIVISION_FIELD_TRIAL_ACCOUNTS_FILE") else None,
             field_trial_tester_ids=tuple(filter(None, os.getenv("AGRIVISION_FIELD_TRIAL_TESTER_IDS", "").split(","))),
             field_trial_hosts=tuple(filter(None, os.getenv("AGRIVISION_FIELD_TRIAL_HOSTS", "").lower().split(","))),
