@@ -418,6 +418,16 @@ class VerifiedHTTPRuntime:
                 with candidate.context(),self._loading_context(candidate.components[0].settings):
                     from ml.agrivision_ml.inference import Predictor
                     registry,crop=candidate.components
+                    if self.bounded_experts:
+                        # Finish native catalog admission before creating any
+                        # sealed weight or invoking the M2 loader.
+                        for package in sorted({Path(name).parts[0] for name in pins}):
+                            directory=root/package
+                            metadata=model_bundle.read_bundle(directory,for_prediction=True).metadata
+                            if metadata.get('task') not in {None,'crop_identification','disease_classification'}:
+                                raise ValueError('This immutable runtime only admits classification packages')
+                            permitted=(crop.metadata() if package=='crop-identification' else registry.metadata(package))
+                            if permitted is None:raise ValueError('Package preparation not permitted')
                     for package in sorted({Path(name).parts[0] for name in pins}):
                         directory=root/package
                         read=model_bundle.read_bundle(directory,for_prediction=True)

@@ -120,10 +120,10 @@ class LinuxGeneration(Generation):
                 path=self.root/name
                 self._no_links(path)
                 self.source_stats[name]=self._stat(path)
-                if path.name=='weights.pt' and self.bounded_experts and Path(name).parts[0]!='crop-identification':
-                    if not 0<path.stat().st_size<=512*1024*1024:raise ValueError('Expert artifact exceeds bound')
+                if path.name=='weights.pt' and self.bounded_experts:
+                    if not 0<path.stat().st_size<=512*1024*1024:raise ValueError('Weight artifact exceeds bound')
                     with path.open('rb') as stream:
-                        if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:raise ValueError('Expert content pin mismatch')
+                        if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:raise ValueError('Weight content pin mismatch')
                 elif path.name=='weights.pt':
                     with path.open('rb') as stream:
                         self.sealed[name]=SealedArtifact(stream,expected,max_bytes=512*1024*1024,enabled=True)
