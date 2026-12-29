@@ -688,3 +688,26 @@ test('capture guidance does not reference removed dataset images', async () => {
   assert.ok(source.includes('拍清异常部位'))
   assert.ok(source.includes('guide-symbol'))
 })
+
+test('legacy local picker shows all choices, binds an existing crop and never requests crop recognition', async () => {
+  const window=new Window(), originals=new Map()
+  for(const name of ['window','document','Element','SVGElement','HTMLElement','Node']){
+    originals.set(name,Object.getOwnPropertyDescriptor(globalThis,name))
+    Object.defineProperty(globalThis,name,{configurable:true,value:name==='window'?window:window[name]})
+  }
+  const {createApp,h,CropIdentificationDialog}=load(), selections=[], closed=[]
+  const host=document.createElement('div');document.body.append(host)
+  const app=createApp({render:()=>h(CropIdentificationDialog,{localOnly:true,boundCrop:'cucumber',ready:false,desktopWeb:true,busy:false,photo:'synthetic-local',result:null,error:'',diagnosisModels:[{crop:'wheat',ready:true},{crop:'cucumber',ready:true}],onSelect:c=>selections.push(c),onClose:()=>closed.push(true)})})
+  try{
+    app.mount(host)
+    assert.equal(host.querySelector('.crop-lookup-actions'),null)
+    assert.equal(host.querySelectorAll('.local-crops button').length,7)
+    const buttons=[...host.querySelectorAll('.local-crops button')]
+    assert.equal(buttons.filter(b=>!b.disabled).length,1)
+    const bound=buttons.find(b=>b.textContent.includes('黄瓜'))
+    assert.equal(bound.disabled,false);bound.click();assert.deepEqual(selections,['cucumber'])
+    buttons.find(b=>b.textContent.includes('小麦')).click();assert.deepEqual(selections,['cucumber'])
+    const cancel=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('取消，暂不上传'))
+    cancel.click();assert.deepEqual(closed,[true])
+  }finally{app.unmount();await window.happyDOM.close();for(const [name,value] of originals)value?Object.defineProperty(globalThis,name,value):delete globalThis[name]}
+})

@@ -23,6 +23,7 @@ const props = defineProps<{
   pending?: string
   visionAvailable?: boolean
   fieldTrial?: boolean
+  legacyApi?: boolean
 }>()
 const emit = defineEmits<{
   photo: [id?: string]
@@ -151,7 +152,7 @@ function selectPhoto(id: string) {
 function sendVision() {
   const imageId = photoEvidence.value?.image_id
   if (
-    !imageId ||
+    props.legacyApi || !imageId ||
     props.busy ||
     !visionConsent.value ||
     !props.visionAvailable ||
@@ -162,6 +163,7 @@ function sendVision() {
   emit('vision', imageId)
 }
 function confirmCrop(id: string, leafConfirmed = false) {
+  if (props.legacyApi) return
   const imageId = photoEvidence.value?.image_id
   if (imageId && !props.busy) emit('confirm-crop', imageId, id, undefined, leafConfirmed)
 }
@@ -336,7 +338,7 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
             </button>
           </view>
           <view
-            v-if="confirmingCrop && !fieldTrial"
+            v-if="confirmingCrop && !fieldTrial && !legacyApi"
             class="crop-confirmation"
             role="group"
             aria-label="确认照片中的作物"
@@ -361,7 +363,7 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
               </button>
             </view>
           </view>
-          <view v-if="choosingCrop && !fieldTrial" class="crop-confirmation">
+          <view v-if="choosingCrop && !fieldTrial && !legacyApi" class="crop-confirmation">
             <text>暂不能确认作物。请从列表中选择，不会自动采用排在前面的作物。</text>
             <view
               ><button
@@ -375,7 +377,7 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
               </button></view
             >
           </view>
-          <view v-if="photoEvidence && !record.is_demo" class="crop-correction">
+          <view v-if="photoEvidence && !record.is_demo && !legacyApi" class="crop-correction">
             <button
               v-if="!confirmingCrop && !choosingCrop && !leafConfirmationAllowed"
               class="text-button"
@@ -505,6 +507,7 @@ const guidance = computed(() => recognitionGuidance(photoEvidence.value))
               已按你确认的作物与叶片试用模型，原自动判断记录继续保留。
             </text>
           </view>
+          <text v-if="legacyApi" class="crop-score-note">旧版接口按上传时确认的作物处理；不支持在本张结果上改选或撤回作物。取消未上传照片不发送请求；已用于对话的照片按服务端实际限制处理。</text>
           <FieldFeedback
             v-if="fieldTrial && photoEvidence && !record.is_demo"
             :case-id="record.id"

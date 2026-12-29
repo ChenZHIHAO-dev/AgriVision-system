@@ -23,6 +23,8 @@ import { useWorkspaceViewport } from '../../lib/viewport'
 import { nativeComposerFrame } from '../../lib/mobileChrome'
 import { usePlatformChrome } from '../../lib/platformChrome'
 import { chatPhotoContext } from '../../lib/chatPhoto'
+import { createLegacyPhotoUpload, usesLegacyPhotoContract } from '../../lib/legacyPhoto'
+import { accessToken } from '../../lib/transport'
 import ContentReference from '../../components/ContentReference.vue'
 // #ifdef H5
 import GlobalNavigation from '../../components/GlobalNavigation.vue'
@@ -173,6 +175,7 @@ const meta = ref<Meta | null>(null),
 const retentionNotice = computed(() => mode.value === 'live' && meta.value?.field_trial?.enabled
   ? '仅限授权测试员。上传前将逐图征求同意：受限留存原图、预测和另行提交的反馈，仅供内测复核，不自动入训。外部视觉另行授权，可能计费。'
   : '')
+const legacyProtocol = computed(() => mode.value === 'live' && usesLegacyPhotoContract(import.meta.env.VITE_API_CONTRACT))
 const correctionCrops = computed(() => {
   const options: Record<string, CropOption> = {}
   for (const item of crops)
@@ -920,6 +923,63 @@ function choosePhoto(
     },
   })
 }
+const legacyChoice = ref<{ path: string; bound: Crop | null; resolve: (value: Crop | null) => void } | null>(null)
+function finishLegacyChoice(value: Crop | null) {
+  const pending = legacyChoice.value
+  legacyChoice.value = null
+  pending?.resolve(value)
+}
+const legacyContext = () => JSON.stringify([
+  legacyProtocol.value, apiBase(), accessToken(), user.value?.id,
+  current.value?.id, current.value?.crop, current.value?.versions.length,
+  current.value?.images.map((image) => image.id), viewPath.value,
+])
+const legacyUpload = createLegacyPhotoUpload({
+  context: legacyContext,
+  choose: (path, bound) => new Promise((resolve) => {
+    finishLegacyChoice(null)
+    legacyChoice.value = { path, bound, resolve }
+  }),
+  allowed: (selected) => crops.some((item) => item.id === selected) && diseaseModelReady(meta.value?.models || [], selected),
+  upload,
+  createConversation: (selected) => request<CaseRecord>('/api/consultations', 'POST', {
+    crop: selected, location: location.value, stage: photoStage.value, variety: photoVariety.value,
+  }),
+  busy: (value) => { busy.value = value; if (!value) scanPhoto.value = '' },
+  error: showError,
+})
+watch(legacyContext, () => { legacyUpload.invalidate(); finishLegacyChoice(null) }, { flush: 'sync' })
+onMounted(() => {
+  watch(() => [selectedPhoto.value?.path, chatPhoto.value], () => {
+    legacyUpload.invalidate(); finishLegacyChoice(null)
+  }, { flush: 'sync' })
+})
+onUnmounted(() => { legacyUpload.invalidate(); finishLegacyChoice(null) })
+async function sendLegacyPhoto(path: string, intent: 'new' | 'supplement' | 'chat') {
+  if (!legacyProtocol.value || !user.value || busy.value) return
+  const previous = intent !== 'new' && current.value && !current.value.is_demo ? current.value : null
+  if (intent === 'supplement' && !previous) return
+  const result = await legacyUpload.run({
+    path, route: previous ? `/api/cases/${previous.id}/images` : '/api/cases',
+    bound: previous?.crop || null,
+    newConversation: intent === 'chat' && !previous,
+    form: intent === 'chat' ? { stage: photoStage.value, variety: photoVariety.value } : {},
+  })
+  if (!result || !result.current()) return
+  current.value = result.record
+  lastPhotoCase.value = result.record
+  if (intent === 'chat') {
+    pendingImages.value = [...new Set([...pendingImages.value, result.record.images[result.record.images.length - 1].id])]
+    chatPhoto.value = ''
+    viewPath.value = showChat(viewPath.value, result.record.id)
+  } else if (intent === 'new') {
+    selectedPhoto.value = null
+    viewPath.value = showResult(viewPath.value, result.record.id)
+  } else {
+    showToast('补充照片已保存')
+  }
+  await refresh()
+}
 async function collectionConsent(): Promise<Record<string, string> | null> {
   if (mode.value !== 'live' || !meta.value?.field_trial?.enabled) return {}
   const trial = meta.value.field_trial
@@ -955,6 +1015,7 @@ async function startCase() {
   }
   const selected = selectedPhoto.value
   if (!selected?.path || busy.value) return
+  if (legacyProtocol.value) { await sendLegacyPhoto(selected.path, 'new'); return }
   const retention = await collectionConsent()
   if (retention === null || selectedPhoto.value?.path !== selected.path || busy.value) return
   // #ifdef H5
@@ -1051,6 +1112,7 @@ async function confirmPhotoCrop(
   manualTrial = false,
   leafConfirmed = false,
 ) {
+  if (legacyProtocol.value) { showToast('旧接口不支持在已上传照片上改选或撤回作物'); return }
   if (!current.value || busy.value) return
   if (manualTrial && !manualTrialCrops.value.some((item) => item.id === cropId)) return
   // 叶片确认只在本机 live 模式的管理员试用中发送；服务端还会独立校验身份与环境。
@@ -1080,6 +1142,7 @@ function openResultScope() {
 }
 async function addPhoto(path: string) {
   if (!current.value || busy.value) return
+  if (legacyProtocol.value) { await sendLegacyPhoto(path, 'supplement'); return }
   const caseId = current.value.id
   const retention = await collectionConsent()
   if (retention === null || current.value?.id !== caseId || busy.value) return
@@ -1241,6 +1304,7 @@ async function confirmChatPhoto() {
     return
   }
   if (!chatPhoto.value || busy.value) return
+  if (legacyProtocol.value) { await sendLegacyPhoto(chatPhoto.value, 'chat'); return }
   const photo = chatPhoto.value
   const retention = await collectionConsent()
   if (retention === null || chatPhoto.value !== photo || busy.value) return
@@ -1761,6 +1825,7 @@ function newFromDrawer() {
     ]"
     :style="appStyle"
   >
+
     <GuidedCamera
       v-if="cameraTarget"
       :purpose="cameraTarget === 'crop' ? 'crop' : 'diagnosis'"
@@ -2235,18 +2300,19 @@ function newFromDrawer() {
       @close="backView"
     >
       <RecognitionResult
+        :legacy-api="legacyProtocol"
         :record="current"
         :receipt="currentReceipt"
         :busy="busy || visionBusy"
         :pending="cropPending"
-        :field-trial="dataMode() === 'live' && !!meta?.field_trial?.authorized"
+        :field-trial="!legacyProtocol && dataMode() === 'live' && !!meta?.field_trial?.authorized"
         :vision-available="
-          dataMode() === 'live' && !!meta?.vision?.enabled && !!meta?.vision?.configured
+          !legacyProtocol && dataMode() === 'live' && !!meta?.vision?.enabled && !!meta?.vision?.configured
         "
         :crop-options="correctionCrops"
-        :owner-manual-trial="manualTrialCrops.length > 0"
+        :owner-manual-trial="!legacyProtocol && manualTrialCrops.length > 0"
         :manual-trial-crops="manualTrialCrops"
-        :leaf-confirmation="manualTrialCrops.length > 0"
+        :leaf-confirmation="!legacyProtocol && manualTrialCrops.length > 0"
         @photo="viewPhoto"
         @source="openSource"
         @edit="editCase"
@@ -2566,6 +2632,20 @@ function newFromDrawer() {
         ></template
       ></UiDialog
     >
+    <CropIdentificationDialog
+      v-if="legacyChoice"
+      local-only
+      :bound-crop="legacyChoice.bound"
+      :ready="false"
+      :diagnosis-models="meta?.models || []"
+      :desktop-web="desktopCapture"
+      :busy="false"
+      :photo="legacyChoice.path"
+      :result="null"
+      error=""
+      @close="finishLegacyChoice(null)"
+      @select="finishLegacyChoice"
+    />
   </view>
 </template>
 
