@@ -2,6 +2,28 @@
 
 产品与范围见[首页](../README.md)，接口关系见[系统架构](architecture.md)。本指南只使用公开相对入口，不包含实际部署地址、凭据或模型下载入口。
 
+## 研究质量与战报核验
+
+质量与性能按根[协作规则](../AGENTS.md)分列。慢或性能缺测不阻断L1/L2或质量排名；已有CPU2、2秒/3.3秒和3.4GiB记录只保留历史含义，推理优化归owner。许可、防泄漏、最弱类、OOD、实拍、权限隐私、可靠性、超时拒识和上线/回退保护仍适用。仅缺独立外域且其余L1证据齐全，可由PM按同版身份单签有限本机研究，不能冒称五门全过、质量晋级或允许部署。
+
+受控对照保留`difference`和`regressed`接口；`regressed_scope`明确其为质量否决标记，兼容CPU键为false不表示没变慢。`quality_regressed`只含质量项，`performance_changes.cpu_p95_ms`单列`faster/slower/unchanged/unmeasured`、差值及两侧实际计时；缺测值为null，不当作零。旧报告不重写。新配方可省略`report.cpu_latency`或设null，不执行性能测量；既有计时配方及其历史身份不自动改写。资源不足不得自动减分辨率；等分辨率和等有效批量的微批调整仍如实记录，迫使降配前停止并生成`a100-compute-request.json`交owner，不自行租卡。
+
+既有EvalCard v2功能模式保持原接口和功能/质量分离；研究模式只核授权执行者已生成的小型JSON回执，不运行GPU、媒体扫描、压测或公网调用：
+
+```sh
+python -m ml.agrivision_ml.eval_card --research-state <本地研究状态.json> --evidence-root <回执根> --output <不存在的检查卡.json>
+```
+
+研究输入为`schema_version:1,scope:research-checkpoint`，`checks`的六个键为`obsolete_optimization/training_recipe/execution_efficiency/role_boundary/reporting_scope/resource_downgrade`，各自引用`{file,sha256}`相对JSON回执。明确布尔事实由原执行者提供；红灯回执附`correction_owner/resume_condition`，未知不得判绿。GPU空闲须同时有就绪任务、无合理阻塞和连续15分钟证据；采样递增、间隔不超过60秒，单次或稀疏采样不证明持续空闲。记录低效瓶颈而不是用单线程配置本身推断瓶颈。
+
+`preflight`分别绑定`e2e_progress/gpu/git_merge/public_service/master_manifest/independent_external`回执，内含`checked:true/observed_at/identity_sha256`。这是已有事实的读取身份，不强制发起新的实盘操作。`review_summary`绑定执行者、PM、Gemini三份回执摘要及四问答复（实拍、外域收益杠杆、解耦算力/拍前零选、效率与继续纠偏停机）、最多3项owner选择和唯一下一动作/负责人。Astra只做裁决。各原窗自行核验私有角色约束，私有回执/卡/配置不入Git。
+
+`execution_identity`必须给出`dataset_sha256/roles_sha256/labels_sha256/recipe_sha256/code_sha256`五项当前身份；按排序键、无多余空白的JSON UTF-8计算摘要。`quality`回执的`execution_identity_sha256`须与之实际相等，缺失或错版不能形成建议。质量事实另含L1数据证据、安全检查、重大退化、外域状态、缺失项及请求层级；L2另核同题、最弱类、OOD及实拍。
+
+仅外域为null且缺失清单只有`independent_external`，还须独立`pm_limited_l1_approval:{file,sha256}`回执，schema为`agrivision-limited-l1-approval/1`、`approved:true/signed_by_role:PM`，其`execution_identity_sha256`与当前摘要相等，且`sole_missing_evidence/limited_use/stop_condition`与质量事实一致。质量回执的`pm_approval_identity_sha256`须等于该授权文件的实际固定摘要，不以摘要格式代替同版比较。满足才返回`LIMITED_L1_LOCAL_RESEARCH_ONLY`建议；数据或其他必需证据缺口、另一版或缺失PM授权仍HOLD/UNKNOWN。输出不签发准入、不改冻结、不授权质量晋级或上线；回执绑定不能替代出具者真实性核验。
+
+命中红灯只禁止相应违规动作，保留已完成成果、无关线和正常服务；资源迫降配必含《A100大算力申请卡》，由owner决定算力。缺证据、HOLD或红灯退出码为1，可用于原战报前拦截，不新增定时。战报≤15行；本轮08:30转收尾、08:55交证、09:00研发停止且不续排。
+
 ## 离线体验
 
 Node.js 24 环境中，从仓库根执行：

@@ -10,6 +10,18 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_research_cli_missing_receipts_cannot_emit_green(tmp_path):
+    state, output = tmp_path / 'research.json', tmp_path / 'research-card.json'
+    state.write_text(json.dumps({'schema_version': 1, 'scope': 'research-checkpoint'}))
+    result = subprocess.run([sys.executable, '-B', '-m', 'ml.agrivision_ml.eval_card',
+        '--research-state', str(state), '--evidence-root', str(tmp_path), '--output', str(output)],
+        cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 1, result.stderr
+    card = json.loads(output.read_text(encoding='utf-8'))
+    assert card['status'] == 'unknown' and len(card['checks']) == 6
+    assert not card['admission_issued'] and not card['production_authorized']
+
+
 def invoke(tmp_path, suite, observations, evidence_root=None):
     suite_path, obs_path, output = (tmp_path / name for name in ('suite.json', 'observations.json', 'card.json'))
     suite_path.write_text(json.dumps(suite), encoding='utf-8')

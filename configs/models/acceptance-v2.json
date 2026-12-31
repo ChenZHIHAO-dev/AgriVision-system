@@ -54,5 +54,30 @@
     "minimum_counts_and_target_population_must_be_locked_before_collection": true,
     "missing_strata_or_wide_uncertainty_means_insufficient_evidence": true,
     "no_automatic_field_verified_or_production_activation": true
+  },
+  "performance_policy": {
+    "classification_quality_separate": true,
+    "latency_memory_advisory_only": true,
+    "slow_or_unmeasured_blocks_l1_l2_or_ranking": false,
+    "inference_optimization_owner": "owner",
+    "historical_measurements_unchanged": true
+  },
+  "limited_l1_policy": {
+    "only_missing_evidence": "independent_external",
+    "all_other_l1_evidence_required": true,
+    "same_identity_pm_signature_required": true,
+    "local_research_only": true,
+    "five_gates_all_passed": false,
+    "promotion_or_deployment_authorized": false
+  },
+  "research_reporting": {
+    "policy_ref": "AGENTS.md",
+    "six_checks_required": true,
+    "missing_evidence_not_green": true,
+    "idle_red_requires_ready_task_and_no_reasonable_blocker": true,
+    "continuous_sampled_idle_minutes": 15,
+    "resource_forced_downgrade": "stop_and_request_A100_owner_approval_no_rental",
+    "four_questions_three_scoped_reviews": true,
+    "max_report_lines": 15
   }
 }

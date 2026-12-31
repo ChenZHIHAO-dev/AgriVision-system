@@ -69,7 +69,7 @@ HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 # 初始化权重的来源：公开发布的预训练权重，或本项目研究线的产物。发布候选线不接受后者。
 PRETRAINED_ORIGINS = ("public_pretrained", "research_artifact")
 RESEARCH_ONLY_NOTICE = "仅限研究用途，不得发布"
-# 时延越低越好；其余指标越高越好。
+# 兼容历史导入；性能差值仅作附注，不再构成质量回退。
 LOWER_IS_BETTER = frozenset({"cpu_p95_ms"})
 PREDICTIONS_FILE = "validation-predictions.json"
 
@@ -186,16 +186,18 @@ def load_config(path, *, root=ROOT):
     if config["selection"] != {"split": "dev", "metric": "macro_f1"}:
         raise ValueError("选型规则固定为按开发集 Macro-F1")
     report = config["report"]
-    if (not isinstance(report, dict) or set(report) != {"recall_label", "source_prefix", "cpu_latency"}
+    if (not isinstance(report, dict) or set(report) - {"recall_label", "source_prefix", "cpu_latency"}
+            or not {"recall_label", "source_prefix"} <= set(report)
             or report["recall_label"] not in labels
             or not isinstance(report["source_prefix"], str) or not report["source_prefix"].strip()):
         raise ValueError("report 须指定 recall_label（实验类别之一）和 source_prefix")
-    latency = report["cpu_latency"]
-    if (not isinstance(latency, dict) or set(latency) != {"device", "threads", "repeats", "warmup", "split", "images_per_class"}
+    latency = report.get("cpu_latency")
+    if latency is not None and (not isinstance(latency, dict) or set(latency) != {"device", "threads", "repeats", "warmup", "split", "images_per_class"}
             or latency["device"] != "cpu" or latency["split"] not in ("train", "val")):
         raise ValueError("cpu_latency 须指定 CPU 以及 train 或 val 划分")
-    for key, minimum in (("threads", 1), ("repeats", 1), ("warmup", 0), ("images_per_class", 0)):
-        _integer(latency[key], f"cpu_latency.{key}", minimum)
+    if latency is not None:
+        for key, minimum in (("threads", 1), ("repeats", 1), ("warmup", 0), ("images_per_class", 0)):
+            _integer(latency[key], f"cpu_latency.{key}", minimum)
     if not isinstance(config["output_root"], str) or not config["output_root"].startswith("artifacts/experiments/"):
         raise ValueError("output_root 须位于 artifacts/experiments/ 之下")
     if _inside(root, config["output_root"], "output_root") == (root / "artifacts/experiments").resolve():
@@ -485,13 +487,24 @@ def _out_of_memory(error):
 
 
 def train_attempts(checked, output, attempts):
-    """按顺序训练；显存不足时换下一组微批或分辨率，每次尝试使用各自的新子目录。
+    """同分辨率、同有效批量可调整微批；资源迫降分辨率则停并交A100申请。
 
     每次尝试的结果追加到 attempts，返回成功那次训练写出的模型包元数据。
     """
     files = {"manifest": output / "manifest.csv", "labels": output / "labels.json",
              "exposure": output / "exposure.json"}
-    for number, attempt in enumerate(attempt_chain(checked["config"]["train"]), 1):
+    chain = attempt_chain(checked["config"]["train"])
+    for number, attempt in enumerate(chain, 1):
+        if attempt[0] != chain[0][0]:
+            card = {"kind": "A100ComputeRequest", "title": "A100大算力申请卡",
+                    "reason": "本地显存不足将迫使降低配置分辨率，已停止降配",
+                    "configured_recipe": checked["config"]["train"],
+                    "failed_attempts": attempts, "requested_gpu": "A100",
+                    "dataset_identity": checked.get("plan", {}).get("identity", {}).get("dataset_identity", "unknown"),
+                    "owner_approval_required": True, "rental_authorized": False,
+                    "resume_condition": "owner批准算力和原质量配置；不得擅自租卡"}
+            _write(output / "a100-compute-request.json", card)
+            raise ExperimentRejected("资源限制禁止降配；已生成A100大算力申请卡，等待owner")
         bundle = output / f"attempt-{number}"
         files["bundle"] = bundle
         record = {"attempt": number, "bundle": bundle.name, **dict(zip(RESOLUTION_KEYS, attempt))}
@@ -777,20 +790,32 @@ def compare_with_baseline(report, baseline):
             incomparable[name] = f"该指标不可比较：{detail}"
         else:
             pairs[name] = lambda r, field=field, metric=metric: r[field][metric]
-    if report["cpu_latency"] and baseline["cpu_latency"]:
+    timings = [entry.get("cpu_latency") for entry in (report, baseline)]
+    timing_values = [value["p95_ms"] if isinstance(value, dict) and type(value.get("p95_ms")) in (int, float)
+                     and math.isfinite(value["p95_ms"]) and value["p95_ms"] >= 0 else None for value in timings]
+    if all(value is not None for value in timing_values):
         pairs["cpu_p95_ms"] = lambda r: r["cpu_latency"]["p95_ms"]
     differences = {name: read(report) - read(baseline) for name, read in pairs.items()}
+    cpu_difference = differences.get("cpu_p95_ms")
+    cpu_direction = ("unmeasured" if cpu_difference is None else
+                     "slower" if cpu_difference > 0 else "faster" if cpu_difference < 0 else "unchanged")
     fell_back = [entry["training"]["input_size"] != entry["training"]["configured_input_size"]
                  for entry in (report, baseline)]
     return {"baseline_experiment": baseline["experiment"], "comparable": True, "difference": differences,
             "incomparable_metrics": incomparable,
-            # 质量指标下降（差值为负）是回退；CPU 时延上升（差值为正）才是回退。
-            "regressed": {name: value > 0 if name in LOWER_IS_BETTER else value < 0
+            # 保留原键以兼容消费者；性能键恒False，不能被any(regressed.values())误否决。
+            "regressed": {name: False if name in LOWER_IS_BETTER else value < 0
                           for name, value in differences.items()},
+            "regressed_scope": "quality_veto_only; legacy performance keys are false, not a performance direction claim",
+            "quality_regressed": {name: value < 0 for name, value in differences.items()
+                                  if name not in LOWER_IS_BETTER},
+            "performance_changes": {"cpu_p95_ms": {"difference": cpu_difference, "advisory_only": True,
+                "direction": cpu_direction, "higher_cost": None if cpu_difference is None else cpu_difference > 0,
+                "baseline_p95_ms": timing_values[1], "candidate_p95_ms": timing_values[0]}},
             "trained_input_sizes": {"baseline": baseline["training"]["input_size"],
                                     "candidate": report["training"]["input_size"]},
             "configured_resolution_comparison": not any(fell_back),
-            "scope": "差值为本次运行减去基线。质量指标为负、CPU 时延为正是回退。"
+            "scope": "差值为本次运行减去基线。质量指标为负是回退；CPU差值仅性能附注，慢或缺测不否决质量。"
                      "焦点类别或实际诊断来源子集缺少相同范围证据时，只省去对应指标，原因列在incomparable_metrics。"
                      "有一方因显存不足退到了更低的分辨率时，这组差值不是配置分辨率的对照，须单独列出。"}
 
@@ -843,7 +868,8 @@ def run(config_path, output, *, root=ROOT, baseline=None, execute=False, line=No
         if not (bundle / PREDICTIONS_FILE).is_file():
             raise ExperimentRejected("共享训练器没有写出逐张开发集预测结果，无法分开报告开发集的各个子集")
         predictions = _load(bundle / PREDICTIONS_FILE)
-        latency = measure_latency(checked, bundle, output / "manifest.csv")
+        latency = (measure_latency(checked, bundle, output / "manifest.csv")
+                   if config["report"].get("cpu_latency") is not None else None)
         report = build_report(metadata, _load(bundle / "training.json"), verified["rows"], labels, config,
                               {"experiment": config["experiment"], "config_sha256": checked["config_sha256"],
                                "admission_line": line, "usage_restriction": checked["plan"]["usage_restriction"],
