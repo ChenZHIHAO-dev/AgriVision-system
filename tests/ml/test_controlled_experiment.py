@@ -768,7 +768,7 @@ def test_accepted_run_trains_reports_and_leaves_the_manifest_untouched(tmp_path,
     assert json.dumps(report, allow_nan=False)
 
 
-def test_out_of_memory_moves_to_a_smaller_microbatch_then_a_lower_resolution(tmp_path, monkeypatch):
+def test_out_of_memory_keeps_microbatch_option_but_stops_before_lower_resolution(tmp_path, monkeypatch):
     root, _ = build_root(tmp_path)
     config = read_json(root / CONFIG)
     config['train'].update(input_size=224, batch_size=4, accumulation_steps=2)
@@ -792,45 +792,27 @@ def test_out_of_memory_moves_to_a_smaller_microbatch_then_a_lower_resolution(tmp
     monkeypatch.setattr(training, 'train', train)
     monkeypatch.setattr(experiments, 'measure_latency', lambda *_args: {'p50_ms': 1., 'p95_ms': 2.})
     monkeypatch.setattr(experiments, 'build_report', lambda _metadata, _history, _rows, _labels, _config, _identity, **keywords: keywords)
-    report = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-1', root=root, execute=True)
-    assert seen == [(224, 4, 2, 'attempt-1'), (224, 2, 4, 'attempt-2'), (192, 4, 2, 'attempt-3')]
-    assert [item['outcome'] for item in report['attempts']] == ['out_of_memory', 'out_of_memory', 'trained']
+    output = root / 'artifacts/experiments/disease_classification/maize/run-1'
+    with pytest.raises(experiments.ExperimentRejected, match='A100'):
+        experiments.run(root / CONFIG, output, root=root, execute=True)
+    assert seen == [(224, 4, 2, 'attempt-1'), (224, 2, 4, 'attempt-2')]
+    card = read_json(output / 'a100-compute-request.json')
+    assert not card['rental_authorized'] and card['owner_approval_required']
+    assert [item['outcome'] for item in card['failed_attempts']] == ['out_of_memory', 'out_of_memory']
     assert read_json(root / 'artifacts/experiments/disease_classification/maize/run-1/attempt-1/attempt.json')['outcome'] == 'out_of_memory'
 
 
-def test_a_run_that_fell_back_to_a_lower_resolution_is_listed_separately(tmp_path, monkeypatch):
-    root, dataset = build_root(tmp_path)
-    config = read_json(root / CONFIG)
-    config['train'].update(input_size=96, fallbacks=[{'input_size': 64, 'batch_size': 2, 'accumulation_steps': 2}])
-    write_json(root / CONFIG, config)
-    admit(root)
-    monkeypatch.setattr(training, 'build_model', TinyNetwork)
-    monkeypatch.setattr(inference, 'build_model', TinyNetwork)
-    real_train, failures = training.train, []
-
-    def out_of_memory_once(args):
-        if not failures:
-            failures.append(args.input_size)
-            raise torch.cuda.OutOfMemoryError('CUDA out of memory')
-        return real_train(args)
-
-    monkeypatch.setattr(training, 'train', out_of_memory_once)
-    report = experiments.run(root / CONFIG, root / 'artifacts/experiments/disease_classification/maize/run-1', root=root, execute=True)
-    assert failures == [96] and [item['outcome'] for item in report['training']['attempts']] == ['out_of_memory', 'trained']
-    # 退到更低分辨率的结果在报告里单独列出，不当作配置分辨率的对照。
-    # 只有训练成功的 64 被列为降分辨率的结果；显存不足的 96 那次尝试另外列出。
-    assert report['resolution'] == {'configured_input_size': 96, 'trained_input_size': 64, 'fell_back': True,
-                                    'lower_resolution_attempts': [64],
-                                    'out_of_memory_attempts': [{'input_size': 96, 'batch_size': 2, 'accumulation_steps': 2}],
-                                    'comparable_at_configured_resolution': False}
-    assert report['training']['input_size'] == 64 and report['training']['configured_input_size'] == 96
-    baseline = {**report, 'experiment': 'baseline', 'training': {**report['training'], 'input_size': 96}}
+def test_historical_lower_resolution_reports_remain_descriptive():
+    attempts = [{'input_size': 96, 'batch_size': 2, 'accumulation_steps': 2, 'outcome': 'out_of_memory'},
+                {'input_size': 64, 'batch_size': 2, 'accumulation_steps': 2, 'outcome': 'trained'}]
+    result = experiments.resolution_results(attempts, 96)
+    assert result['fell_back'] and result['lower_resolution_attempts'] == [64]
+    report = synthetic_scoped_comparison_report()
+    report['training'] = {'input_size': 64, 'configured_input_size': 96}
+    baseline = {**report, 'training': {'input_size': 96, 'configured_input_size': 96}}
     compared = experiments.compare_with_baseline(report, baseline)
-    assert compared['trained_input_sizes'] == {'baseline': 96, 'candidate': 64}
-    assert compared['configured_resolution_comparison'] is False and '不是配置分辨率的对照' in compared['scope']
-    # 双方都在配置的分辨率上训练时，才是配置分辨率上的对照。
-    at_config = experiments.compare_with_baseline(baseline, baseline)
-    assert at_config['configured_resolution_comparison'] is True
+    assert not compared['configured_resolution_comparison']
+    assert '不是配置分辨率的对照' in compared['scope']
 
 
 @pytest.mark.parametrize('fallbacks, match', [
@@ -890,9 +872,10 @@ def test_baseline_comparison_reports_regressions_in_both_directions():
     assert compared['difference'] == {'development_macro_f1': pytest.approx(.01), 'focus_class_recall': pytest.approx(-.1),
                                       'worst_class_recall': pytest.approx(-.1), 'plantvillage_macro_f1': pytest.approx(.01),
                                       'cpu_p95_ms': pytest.approx(2.)}
-    # 质量指标下降是回退；CPU 时延从 10 秒增加到 12 秒也是回退。
+    # 质量指标下降仍回退；性能变慢保留方向及差值，不构成质量否决。
     assert compared['regressed'] == {'development_macro_f1': False, 'focus_class_recall': True,
-                                     'worst_class_recall': True, 'plantvillage_macro_f1': False, 'cpu_p95_ms': True}
+                                     'worst_class_recall': True, 'plantvillage_macro_f1': False, 'cpu_p95_ms': False}
+    assert compared['performance_changes']['cpu_p95_ms']['direction'] == 'slower'
     compared = experiments.compare_with_baseline(report(.95, .9, True, 8.), baseline)
     assert not any(compared['regressed'].values())
     compared = experiments.compare_with_baseline(report(.9, .8, False, None), baseline)
@@ -1635,3 +1618,58 @@ def test_real_command_line_from_frozen_manifest_to_signed_admission_and_executio
     refused = command_line(root, 'sign', '--export', 'docs/local/export.json', '--receipt', 'docs/local/receipt.json')
     assert refused.returncode != 0 and '请重新导出后再签发' in refused.stderr + refused.stdout
     assert len((dataset / ADMISSION_RECORD).read_text(encoding='utf-8').splitlines()) == 1
+
+@pytest.mark.parametrize('candidate_latency,direction', [(5., 'faster'), (10., 'unchanged'), (50., 'slower'), (None, 'unmeasured')])
+def test_performance_direction_is_true_but_never_changes_quality_verdict(candidate_latency, direction):
+    baseline = synthetic_scoped_comparison_report()
+    baseline['cpu_latency'] = {'p95_ms': 10.}
+    candidate = synthetic_scoped_comparison_report()
+    candidate['cpu_latency'] = None if candidate_latency is None else {'p95_ms': candidate_latency}
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert not any(result['quality_regressed'].values()) and not any(result['regressed'].values())
+    timing = result['performance_changes']['cpu_p95_ms']
+    assert timing['direction'] == direction
+    assert timing['difference'] == (None if candidate_latency is None else candidate_latency - 10.)
+    assert timing['higher_cost'] is (None if candidate_latency is None else candidate_latency > 10.)
+    assert 'quality_veto_only' in result['regressed_scope']
+
+
+def test_quality_decline_is_not_hidden_by_improved_latency():
+    baseline, candidate = synthetic_scoped_comparison_report(), synthetic_scoped_comparison_report()
+    baseline['cpu_latency'], candidate['cpu_latency'] = {'p95_ms': 100.}, {'p95_ms': 1.}
+    candidate['development_set']['macro_f1'] -= .1
+    result = experiments.compare_with_baseline(candidate, baseline)
+    assert result['performance_changes']['cpu_p95_ms']['direction'] == 'faster'
+    assert result['quality_regressed']['development_macro_f1'] and any(result['regressed'].values())
+
+
+def test_missing_cpu_latency_is_optional_configuration(tmp_path):
+    root, _ = build_root(tmp_path)
+    config = read_json(root / CONFIG)
+    del config['report']['cpu_latency']
+    write_json(root / CONFIG, config)
+    experiments.load_config(root / CONFIG, root=root)
+    config['report']['cpu_latency'] = None
+    write_json(root / CONFIG, config)
+    experiments.load_config(root / CONFIG, root=root)
+
+
+def test_oom_downgrade_request_uses_only_synthetic_arguments(tmp_path, monkeypatch):
+    checked = {'config': {'train': {'input_size': 224, 'batch_size': 4, 'accumulation_steps': 2,
+        'fallbacks': [{'input_size': 224, 'batch_size': 2, 'accumulation_steps': 4},
+                      {'input_size': 192, 'batch_size': 4, 'accumulation_steps': 2}]}},
+        'plan': {'identity': {'dataset_identity': 'synthetic-only'}}}
+    seen = []
+    monkeypatch.setattr(experiments, 'training_arguments', lambda _checked, attempt, _files: attempt)
+    monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
+    def fail(attempt):
+        seen.append(attempt)
+        raise torch.cuda.OutOfMemoryError('synthetic OOM; no GPU allocated')
+    monkeypatch.setattr(training, 'train', fail)
+    attempts = []
+    with pytest.raises(experiments.ExperimentRejected, match='A100'):
+        experiments.train_attempts(checked, tmp_path, attempts)
+    assert seen == [(224, 4, 2), (224, 2, 4)]
+    card = read_json(tmp_path / 'a100-compute-request.json')
+    assert card['dataset_identity'] == 'synthetic-only' and not card['rental_authorized']
+    assert len(card['failed_attempts']) == 2
