@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .access import AccountScopeMiddleware, require_account
-from .auto_routing import ORGAN_NAMES, routing_decision
+from .auto_routing import ORGAN_NAMES
 from .attachments import extract_document
 from .account_routes import create_account_router
 from .auth import ADMIN_USER, AuthManager
@@ -25,7 +25,7 @@ from .config import Settings
 from .context import STAGES, fill_explicit_context, is_general_question
 from .crop_feedback import CropFeedback, correction_event
 from .conversation_policy import apply_context_choices, conversation_scope
-from .crop_recognition import UNRECOGNIZED_LABELS, CropRecognizer
+from .crop_recognition import UNRECOGNIZED_LABELS
 from .evidence import aggregate_images
 from .field_trial import FieldTrial, CONSENT_VERSION, NOTICE
 from .admin_field_trial import AdminFieldTrial, admin_trial_active
@@ -34,7 +34,8 @@ from .imaging import prepare_image
 from .intake import optional_context_response
 from .crops import DEMO_CARDS
 from .knowledge import CROP_NAMES, Knowledge, crop_scope_conflicts, query_crop_scope
-from .models import ModelRegistry
+from .inference_client import LocalInferenceClient, RemoteInferenceClient, request_for
+from .inference_contract import InferenceUnavailable
 from .owner_trial import OwnerTrialMiddleware, trial_context_active, validate_trial_settings
 from .photo_scope import organ_rejection
 from .recognition import recognition_state
@@ -64,7 +65,7 @@ RESULT_KEYS = ("status", "title", "candidates", "disease_id", "model_version", "
                "organ_source", "rejection_reason", "ood", "decision_policy", "confidence_passed",
                "expert_called", "validation_scope", "quality_gate_passed", "experimental",
                "prediction_type", "detections", "box_format", "image_width", "image_height",
-               "request_id", "reference_only", "field_verified")
+               "request_id", "reference_only", "field_verified", "inference_error")
 # Fields a correction or a retry clears from one photo, so a manual trial and an
 # ordinary confirmation do not leave each other's marks behind.
 IMAGE_RESULT_KEYS = ("manual_trial", "leaf_confirmation")
@@ -116,8 +117,12 @@ def vision_audit(event_id, status, answer=None):
         "event_id": event_id, "status": status, **receipt}})
 
 
-def create_app(settings=None):
+def create_app(settings=None, *, inference_client=None):
     settings = settings or Settings.from_env()
+    if settings.inference_mode not in {'local', 'remote'}:
+        raise ValueError('Unknown inference mode')
+    if settings.inference_mode == 'remote' and (settings.allow_owner_local_trial or settings.allow_experimental_leaf_gate):
+        raise ValueError('Remote inference does not inherit legacy loopback model authority')
     validate_trial_settings(settings)
     if getattr(settings, "allow_experimental_leaf_gate", False) and not settings.allow_experimental_models:
         raise ValueError("Selective leaf routing requires explicit experimental-model opt-in")
@@ -127,8 +132,17 @@ def create_app(settings=None):
     credentials = settings.get_wechat_credentials()
     wechat = WechatLogin(auth, WechatProvider(*credentials) if credentials else None)
     knowledge = Knowledge(settings.root)
-    registry = ModelRegistry(settings, knowledge)
-    crop_recognizer = CropRecognizer(settings)
+    if settings.inference_mode == 'local':
+        from .models import ModelRegistry
+        from .crop_recognition import CropRecognizer
+        from .inference_engine import NativeInferenceEngine
+        registry = ModelRegistry(settings, knowledge)
+        crop_recognizer = CropRecognizer(settings)
+        inference_client = inference_client or LocalInferenceClient(NativeInferenceEngine(settings, registry, crop_recognizer))
+    else:
+        from .inference_gateway import RemoteModelRegistry, RemoteCropRecognizer
+        inference_client = inference_client or RemoteInferenceClient(settings)
+        registry, crop_recognizer = RemoteModelRegistry(inference_client), RemoteCropRecognizer(inference_client)
     crop_feedback = CropFeedback()
     speech = SpeechTranscriber(settings.speech_model_dir or settings.models / "speech" / "sensevoice-small-int8", settings.speech_threads)
     chat = Chat(settings, knowledge)
@@ -158,6 +172,11 @@ def create_app(settings=None):
     field_trial.reconcile_retention(store, include_quarantined=True)
     app.state.chat = chat
     app.state.auth = auth
+    app.state.inference_client = inference_client
+    if settings.inference_mode == 'remote':
+        from .inference_gateway import RemoteGatewayRuntime
+        app.state.verified_runtime = RemoteGatewayRuntime(app, settings, inference_client)
+        app.router.add_event_handler('shutdown', app.state.verified_runtime.close)
     app.state.wechat = wechat
     app.include_router(create_profile_router(auth))
 
@@ -228,6 +247,11 @@ def create_app(settings=None):
         )
         if field_trial.enabled:
             result.update(experimental=True, field_verified=False, trial_notice=NOTICE)
+        if settings.inference_mode == 'remote' and result.get('inference_error'):
+            persisted = field_trial.result_original_is_retained(request.state.owner, case)
+            result['inference_error'] = {**result['inference_error'], 'image_persisted': persisted}
+            result['title'] = ('推理服务暂不可用，原图已保留，请稍后重试' if persisted
+                               else '推理服务暂不可用，记录已保存，请稍后重试')
         return result
 
     def base_case(crop, location="", stage="不清楚", note=""):
@@ -293,22 +317,16 @@ def create_app(settings=None):
             # Quality is re-evaluated; inference still consumes the original
             # normalized bytes, not a second JPEG encoding.
             model_input=BytesIO(content)
-        with scope:recognition = await run_in_threadpool(crop_recognizer.predict, model_input)
-        selective_options = ({"selective_leaf_labels": crop_recognizer.selective_leaf_labels()}
-                             if getattr(settings, "allow_experimental_leaf_gate", False) else {})
-        prediction = routing_decision(recognition, registry, override=override,
-            label_names=crop_recognizer.status().get("label_names", {}), expected_crop=expected_crop,
-            auto=settings.auto_routing, organ_override="leaf" if leaf_confirmed else None,
-            preserve_crop_rejection=admin_trial_active(settings),
-            **selective_options)
-        if prediction["status"] == "route_ready":
-            prediction.update(await run_in_threadpool(registry.predict, prediction["routing"]["crop_id"], model_input),
-                              expert_called=True)
-            if prediction["routing"]["organ_source"] == "user_confirmed":
-                # An administrator's leaf confirmation is a trial, never an organ verification.
-                prediction.update(experimental=True, quality_gate_passed=False,
-                                  validation_scope=("authenticated-admin-field-trial" if admin_trial_active(settings)
-                                                    else "owner-local-manual-leaf-trial"))
+        body = request_for(model_input, automatic=automatic, organ=organ, crop_hint=override,
+                           expected_crop=expected_crop, leaf_confirmed=leaf_confirmed,
+                           preserve_crop_rejection=admin_trial_active(settings), experimental=admin_trial_active(settings))
+        try:
+            with scope:
+                prediction = await run_in_threadpool(inference_client.predict, body)
+        except InferenceUnavailable as error:
+            prediction = {'status': 'model_error', 'title': '推理服务暂不可用，请稍后重试',
+                'candidates': [], 'disease_id': None, 'model_version': None, 'expert_called': False,
+                'rejection_reason': 'inference_unavailable', 'inference_error': error.detail(image_persisted=False)}
         if admin_trial_active(settings):
             prediction.update(experimental=True, field_verified=False)
         prediction["request_id"] = uuid.uuid4().hex
@@ -426,7 +444,8 @@ def create_app(settings=None):
             for crop_id, crop_name in CROP_NAMES.items():
                 metadata = registry.metadata(crop_id)
                 if (leaf_expert(metadata) and metadata.get("version")
-                        and importlib.util.find_spec("torch") is not None):
+                        and (settings.inference_mode != 'remote' or (inference_client.capabilities or {}).get('leaf_declaration_allowed') is True)
+                        and (settings.inference_mode == 'remote' or importlib.util.find_spec("torch") is not None)):
                     declaration_crops.append({"crop": crop_id, "name": crop_name,
                         "version": metadata["version"], "organ": "leaf",
                         "declaration_source": "admin_declaration",
@@ -516,7 +535,8 @@ def create_app(settings=None):
         normalized, quality = await read_processed_photo(file)
         if quality["issues"]:
             return CropRecognitionResponse(status="needs_retake", quality_issues=quality["issues"])
-        return await run_in_threadpool(crop_recognizer.predict, BytesIO(normalized))
+        result = await run_in_threadpool(inference_client.predict, request_for(BytesIO(normalized), operation='crop'))
+        return CropRecognitionResponse.model_validate(result)
 
     @app.post("/api/cases", status_code=201)
     async def create_case(request: Request,
@@ -630,7 +650,9 @@ def create_app(settings=None):
 
     def declaration_ready(crop_id):
         if isinstance(field_trial, AdminFieldTrial):
-            return leaf_expert(registry.metadata(crop_id)) and importlib.util.find_spec("torch") is not None
+            return (leaf_expert(registry.metadata(crop_id))
+                and (settings.inference_mode != 'remote' or (inference_client.capabilities or {}).get('leaf_declaration_allowed') is True)
+                and (settings.inference_mode == 'remote' or importlib.util.find_spec("torch") is not None))
         return leaf_trial_ready(crop_id)
 
     def declined_result(image):
@@ -1197,7 +1219,7 @@ def create_app(settings=None):
         CORSMiddleware,
         allow_origins=list(settings.cors),
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-Client-ID", "Authorization"],
+        allow_headers=["Content-Type", "X-Client-ID", "Authorization", "Idempotency-Key"],
     )
     if getattr(settings, "allow_owner_local_trial", False):
         app.add_middleware(OwnerTrialMiddleware, auth=auth, settings=settings)

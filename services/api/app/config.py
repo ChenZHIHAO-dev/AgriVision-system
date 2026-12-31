@@ -45,6 +45,17 @@ class Settings:
     login_window_seconds: int = 300
     recognition_per_minute: int = 30
     recognition_concurrency: int = 2
+    inference_mode: str = 'local'
+    inference_remote_enabled: bool = False
+    inference_endpoint: str = field(default='', repr=False)
+    inference_allowed_hosts: tuple[str, ...] = ()
+    inference_revision: str = ''
+    inference_token_file: Path | None = field(default=None, repr=False)
+    inference_ca_file: Path | None = field(default=None, repr=False)
+    inference_timeout_seconds: float = 30.0
+    inference_node_allow_leaf_declaration: bool = False
+    # Node-native bundle verification; does not change local gateway defaults.
+    inference_verify_packages: bool = False
     speech_model_dir: Path | None = None
     speech_threads: int = 2
     chat_per_hour: int = 30
@@ -117,6 +128,15 @@ class Settings:
             login_window_seconds=max(1, int(os.getenv("AGRIVISION_LOGIN_WINDOW_SECONDS", "300"))),
             recognition_per_minute=max(1, int(os.getenv("AGRIVISION_RECOGNITION_PER_MINUTE", "30"))),
             recognition_concurrency=max(1, int(os.getenv("AGRIVISION_RECOGNITION_CONCURRENCY", "2"))),
+            inference_mode=os.getenv('AGRIVISION_INFERENCE_MODE', 'local'),
+            inference_remote_enabled=os.getenv('AGRIVISION_INFERENCE_REMOTE_ENABLED', '0') == '1',
+            inference_endpoint=os.getenv('AGRIVISION_INFERENCE_ENDPOINT', ''),
+            inference_allowed_hosts=tuple(filter(None, os.getenv('AGRIVISION_INFERENCE_ALLOWED_HOSTS', '').lower().split(','))),
+            inference_revision=os.getenv('AGRIVISION_INFERENCE_REVISION', ''),
+            inference_token_file=Path(os.environ['AGRIVISION_INFERENCE_TOKEN_FILE']) if os.getenv('AGRIVISION_INFERENCE_TOKEN_FILE') else None,
+            inference_ca_file=Path(os.environ['AGRIVISION_INFERENCE_CA_FILE']) if os.getenv('AGRIVISION_INFERENCE_CA_FILE') else None,
+            inference_timeout_seconds=float(os.getenv('AGRIVISION_INFERENCE_TIMEOUT_SECONDS', '30')),
+            inference_node_allow_leaf_declaration=os.getenv('AGRIVISION_INFERENCE_NODE_ALLOW_LEAF_DECLARATION', '0') == '1',
             speech_model_dir=ROOT / os.environ["AGRIVISION_SPEECH_MODEL_DIR"] if os.getenv("AGRIVISION_SPEECH_MODEL_DIR") else None,
             speech_threads=max(1, min(4, int(os.getenv("AGRIVISION_SPEECH_THREADS", "2")))),
             chat_per_hour=max(1, int(os.getenv("AGRIVISION_CHAT_PER_HOUR", "30"))),

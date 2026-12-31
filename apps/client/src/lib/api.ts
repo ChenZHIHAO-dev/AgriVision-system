@@ -1,6 +1,6 @@
 import { previewRequest, previewUpload, previewImage } from './preview'
 import { asset } from './assets'
-import { ApiError, apiBase, dataMode, errorText, serverRequest, sessionHeaders } from './transport'
+import { ApiError, apiBase, dataMode, errorText, serverRequest, inferenceHeaders } from './transport'
 export { ApiError, apiBase, setApiBase, dataMode, setDataMode, clientId } from './transport'
 export type { DataMode } from './transport'
 import { crops, type Crop } from './crops'
@@ -347,7 +347,7 @@ function uploadLive<T>(
       filePath,
       name: 'file',
       formData,
-      header: sessionHeaders(),
+      header: inferenceHeaders(),
       timeout: 60000,
       success: (res) => {
         try {

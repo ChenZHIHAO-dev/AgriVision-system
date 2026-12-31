@@ -172,3 +172,57 @@ Python测试按修改范围执行；`requirements-dev.txt` 为开发依赖，不
 纠错独立保存、可撤回和重新打开，绑定图像及预测版本，不覆盖原预测、不自动入训。
 外部视觉仍默认关闭，需另行权限、逐图主动同意及可能计费说明，不自动发送照片。
 客户端编译和合成契约检查不代表真包联调、资源达标或已部署；旧 API 必须继续使用匹配的旧合同构建。
+
+## 独立推理节点与双模式网关
+
+默认 `AGRIVISION_INFERENCE_MODE=local` 保留原业务与模型行为，不需要远端凭据。
+以下是隔离部署的可选入口，不代表已经更新公网或授权向任意第三方发送图片。
+先由部署者批准推理节点、图片处理用途及网络边界；原图留存同意与逐图 VLM 外发/计费仍分别授权。
+
+节点使用已有 API 环境，从仓库根显式启动工厂（模型位置沿 `AGRIVISION_MODEL_DIR`）：
+原生节点须以 `AGRIVISION_BUILD_COMMIT` 绑定实际受审构建的完整提交 SHA，缺失时拒绝启动。
+
+```sh
+uvicorn app.inference_node:create_inference_app --factory --app-dir services/api --host 127.0.0.1 --port 8100 --no-proxy-headers --ssl-keyfile /private/node.key --ssl-certfile /private/node.crt
+```
+
+独立私网节点按实际私网接口设置监听，网络 ACL 只允许网关，TLS 必须验证，不能信任伪造代理头。
+节点及网关分别以受限文件配置 `AGRIVISION_INFERENCE_TOKEN_FILE`，只含独立服务令牌，
+不使用用户登录令牌；POSIX 要求单硬链接、所属用户为当前服务身份或 root、权限不向组/其他开放。
+Windows 必须由部署者设置等效 ACL；禁止把令牌、TLS 私钥、真实连接配置提交 Git 或写进客户端。
+节点服务身份对模型目录只读，发布新包先停接单排空并重启到新修订，不原地改包。
+服务令牌轮换使当前进程拒绝请求，须通过受控重启重新绑定；不能自动恢复已撤销身份。
+
+先通过受认证健康端点核完整 `node_revision`，再为网关设置：
+
+```dotenv
+AGRIVISION_INFERENCE_MODE=remote
+AGRIVISION_INFERENCE_REMOTE_ENABLED=1
+AGRIVISION_INFERENCE_ENDPOINT=https://inference.example.invalid:8100
+AGRIVISION_INFERENCE_ALLOWED_HOSTS=inference.example.invalid
+AGRIVISION_INFERENCE_REVISION=<health中核准的64位摘要>
+AGRIVISION_INFERENCE_TOKEN_FILE=<私有绝对文件路径>
+AGRIVISION_INFERENCE_TIMEOUT_SECONDS=30
+```
+
+示例域名不可使用，需替换为获准私网节点。私有 CA 可通过 `AGRIVISION_INFERENCE_CA_FILE` 配置，
+绝不关闭 TLS 校验、不跟随重定向、不继承机器 HTTP 代理；禁止在 URL 中放口令。
+节点如获准接受人工叶片声明，另设 `AGRIVISION_INFERENCE_NODE_ALLOW_LEAF_DECLARATION=1`；
+网关仍按原管理员 scope、当前图片及版本门控，不能借此开放旧 owner 或开发包资格。
+未就绪专家保留不可用，不因 remote 虚报 ready；默认 local 与 remote 不混装模型缓存。
+
+远端不可用时保留前端本地草稿，不自动重传或调用付费视觉；已保存记录可重新打开。
+只有确已按同意留存原件时才提示“原图已保留”，否则区分记录已保存与本次未提交。
+未知提交回执先读取当前记录，不能重新生成幂等 ID 强行重复提交。
+切回 local 是显式配置与受审重启操作，不是网络故障时自动切换；保留病例、独立采集库、原图与纠错历史。
+
+合成验证（不接生产、不传真实图、不加载权重）：
+
+```sh
+python -m pytest tests/api/test_inference_boundary.py tests/api/test_api.py tests/api/test_auto_routing.py -q -o tmp_path_retention_policy=all -o tmp_path_retention_count=1000000
+npm run test:frontend
+npm run typecheck
+```
+
+这些检查覆盖传输、绑定、拒识、失败提交和 local 兼容，不构成真实远端节点、GPU、外域质量、
+生产纠错、真机或端到端性能验收；模型准入及上线仍需独立授权。

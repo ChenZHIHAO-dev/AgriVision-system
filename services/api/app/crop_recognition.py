@@ -34,8 +34,11 @@ class CropRecognizer:
         try:
             read = read_bundle(self.bundle, previous_identity=self._cache[0] if self._cache else None,
                                for_prediction=for_prediction,
-                               **({'verify_legacy': True} if admin_trial_active(self.settings) else {}))
+                               **({'verify_legacy': True} if getattr(self.settings, 'inference_verify_packages', False) or admin_trial_active(self.settings) else {}))
             raw = read.metadata
+            if getattr(self.settings, 'inference_verify_packages', False):
+                from .inference_package_guard import verify_node_read
+                verify_node_read(read)
             labels = raw["labels"]
             names = raw["label_names"]
             temperature = raw.get("temperature", 1.0)
