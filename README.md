@@ -159,6 +159,8 @@ flowchart LR
 
 ## 开发入口
 
+推理解耦的默认 local / 显式 remote 配置、独立节点和验证命令见[双模式网关说明](docs/usage.md#独立推理节点与双模式网关)，协议与权限边界见[系统架构](docs/architecture.md#版本化推理边界)。这些源码入口不代表公网已迁移或授权外传图片。
+
 客户端为 [Uni-app / Vue / TypeScript](apps/client)，API 为 [FastAPI](services/api)，训练与推理共用 [Python 模型库](ml)。
 
 - [使用与运行指南](docs/usage.md)：模式、账户、构建、语音、部署与故障排查。

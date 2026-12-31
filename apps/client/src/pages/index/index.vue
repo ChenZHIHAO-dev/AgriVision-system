@@ -870,6 +870,7 @@ function releaseCameraUrls() {
       activeCameraUploads.has(path) ||
       path === cropLookup.value?.photo ||
       path === selectedPhoto.value?.path ||
+      path === chatPhoto.value ||
       path === scanPhoto.value
     )
       continue
@@ -879,7 +880,7 @@ function releaseCameraUrls() {
   // #endif
 }
 watch(
-  () => [cropLookup.value?.photo, selectedPhoto.value?.path, scanPhoto.value],
+  () => [cropLookup.value?.photo, selectedPhoto.value?.path, chatPhoto.value, scanPhoto.value],
   releaseCameraUrls,
 )
 onUnmounted(() => {
@@ -1169,6 +1170,10 @@ async function addPhoto(path: string) {
     await refresh()
     showToast('补充照片已保存')
   } catch (value) {
+    if (value instanceof ApiError && value.code === 'inference_unavailable' && current.value?.id === caseId) {
+      chatPhoto.value = path
+      viewPath.value = showChat(viewPath.value, caseId)
+    }
     showError(value)
   } finally {
     busy.value = false

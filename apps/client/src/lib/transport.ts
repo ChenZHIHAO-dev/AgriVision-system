@@ -123,6 +123,11 @@ export function updateSessionUser(user: unknown, expectedToken: string) {
 export function sessionHeaders(token = accessToken()): Record<string, string> {
   return { 'X-Client-ID': clientId(), ...(token ? { Authorization: 'Bearer ' + token } : {}) }
 }
+// One user intent, one key; the transport never automatically replays a POST.
+export function inferenceHeaders(token = accessToken()): Record<string, string> {
+  return { ...sessionHeaders(token), 'Idempotency-Key':
+    'inference_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 16) }
+}
 export function errorText(data: unknown, fallback: string) {
   if (typeof data !== 'object' || !data || !('detail' in data)) return fallback
   const detail = data.detail
@@ -167,7 +172,7 @@ export function serverRequest<T>(
       url: apiBase() + path,
       method,
       data: data as Record<string, unknown>,
-      header: { ...sessionHeaders(token), 'Content-Type': 'application/json' },
+      header: { ...(method === 'POST' ? inferenceHeaders(token) : sessionHeaders(token)), 'Content-Type': 'application/json' },
       timeout,
       success: ({ statusCode, data }) =>
         statusCode >= 200 && statusCode < 300

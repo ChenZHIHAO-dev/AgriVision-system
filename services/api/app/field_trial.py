@@ -324,6 +324,27 @@ class FieldTrial:
                            (owner, case['id'], image_id, request_id,
                             json.dumps(payload, ensure_ascii=False, allow_nan=False)))
 
+    def original_is_retained(self, owner, case_id, image_id):
+        """Report durable indexed retention, never infer consent from a thumbnail."""
+        if not self.enabled:
+            return False
+        row = self.original(owner, case_id, image_id)
+        if not row:
+            return False
+        try:
+            path = no_links(self.settings.runtime / row['relative_path'])
+            if not path.is_file() or path.stat().st_size != row['bytes']:
+                return False
+            with path.open('rb') as stream:
+                return hashlib.file_digest(stream, 'sha256').hexdigest() == row['sha256']
+        except (OSError, ValueError):
+            return False
+
+    def result_original_is_retained(self, owner, case):
+        version = next((item for item in reversed(case.get('versions', []))
+                        if item.get('request_id') == case.get('request_id')), None)
+        return bool(version and self.original_is_retained(owner, case['id'], version['image_id']))
+
     def original(self, owner, case_id, image_id):
         with self.connection() as db:
             row = db.execute('SELECT * FROM trial_originals WHERE owner=? AND case_id=? AND image_id=?',

@@ -26,8 +26,11 @@ class ModelRegistry:
             previous = self.cache.get(crop)
             read = read_bundle(path.parent, previous_identity=previous[0] if previous else None,
                                for_prediction=for_prediction,
-                               **({'verify_legacy': True} if admin_trial_active(self.settings) else {}))
+                               **({'verify_legacy': True} if getattr(self.settings, 'inference_verify_packages', False) or admin_trial_active(self.settings) else {}))
             raw = read.metadata
+            if getattr(self.settings, 'inference_verify_packages', False):
+                from .inference_package_guard import verify_node_read
+                verify_node_read(read)
             labels = raw["labels"]
             detection = raw.get("task") == DETECTION_TASK
             valid = (
